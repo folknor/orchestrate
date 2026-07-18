@@ -106,7 +106,7 @@ mod tests {
     fn substitutes_known_tokens() {
         let mut map = BTreeMap::new();
         map.insert("CRITIQUE_MODEL", "gpt-x".to_string());
-        let out = substitute("model is {{CRITIQUE_MODEL}}.", &map).unwrap();
+        let out = substitute("model is {{CRITIQUE_MODEL}}.", &map).expect("known token resolves");
         assert_eq!(out, "model is gpt-x.");
     }
 
@@ -114,14 +114,15 @@ mod tests {
     fn empty_value_drops_surrounding_backticks() {
         let mut map = BTreeMap::new();
         map.insert("EXTRA_GATES", String::new());
-        let out = substitute("3. `{{EXTRA_GATES}}` - every gate", &map).unwrap();
+        let out =
+            substitute("3. `{{EXTRA_GATES}}` - every gate", &map).expect("empty token resolves");
         assert_eq!(out, "3. - every gate", "empty span not cleaned: {out:?}");
     }
 
     #[test]
     fn unsubstituted_token_is_an_error() {
         let map = BTreeMap::new();
-        let err = substitute("{{MISSING}}", &map).unwrap_err();
+        let err = substitute("{{MISSING}}", &map).expect_err("missing token is an error");
         assert!(err.to_string().contains("{{MISSING}}"), "err: {err}");
     }
 

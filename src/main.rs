@@ -104,13 +104,14 @@ mod tests {
 
     #[test]
     fn flush_rejects_non_integer() {
-        let err = flush(&["soon".to_string()]).unwrap_err();
+        let err = flush(&["soon".to_string()]).expect_err("non-integer must be rejected");
         assert!(err.to_string().contains("soon"), "err: {err}");
     }
 
     #[test]
     fn flush_rejects_extra_args() {
-        let err = flush(&["1".to_string(), "2".to_string()]).unwrap_err();
+        let err =
+            flush(&["1".to_string(), "2".to_string()]).expect_err("extra args must be rejected");
         assert!(err.to_string().contains("at most one"), "err: {err}");
     }
 }

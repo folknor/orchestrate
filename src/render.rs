@@ -167,92 +167,102 @@ where
                         self.end_newline = text.ends_with('\n');
                     }
                 }
-                Event::Code(text) => {
-                    if self.in_table_cell {
-                        self.push_table_text(&text);
-                    } else {
-                        self.flush_pending_marker(&mut out);
-                        out.push('`');
-                        out.push_str(&text.style(self.theme.code).to_string());
-                        out.push('`');
-                    }
-                }
-                Event::InlineMath(text) => {
-                    if self.in_table_cell {
-                        self.push_table_text("$");
-                        self.push_table_text(&text);
-                        self.push_table_text("$");
-                    } else {
-                        self.flush_pending_marker(&mut out);
-                        out.push('$');
-                        self.push_text(&mut out, &text);
-                        out.push('$');
-                    }
-                }
-                Event::DisplayMath(text) => {
-                    if self.in_table_cell {
-                        self.push_table_text("$$");
-                        self.push_table_text(&text);
-                        self.push_table_text("$$");
-                    } else {
-                        self.flush_pending_marker(&mut out);
-                        out.push_str("$$");
-                        self.push_text(&mut out, &text);
-                        out.push_str("$$");
-                    }
-                }
-                Event::Html(_) | Event::InlineHtml(_) => {
-                    // Skip raw HTML for terminal output.
-                }
-                Event::SoftBreak => {
-                    if self.in_table_cell {
-                        self.push_table_text(" ");
-                    } else {
-                        self.flush_pending_marker(&mut out);
-                        out.push(' ');
-                    }
-                }
-                Event::HardBreak => {
-                    if self.in_table_cell {
-                        self.push_table_text(" ");
-                    } else {
-                        self.flush_pending_marker(&mut out);
-                        out.push('\n');
-                        self.end_newline = true;
-                    }
-                }
-                Event::Rule => {
-                    if self.in_table_cell {
-                        self.push_table_text("-");
-                    } else {
-                        if !self.end_newline {
-                            out.push('\n');
-                        }
-                        let rule = "----------------------------------------\n";
-                        out.push_str(&rule.style(self.theme.rule).to_string());
-                        self.end_newline = true;
-                    }
-                }
-                Event::FootnoteReference(name) => {
-                    let len = self.numbers.len() + 1;
-                    let number = *self.numbers.entry(name.to_string()).or_insert(len);
-                    if self.in_table_cell {
-                        self.push_table_text(&format!("[^{number}]"));
-                    } else {
-                        self.flush_pending_marker(&mut out);
-                        out.push_str(&format!("[^{number}]"));
-                    }
-                }
-                Event::TaskListMarker(checked) => {
-                    if self.in_table_cell {
-                        self.push_table_text(if checked { "[x] " } else { "[ ] " });
-                    } else {
-                        self.render_task_marker(&mut out, checked);
-                    }
-                }
+                other => self.leaf_event(&mut out, other),
             }
         }
         out
+    }
+
+    /// Handle the "leaf" events (everything that isn't a start/end tag or plain
+    /// text). Split out of `run` to keep each function focused.
+    fn leaf_event(&mut self, out: &mut String, event: Event<'a>) {
+        match event {
+            Event::Code(text) => {
+                if self.in_table_cell {
+                    self.push_table_text(&text);
+                } else {
+                    self.flush_pending_marker(out);
+                    out.push('`');
+                    out.push_str(&text.style(self.theme.code).to_string());
+                    out.push('`');
+                }
+            }
+            Event::InlineMath(text) => {
+                if self.in_table_cell {
+                    self.push_table_text("$");
+                    self.push_table_text(&text);
+                    self.push_table_text("$");
+                } else {
+                    self.flush_pending_marker(out);
+                    out.push('$');
+                    self.push_text(out, &text);
+                    out.push('$');
+                }
+            }
+            Event::DisplayMath(text) => {
+                if self.in_table_cell {
+                    self.push_table_text("$$");
+                    self.push_table_text(&text);
+                    self.push_table_text("$$");
+                } else {
+                    self.flush_pending_marker(out);
+                    out.push_str("$$");
+                    self.push_text(out, &text);
+                    out.push_str("$$");
+                }
+            }
+            Event::Html(_) | Event::InlineHtml(_) => {
+                // Skip raw HTML for terminal output.
+            }
+            Event::SoftBreak => {
+                if self.in_table_cell {
+                    self.push_table_text(" ");
+                } else {
+                    self.flush_pending_marker(out);
+                    out.push(' ');
+                }
+            }
+            Event::HardBreak => {
+                if self.in_table_cell {
+                    self.push_table_text(" ");
+                } else {
+                    self.flush_pending_marker(out);
+                    out.push('\n');
+                    self.end_newline = true;
+                }
+            }
+            Event::Rule => {
+                if self.in_table_cell {
+                    self.push_table_text("-");
+                } else {
+                    if !self.end_newline {
+                        out.push('\n');
+                    }
+                    let rule = "----------------------------------------\n";
+                    out.push_str(&rule.style(self.theme.rule).to_string());
+                    self.end_newline = true;
+                }
+            }
+            Event::FootnoteReference(name) => {
+                let len = self.numbers.len() + 1;
+                let number = *self.numbers.entry(name.to_string()).or_insert(len);
+                if self.in_table_cell {
+                    self.push_table_text(&format!("[^{number}]"));
+                } else {
+                    self.flush_pending_marker(out);
+                    out.push_str(&format!("[^{number}]"));
+                }
+            }
+            Event::TaskListMarker(checked) => {
+                if self.in_table_cell {
+                    self.push_table_text(if checked { "[x] " } else { "[ ] " });
+                } else {
+                    self.render_task_marker(out, checked);
+                }
+            }
+            // Start/End/Text are handled inline in `run`.
+            Event::Start(_) | Event::End(_) | Event::Text(_) => {}
+        }
     }
 
     fn start_tag(&mut self, out: &mut String, tag: Tag<'a>) {
@@ -263,22 +273,7 @@ where
                     out.push('\n');
                 }
             }
-            Tag::Heading { level, .. } => {
-                if !self.end_newline {
-                    out.push('\n');
-                }
-                self.in_heading = true;
-                self.heading_level = Some(level);
-                self.h1_started = false;
-                if level != HeadingLevel::H1 {
-                    let head = "#"
-                        .repeat(level as usize)
-                        .style(self.theme.heading)
-                        .to_string();
-                    out.push_str(&head);
-                    out.push(' ');
-                }
-            }
+            Tag::Heading { level, .. } => self.start_heading(out, level),
             Tag::Table(_) => {
                 if !self.end_newline {
                     out.push('\n');
@@ -300,64 +295,11 @@ where
                 self.in_table_cell = true;
                 self.current_cell.clear();
             }
-            Tag::BlockQuote(kind) => {
-                // GitHub-style alerts: icon + coloured label per kind.
-                let alert = match kind {
-                    None => None,
-                    Some(BlockQuoteKind::Note) => {
-                        Some(("i", "NOTE", Style::new().bright_blue().bold()))
-                    }
-                    Some(BlockQuoteKind::Tip) => {
-                        Some(("*", "TIP", Style::new().bright_green().bold()))
-                    }
-                    Some(BlockQuoteKind::Important) => {
-                        Some(("!", "IMPORTANT", Style::new().bright_magenta().bold()))
-                    }
-                    Some(BlockQuoteKind::Warning) => {
-                        Some(("!", "WARNING", Style::new().bright_yellow().bold()))
-                    }
-                    Some(BlockQuoteKind::Caution) => {
-                        Some(("x", "CAUTION", Style::new().bright_red().bold()))
-                    }
-                };
-                if out.ends_with("\n\n") {
-                    out.pop();
-                }
-                if !self.end_newline {
-                    out.push('\n');
-                }
-                self.in_block_quote = true;
-                out.push_str(&"|".style(self.theme.quote_bar).to_string());
-                if let Some((icon, label, style)) = alert {
-                    out.push(' ');
-                    out.push_str(&format!("{icon} {}", label.style(style)));
-                    out.push('\n');
-                    out.push_str(&"|".style(self.theme.quote_bar).to_string());
-                }
-                out.push(' ');
-            }
-            Tag::CodeBlock(info) => {
-                if !self.end_newline {
-                    out.push('\n');
-                }
-                self.in_code_block = true;
-                self.code_block_buf.clear();
-                match info {
-                    CodeBlockKind::Fenced(lang) => {
-                        self.code_block_lang = lang.split(' ').next().unwrap_or("").to_string();
-                        out.push_str("```");
-                        out.push_str(&self.code_block_lang);
-                        out.push('\n');
-                    }
-                    CodeBlockKind::Indented => {
-                        self.code_block_lang.clear();
-                        out.push_str("```\n");
-                    }
-                }
-            }
+            Tag::BlockQuote(kind) => self.start_block_quote(out, kind),
+            Tag::CodeBlock(info) => self.start_code_block(out, info),
             Tag::List(Some(start)) => {
                 self.list_stack.push(ListState::Ordered {
-                    index: start as usize,
+                    index: usize::try_from(start).unwrap_or(1),
                 });
             }
             Tag::List(None) => {
@@ -425,6 +367,76 @@ where
             }
             Tag::MetadataBlock(_) => {
                 self.in_non_writing_block = true;
+            }
+        }
+    }
+
+    fn start_heading(&mut self, out: &mut String, level: HeadingLevel) {
+        if !self.end_newline {
+            out.push('\n');
+        }
+        self.in_heading = true;
+        self.heading_level = Some(level);
+        self.h1_started = false;
+        if level != HeadingLevel::H1 {
+            let head = "#"
+                .repeat(level as usize)
+                .style(self.theme.heading)
+                .to_string();
+            out.push_str(&head);
+            out.push(' ');
+        }
+    }
+
+    fn start_block_quote(&mut self, out: &mut String, kind: Option<BlockQuoteKind>) {
+        // GitHub-style alerts: icon + coloured label per kind.
+        let alert = match kind {
+            None => None,
+            Some(BlockQuoteKind::Note) => Some(("i", "NOTE", Style::new().bright_blue().bold())),
+            Some(BlockQuoteKind::Tip) => Some(("*", "TIP", Style::new().bright_green().bold())),
+            Some(BlockQuoteKind::Important) => {
+                Some(("!", "IMPORTANT", Style::new().bright_magenta().bold()))
+            }
+            Some(BlockQuoteKind::Warning) => {
+                Some(("!", "WARNING", Style::new().bright_yellow().bold()))
+            }
+            Some(BlockQuoteKind::Caution) => {
+                Some(("x", "CAUTION", Style::new().bright_red().bold()))
+            }
+        };
+        if out.ends_with("\n\n") {
+            out.pop();
+        }
+        if !self.end_newline {
+            out.push('\n');
+        }
+        self.in_block_quote = true;
+        out.push_str(&"|".style(self.theme.quote_bar).to_string());
+        if let Some((icon, label, style)) = alert {
+            out.push(' ');
+            out.push_str(&format!("{icon} {}", label.style(style)));
+            out.push('\n');
+            out.push_str(&"|".style(self.theme.quote_bar).to_string());
+        }
+        out.push(' ');
+    }
+
+    fn start_code_block(&mut self, out: &mut String, info: CodeBlockKind<'a>) {
+        if !self.end_newline {
+            out.push('\n');
+        }
+        self.in_code_block = true;
+        self.code_block_buf.clear();
+        match info {
+            CodeBlockKind::Fenced(lang) => {
+                self.code_block_lang = lang.split(' ').next().unwrap_or("").to_string();
+                out.push_str("```");
+                out.push_str(&self.code_block_lang);
+                out.push('\n');
+            }
+            CodeBlockKind::Indented => {
+                self.code_block_lang.clear();
+                out.push_str("```\n");
             }
         }
     }
