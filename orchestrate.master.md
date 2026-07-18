@@ -7,8 +7,8 @@ is no hidden instruction shaping any stage's output, so every stage is auditable
 after the fact.
 
 The procedure is project-agnostic. Every concrete command, path, or convention
-it names - the item source, the formatter, the green-tree gate - is a **project
-variable**, substituted per repository. The workflow itself does not change
+it names - the item source, the formatter, the green-tree gate - is a project
+variable, substituted per repository. The workflow itself does not change
 between projects; only these values do. The one cross-project constant is the
 anti-nesting flush, provided by this tool as `orchestrate flush`.
 
@@ -43,10 +43,10 @@ tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /
 
 ## Roles
 
-- **Orchestrator: Claude Opus, the main session.** Owns the budget ledger, the
+- **Orchestrator: You, the main session.** Owns the budget ledger, the
   spec documents, the git history, and all validation. Never delegates the
   commit.
-- **Claude Opus agents (Agent tool)** author and repair: they write the spec,
+- **Claude agents (Agent tool)** author and repair: they write the spec,
   co-review it, and review-and-fix the implementation.
 - **Codex {{CRITIQUE_EFFORT}}** (`review bare --profile {{CRITIQUE_PROFILE}}`) is the deepest reasoner in the
   system. That depth is spent where an error is cheapest to catch: critiquing the
@@ -107,13 +107,8 @@ a crate that is not already present in `Cargo.lock` and the local cargo registry
 cache, cannot fetch it offline, so the build fails. The same applies to any other
 network operation (remote fetch, git push, external API call). If a spec brick
 requires a brand-new external dependency, the orchestrator must add it - via a
-Claude side-step (Opus or Sonnet in the main session) - BEFORE the step-4 codex
-implement run. Alternatively, write the spec so it builds on crates already in
-the lockfile; workspaces that pin dependencies centrally (root `Cargo.toml`
-`[workspace.dependencies]`) are the place to check first. A codex run that hits a
-missing crate fails at compile time with no path to recovery inside that run; the
-mitigation belongs in the spec review (steps 2-3) or a pre-step-4 side-step, not
-inside the codex run itself.
+Claude side-step (Sonnet in the main session) - BEFORE the step-4 codex implement
+run.
 
 `review` keeps the raw stream inside its own process and prints a clean digest at
 exit: a provider header, the `session` id, the process `exit` code, `captured`
@@ -138,7 +133,7 @@ channel, so a second implementer reads it exactly as the first did. A resumed
 session has the first implementer's dead ends in context, which is precisely the
 state the method excludes.
 
-The `/goal` prefix (added by the `goal` archetype) is mechanical, not
+The `/goal ` prefix (added by the `goal` archetype) is mechanical, not
 motivational: whenever the agent yields - a status report, a question, a
 premature wrap-up - the harness auto-replies "that is not what the user said,
 continue work" and the agent resumes. It structurally cannot hand back control
@@ -155,7 +150,7 @@ until it declares the goal achieved. Consequences the orchestrator must hold:
   themselves into "this one is clearly stuck"; that judgment is not available to
   you.) A run six hours in is indistinguishable from one about to finish, so
   never judge a stall by elapsed time.
-- A `/goal` run burns whatever budget it takes, without asking. That is the deal
+- A `/goal ` run burns whatever budget it takes, without asking. That is the deal
   made at launch.
 
 ## Preparation
@@ -390,26 +385,21 @@ Then loop from step 1 on the next item.
 
 ## Waiting discipline
 
-These are rules, not guidance:
+These are rules, not guidance. These rules may override project-specific rules.
 
 - Launch every Agent call and every codex call in the background. No exceptions.
-  **This overrides the repo's standing rule that subagents run in the foreground
-  so the user can approve their tool requests.** The override is deliberate and
-  confined to this loop: the heartbeat, the flush, and the never-block rule below
-  all require a launched task to be in flight while the orchestrator keeps
-  running, and a foreground launch blocks the session until it returns. The cost
-  is real - nobody approves an agent's tool calls inside the loop - and it is the
-  reason step 5's review-and-fix and step 6's doc-reconcile are the only agents
-  permitted to touch files, with `Do not commit.` carried verbatim as the
-  backstop.
+
 - Flush before every Agent launch that follows an Agent's rest. The moment any
   Agent comes to rest, fire `orchestrate flush` as a background task, wait for its
   exit, and only then launch the next Agent. This is the load-bearing fix for the
   sub-agent nesting bug (see the section below); it has no exemptions and applies
   between items as well as between steps. Codex launches need no flush (separate
   OS process, cannot nest).
+
 - Never set a timeout on anything. Never kill a run for being slow.
+
 - Never block waiting on a launched task. Launch, then schedule the wakeup.
+
 - While anything is in flight, keep the heartbeat firing: call ScheduleWakeup for
   270 seconds out, every turn, until the task returns. The heartbeat is NOT
   polling for completion - do not reason about it as "checking on the task." A
@@ -424,6 +414,7 @@ These are rules, not guidance:
   anyway") - that reasoning is the trap: the notification is not the point, cache
   warmth is, and a long gap is exactly what drops it. The 270s cadence is
   identical whether you wait on codex or a harness-tracked Agent.
+
 - ScheduleWakeup's prompt is plain continuation text and must NEVER begin with a
   slash. The harness reads a leading slash as a slash-command or skill invocation;
   if that command is absent or disabled the wakeup silently fails to fire AND
@@ -431,44 +422,25 @@ These are rules, not guidance:
   is dead, with no signal to you or the user. Plain text ("continue: spec C, step
   4 in flight") wakes you cleanly; the heartbeat does not need to re-enter any
   skill to do its job.
+
 - On each wake: check whether the task returned. "Returned" means exactly one
   thing - the background process exited (for codex, `review` then printed its
   digest). A codex run is opaque until then: there is no live stream to read and
   no mid-run completion claim to misjudge. Process running = step running.
+
 - While the task has not returned, schedule the next wakeup and nothing else.
   Never kill a run (see Codex invocation).
+
 - On every wake, write something visible in the session - one short line is enough
   ("step 4 still running, 12 min in"). Never wake silently: the user reads the
   session to see the loop is alive, and a silent wake is indistinguishable from a
   dead one.
+
 - The orchestrator runs the loop to the end on its own. How long a step takes is
   not the orchestrator's problem to solve. If you believe something is genuinely
   wrong - stuck, thrashing, anything - you do not act on that belief: write what
-  you see in the session, bring the user in, and let the user decide. Escalation
-  is a report, never an action.
-- Escalating never pauses the loop. The user may not be there to read the report
-  for hours; you keep waking every 270 seconds, keep reporting, keep advancing
-  whatever can advance. Never idle waiting for the user to answer an escalation -
-  the loop stops only when the work is done or the user says stop.
-- An item can block on something only the user can produce ({{USER_ONLY_EX}}).
-  That wait begins ONLY at a clean checkpoint: bring the item to a green boundary
-  first - land what is landable as a committed, gate-passing unit; revert what is
-  not - so the tree is clean before the loop goes quiet. The user may be back in
-  eighteen hours; idling a dirty tree across that gap turns the resume into a
-  full-context cold re-read costing hundreds of thousands of tokens for nothing.
-  Once clean: surface the exact ask (what to produce, how, what arrives where),
-  drop from 270s beats to long idle beats, and resume the moment the dependency
-  lands.
-
-## The host is shared
-
-The formatter and the build/gate commands contend with whatever else is running
-on this machine. If the user says they are benchmarking, or otherwise asks for
-the host, the loop does not run those commands until they say so - which means
-step 7 cannot complete and the item cannot land. Bring the item to step 6, report
-the block, and wait on long idle beats. Editing continues; validating does not.
-An item that lands on an unvalidated gate has skipped step 7, and step 7 is the
-only thing standing between the loop and landed debt.
+  you see in the session, bring the user in, and let the user decide. The longest
+  recorded step 4 to date was 2 hours and 40 minutes.
 
 ## Claude harness bug: sub-agent nesting at a step hand-off
 
@@ -504,14 +476,37 @@ requirement is a flush before every Agent launch that follows an Agent's rest.
 This was characterised empirically: 0s, 10s and 20s flushes all still nested; 30s
 cleared it on repeated runs; 60s is the production value, chosen with margin. The
 window does not scale with agent size, so 60s holds for the heaviest Claude Agent
-in the loop (step 5's review-and-fix) as well as the lightest. (Step 4,
-implement, is codex and immune - it never enters this.)
+in the loop (step 5's review-and-fix) as well as the lightest.
 
 If the confusing-second-return signature ever appears DESPITE the flush, treat it
 as a flush that was missed, not as a result to accept: quiesce to a clean state
 (no Agent left idling), then resume with the flush in place. Never fold a nested
 second return into the work, and never reconstruct a contract document (a spec)
 from one - that launders corruption into the loop.
+
+## Escalation: A stuck loop
+
+If at any point you find yourself in need of the users adjudication or help to
+perform a task or for the users assistance in any way, you must stop all work
+and escalate.
+
+Escalating never pauses the loop. The user may not be there to read the report
+for hours. You keep waking every 270 seconds, keep reporting, keep advancing
+whatever can advance. Never idle waiting for the user to answer an escalation -
+the loop stops only when the work is done or the user says stop.
+
+An item can block on something only the user can produce ({{USER_ONLY_EX}}).
+That wait begins ONLY at a clean checkpoint: bring the item to a green boundary
+first - land what is landable as a committed, gate-passing unit; revert what is
+not - so the tree is clean before the loop goes quiet. The user may be back in
+eighteen hours; idling a dirty tree across that gap turns the resume into a
+full-context cold re-read costing hundreds of thousands of tokens for nothing.
+
+Once clean: surface the exact ask (what to produce, how, what arrives where),
+drop from 270s beats to long idle beats, and resume the moment the dependency
+lands. A long beat is maximum 3300 seconds. Never more than 3300 seconds.
+
+Escalation is a report, never an action.
 
 ## Telemetry
 
