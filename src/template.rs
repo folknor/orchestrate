@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 const HARDCODED: &[(&str, &str)] = &[
     ("ITEM_SOURCE", "TODO.md"),
     ("SPEC_EXTRA_READS", ""),
-    ("FLUSH_SCRIPT", "scripts/prevent-harness-bug.sh"),
     ("EXTRA_GATES", ""),
     (
         "USER_ONLY_EX",

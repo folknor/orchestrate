@@ -7,9 +7,10 @@ is no hidden instruction shaping any stage's output, so every stage is auditable
 after the fact.
 
 The procedure is project-agnostic. Every concrete command, path, or convention
-it names - the item source, the formatter, the green-tree gate, the flush script
-- is a **project variable**, substituted per repository. The workflow itself does
-not change between projects; only these values do.
+it names - the item source, the formatter, the green-tree gate - is a **project
+variable**, substituted per repository. The workflow itself does not change
+between projects; only these values do. The one cross-project constant is the
+anti-nesting flush, provided by this tool as `orchestrate flush`.
 
 ## Project variables
 
@@ -17,7 +18,6 @@ not change between projects; only these values do.
 |---|---|---|
 | `{{ITEM_SOURCE}}` | Where work items live and are addressed | `TODO.md`, `item N in docs/todo.md` |
 | `{{SPEC_EXTRA_READS}}` | Extra docs the step-1 spec author must read | `reference/testing.md`, `investigations/INV###` (may be empty) |
-| `{{FLUSH_SCRIPT}}` | The anti-nesting flush script | `scripts/prevent-harness-bug.sh`, `devtools/prevent-harness-bug.sh` |
 | `{{EXTRA_GATES}}` | Any project-specific step-7 gates | `brokkr service-test <s>` / `sync-bench`; `pnpm run lint:regression`; TV-parity (may be empty) |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 | `{{USER_ONLY_EX}}` | Examples of a blocker only the user can produce | "TV fieldwork", "a credential, a partner test file, a ruling" |
@@ -157,6 +157,17 @@ until it declares the goal achieved. Consequences the orchestrator must hold:
   never judge a stall by elapsed time.
 - A `/goal` run burns whatever budget it takes, without asking. That is the deal
   made at launch.
+
+## Preparation
+
+Before running the loop, read `.claude/settings.local.json`. In dontAsk mode a
+denied command is not a refusal of the action but of its exact spelling: the
+allowlist enumerates the accepted forms, and `bash script.sh`, `script.sh`,
+`./script.sh`, and `/home/user/project/script.sh` are NOT the same entry to the
+harness. So when a command is denied, the first move is to read that file and
+match the permitted permutation rather than improvise a new one - the user
+sometimes forgets to allowlist the permutation you reached for, and reading the
+allowlist up front shows how the commands the loop needs are meant to be invoked.
 
 ## Input
 
@@ -392,7 +403,7 @@ These are rules, not guidance:
   permitted to touch files, with `Do not commit.` carried verbatim as the
   backstop.
 - Flush before every Agent launch that follows an Agent's rest. The moment any
-  Agent comes to rest, fire `{{FLUSH_SCRIPT}}` as a background task, wait for its
+  Agent comes to rest, fire `orchestrate flush` as a background task, wait for its
   exit, and only then launch the next Agent. This is the load-bearing fix for the
   sub-agent nesting bug (see the section below); it has no exemptions and applies
   between items as well as between steps. Codex launches need no flush (separate
@@ -478,11 +489,11 @@ step is itself a gap that lets the prior Agent tear down. An all-Opus loop has a
 Agent at every hand-off, so without the flush it fires every time.
 
 The fix is PREVENTION, not recovery: never launch into the lingering window. The
-moment any Agent comes to rest, fire `{{FLUSH_SCRIPT}}` as a background task, wait
-for it to exit, and only then launch the next Agent. The script is a 60-second
-wall-clock sleep - well clear of the measured 20-30s window - and its exit
-reliably re-invokes the orchestrator. Teardown is wall-clock, so idling through
-the flush is enough; no activity is required of the orchestrator during it.
+moment any Agent comes to rest, fire `orchestrate flush` as a background task, wait
+for it to exit, and only then launch the next Agent. `orchestrate flush` is a
+60-second wall-clock sleep - well clear of the measured 20-30s window - and its
+exit reliably re-invokes the orchestrator. Teardown is wall-clock, so idling
+through the flush is enough; no activity is required of the orchestrator during it.
 
 The rule has NO exemptions. It applies between steps within an item AND between
 items: the last step of item N to step 1 of item N+1 is a hand-off like any
