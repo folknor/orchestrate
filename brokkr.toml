@@ -1,0 +1,4 @@
+project = "orchestrate"
+
+[test]
+debug = true

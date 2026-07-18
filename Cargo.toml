@@ -1,0 +1,11 @@
+[package]
+name = "orchestrate"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+gethostname = "1"
+owo-colors = "4"
+pulldown-cmark = "0.13"
+toml = "0.9"
