@@ -15,6 +15,11 @@ const HARDCODED: &[(&str, &str)] = &[
         "USER_ONLY_EX",
         "a credential, a partner test file, a ruling",
     ),
+    ("BUG_SOURCE", "plans/bugs-*.md"),
+    // Plain, not backticked: this token also lands inside the cold-review
+    // prompt, where a backtick would be shell-literal rather than markup.
+    ("CONTRACT_DOCS", "AGENTS.md and INVENTORY.md"),
+    ("CROSS_REPO_SINK", "TODO.md"),
 ];
 
 /// Remove the `## Project variables` section (heading through the blank line
@@ -128,8 +133,18 @@ mod tests {
 
     #[test]
     fn embedded_master_fully_resolves() {
-        // The real master must carry no token the map does not fill.
-        let doc = strip_project_variables(crate::MASTER);
+        assert_resolves(crate::MASTER);
+    }
+
+    #[test]
+    fn embedded_bugs_master_fully_resolves() {
+        assert_resolves(crate::BUGS);
+    }
+
+    /// An embedded master must carry no token the map does not fill, and must
+    /// survive both render paths.
+    fn assert_resolves(master: &str) {
+        let doc = strip_project_variables(master);
         let tiers = crate::config::ReviewTiers {
             host: "h".into(),
             critique_profile: "deep".into(),

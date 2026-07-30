@@ -121,6 +121,34 @@ specifics reduced to a small **Project variables** block, and the `orchestrate`
 CLI that emits the master with variables substituted per project, exactly like
 `piners man cli` emits a fixed doc.
 
+A second master, `bugs.master.md` (`orchestrate bugs`), rides the same pipeline.
+It is the spec loop's smaller sibling: a bug report already is a spec, so the
+spec-write/critique/consolidate front half collapses to one verify-and-fix pass
+and the depth moves to the back half (cold review, then a close pass over the
+document's whole commit arc). It was merged on 2026-07-30 from two field-tested
+loops, with the same fork-ruling treatment as the spec master:
+
+- **Orchestrator re-verification. RULED: do not re-verify.** Loop A verified after
+  every stage ("never take a completion claim on faith"); loop B recorded that
+  this ran eight times across three documents and caught nothing, every
+  contradicting diagnostic being a stale mid-edit LSP snapshot. B wins, and its
+  trigger list (scoped run, test count static, hedged report, incomplete
+  validation) is in the master. The post-fix-pass gate survives - it is not a
+  completion claim, it is the one place cross-crate breakage is catchable.
+- **Round sizing. Merged, not forked.** B's shape-first `grep -n '^## '` and its
+  >8-findings/6-7-per-cluster heuristic are A's rounding with a sizing rule.
+- **Standing rules vs orchestrator discipline. Union.** A contributed seams-beat-
+  review, audit-the-seam, tests-for-bite, closure-by-verification; B contributed
+  carry-forward, fencing, disclosed-boundaries-as-decisions. No overlap.
+
+Not portable, deliberately left out: B's Carry-forward contents and document
+order are pure project state. The master carries the *discipline* of maintaining
+such a section, not any project's instance of it.
+
+New tokens: `{{BUG_SOURCE}}`, `{{CONTRACT_DOCS}}`, `{{CROSS_REPO_SINK}}`.
+`{{CONTRACT_DOCS}}` is stored unbackticked because it also lands inside the
+cold-review shell prompt.
+
 The CLI walks up from the working directory to resolve context: the six
 review-tier tokens plus `HOST_BLOCK` come from the current host's `codex`
 profiles in the nearest `.review.toml` (critique = the `read-only` profile,

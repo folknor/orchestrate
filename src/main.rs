@@ -1,7 +1,9 @@
-// orchestrate: emit the spec-loop workflow document, resolved for the project it
-// is invoked inside. Project-specific tokens are hardcoded; the codex review
-// tiers and host block are autodetected from the nearest `.review.toml`, and the
-// project name from the nearest `brokkr.toml`.
+// orchestrate: emit a workflow document, resolved for the project it is invoked
+// inside. Two documents share one pipeline - the full spec loop (default) and
+// the smaller bug-hunt loop (`bugs`), which drops the spec front half because a
+// bug report already is the spec. Project-specific tokens are hardcoded; the
+// codex review tiers and host block are autodetected from the nearest
+// `.review.toml`, and the project name from the nearest `brokkr.toml`.
 //
 // Default output is the resolved raw markdown. `--color` renders it to ANSI for
 // a terminal (stripped when NO_COLOR is set). The `flush` subcommand is the
@@ -16,8 +18,11 @@ use anyhow::{Result, bail};
 use std::path::Path;
 use std::time::Duration;
 
-/// The authoring master, embedded at build time.
+/// The authoring master for the spec loop, embedded at build time.
 pub const MASTER: &str = include_str!("../orchestrate.master.md");
+
+/// The authoring master for the smaller bug-hunt loop.
+pub const BUGS: &str = include_str!("../bugs.master.md");
 
 /// Default flush duration, matching the value the workflow document specifies.
 const FLUSH_DEFAULT_SECS: u64 = 60;
@@ -26,16 +31,17 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("flush") => flush(&args[1..]),
+        Some("bugs") => emit(BUGS, &args[1..]),
         Some("-h" | "--help") => {
             print_help();
             Ok(())
         }
-        _ => emit(&args),
+        _ => emit(MASTER, &args),
     }
 }
 
-/// Emit the resolved workflow document. Accepts `--color`.
-fn emit(args: &[String]) -> Result<()> {
+/// Emit `doc` resolved for the working directory's project. Accepts `--color`.
+fn emit(doc: &'static str, args: &[String]) -> Result<()> {
     let mut color = false;
     for arg in args {
         match arg.as_str() {
@@ -45,7 +51,7 @@ fn emit(args: &[String]) -> Result<()> {
     }
 
     let cwd = std::env::current_dir()?;
-    let resolved = resolve(&cwd)?;
+    let resolved = resolve(doc, &cwd)?;
 
     if color {
         let no_color = std::env::var_os("NO_COLOR").is_some();
@@ -71,20 +77,21 @@ fn flush(args: &[String]) -> Result<()> {
 }
 
 /// Strip the authoring metadata and substitute every token for `start`'s project.
-fn resolve(start: &Path) -> Result<String> {
+fn resolve(doc: &str, start: &Path) -> Result<String> {
     let tiers = config::review_tiers(start)?;
     let project = config::project_name(start)?;
     let map = template::token_map(&tiers, &project);
-    let doc = template::strip_project_variables(MASTER);
+    let doc = template::strip_project_variables(doc);
     template::substitute(&doc, &map)
 }
 
 fn print_help() {
     println!(
-        "orchestrate - the spec-loop orchestration tool.\n\n\
+        "orchestrate - the spec-loop and bug-hunt orchestration tool.\n\n\
          USAGE:\n    \
-         orchestrate [--color]     Emit the workflow document, resolved for this project.\n    \
-         orchestrate flush [SECS]  Sleep SECS (default 60) - the anti-nesting flush.\n\n\
+         orchestrate [--color]        Emit the spec-loop workflow, resolved for this project.\n    \
+         orchestrate bugs [--color]   Emit the smaller bug-hunt loop, likewise resolved.\n    \
+         orchestrate flush [SECS]     Sleep SECS (default 60) - the anti-nesting flush.\n\n\
          OPTIONS:\n    \
          --color      Render the document to ANSI (stripped when NO_COLOR is set).\n    \
          -h, --help   Print this help.\n\n\
