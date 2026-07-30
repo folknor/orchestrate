@@ -142,7 +142,7 @@ mod tests {
     }
 
     /// An embedded master must carry no token the map does not fill, and must
-    /// survive both render paths.
+    /// emit plain ascii.
     fn assert_resolves(master: &str) {
         let doc = strip_project_variables(master);
         let tiers = crate::config::ReviewTiers {
@@ -157,10 +157,11 @@ mod tests {
         let map = token_map(&tiers, "orchestrate");
         let out = substitute(&doc, &map).expect("master should fully resolve");
         assert!(!out.contains("Project variables"));
-        // The --color path must not panic on the real document.
-        let colored = crate::render::render(&out, false);
-        assert!(colored.contains('\x1b'), "expected ANSI styling");
-        let plain = crate::render::render(&out, true);
-        assert!(!plain.contains('\x1b'), "NO_COLOR must strip escapes");
+        // Output is pure ascii: no escapes, and no gremlin characters (em-dash,
+        // smart quotes) that a hand edit to a master could smuggle in.
+        assert!(!out.contains('\x1b'), "output must carry no ANSI escapes");
+        if let Some(ch) = out.chars().find(|c| !c.is_ascii()) {
+            panic!("non-ascii character in emitted document: {ch:?}");
+        }
     }
 }

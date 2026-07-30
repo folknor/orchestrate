@@ -155,5 +155,6 @@ profiles in the nearest `.review.toml` (critique = the `read-only` profile,
 implement = `workspace-write`, told apart by sandbox not name), `PROJECT` from
 the nearest `brokkr.toml`, and the remaining project tokens are hardcoded in
 `src/template.rs`. The authoring-only `## Project variables` section is stripped
-from the emitted document. Default output is raw markdown; `--color` renders to
-ANSI.
+from the emitted document. Output is raw markdown, pure ascii, always - the
+document is consumed by an orchestrator session reading it at invocation, not by
+a human at a terminal, so there is no rendering step.

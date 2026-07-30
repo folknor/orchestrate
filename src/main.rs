@@ -5,13 +5,12 @@
 // codex review tiers and host block are autodetected from the nearest
 // `.review.toml`, and the project name from the nearest `brokkr.toml`.
 //
-// Default output is the resolved raw markdown. `--color` renders it to ANSI for
-// a terminal (stripped when NO_COLOR is set). The `flush` subcommand is the
-// anti-nesting flush the workflow relies on (see the harness-bug section of the
-// document): a wall-clock sleep the orchestrator fires between Agent launches.
+// Output is the resolved raw markdown, plain ascii, always. The `flush`
+// subcommand is the anti-nesting flush the workflow relies on (see the
+// harness-bug section of the document): a wall-clock sleep the orchestrator
+// fires between Agent launches.
 
 mod config;
-mod render;
 mod template;
 
 use anyhow::{Result, bail};
@@ -40,25 +39,14 @@ fn main() -> Result<()> {
     }
 }
 
-/// Emit `doc` resolved for the working directory's project. Accepts `--color`.
+/// Emit `doc` resolved for the working directory's project. Takes no options.
 fn emit(doc: &'static str, args: &[String]) -> Result<()> {
-    let mut color = false;
-    for arg in args {
-        match arg.as_str() {
-            "--color" => color = true,
-            other => bail!("unknown argument: {other} (try --help)"),
-        }
+    if let Some(other) = args.first() {
+        bail!("unknown argument: {other} (try --help)");
     }
 
     let cwd = std::env::current_dir()?;
-    let resolved = resolve(doc, &cwd)?;
-
-    if color {
-        let no_color = std::env::var_os("NO_COLOR").is_some();
-        print!("{}", render::render(&resolved, no_color));
-    } else {
-        print!("{resolved}");
-    }
+    print!("{}", resolve(doc, &cwd)?);
     Ok(())
 }
 
@@ -89,11 +77,10 @@ fn print_help() {
     println!(
         "orchestrate - the spec-loop and bug-hunt orchestration tool.\n\n\
          USAGE:\n    \
-         orchestrate [--color]        Emit the spec-loop workflow, resolved for this project.\n    \
-         orchestrate bugs [--color]   Emit the smaller bug-hunt loop, likewise resolved.\n    \
-         orchestrate flush [SECS]     Sleep SECS (default 60) - the anti-nesting flush.\n\n\
+         orchestrate               Emit the spec-loop workflow, resolved for this project.\n    \
+         orchestrate bugs          Emit the smaller bug-hunt loop, likewise resolved.\n    \
+         orchestrate flush [SECS]  Sleep SECS (default 60) - the anti-nesting flush.\n\n\
          OPTIONS:\n    \
-         --color      Render the document to ANSI (stripped when NO_COLOR is set).\n    \
          -h, --help   Print this help.\n\n\
          Emit reads the nearest .review.toml (codex tiers, by sandbox) and brokkr.toml\n\
          (project name), walking up from the working directory."
