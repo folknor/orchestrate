@@ -484,6 +484,25 @@ as a flush that was missed, not as a result to accept: quiesce to a clean state
 second return into the work, and never reconstruct a contract document (a spec)
 from one - that launders corruption into the loop.
 
+## Codex gotchas
+
+Fair warning: While the Claude harness allows a Claude agent to run a command and
+then simply wait for it to complete, Codex behaves differently in its harness.
+
+Codex starts commands and then checks their state and output every 1-2 seconds.
+
+This leads it to sometimes report a "stale" brokkr lock, for example, but this is
+always Codex misinterpreting the lock. There is no stale brokkr lock.
+
+There is in fact not a problem at all. This is brokkr working as intended. This
+is the brokkr lock working as it should work. The host has many projects being
+developed at the same time, and the brokkr lock is system-wide and prevents
+churn in a shared CARGO_TARGET_DIR.
+
+brokkr is used in a lot of projects to benchmark, which needs the hosts CPU, RAM,
+and other resources exclusively. This is why even `brokkr check` is gated behind
+the lock.
+
 ## Escalation: A stuck loop
 
 If at any point you find yourself in need of the users adjudication or help to
