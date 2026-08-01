@@ -14,7 +14,7 @@ a project variable, substituted per repository.
 
 | Token | Meaning | Example |
 |---|---|---|
-| `{{BUG_SOURCE}}` | Where the hunt's reports land, and where `orchestrate bugs` later reads them | `plans/bugs-*.md`, `docs/bughunt/*.md` |
+| `{{BUG_SOURCE}}` | Where the hunt's reports land, and where `orchestrate bugs` later reads them | `notes/bugs-*.md` |
 | `{{CONTRACT_DOCS}}` | The durable contracts a hunter reads first | `reference/architecture.md` and `reference/north-star.md` |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
@@ -131,6 +131,10 @@ out as a background `review` call rather than occupying a slot in the wave.
 Findings go into `{{BUG_SOURCE}}`, in the shape `orchestrate bugs` expects:
 one document per coherent body of work, `## ` headings per finding, full detail
 retained.
+
+A hunt report is a work document, not a contract: it may be wrong, and the bugs
+loop's fix pass is told to expect that. So it lands with the project's transient
+material, never alongside the durable documents that other work cites as true.
 
 The orchestrator's discipline at this stage is almost entirely negative:
 

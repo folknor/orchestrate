@@ -15,7 +15,7 @@ const HARDCODED: &[(&str, &str)] = &[
         "USER_ONLY_EX",
         "a credential, a partner test file, a ruling",
     ),
-    ("BUG_SOURCE", "plans/bugs-*.md"),
+    ("BUG_SOURCE", "notes/bugs-*.md"),
     // Plain, not backticked: this token also lands inside the cold-review
     // prompt, where a backtick would be shell-literal rather than markup.
     ("CONTRACT_DOCS", "AGENTS.md and INVENTORY.md"),

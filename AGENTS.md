@@ -10,6 +10,25 @@
 
 **Exit-code convention.** Failure paths use `bail!` (anyhow renders the error and exits 1 with a message).
 
+### Document folders
+
+The standing layout, across every project. Three folders, and the split is by
+durability first, audience second.
+
+| Folder | Contents | Rule |
+|---|---|---|
+| `reference/` | Internal durable material - architecture, invariants, protocol contracts | Citable from source as a source of truth. What it says must be true. |
+| `docs/` | End-user facing durable material, hand-written, served as GitHub Pages | Same must-be-true rule, different audience. |
+| `notes/` | Transient - todo lists, future plans, hypotheticals, bug reports, work documents | No truth guarantee. Nothing cites it. |
+
+`reference/` and `docs/` are both durable and both binding; they differ only in
+who reads them. `notes/` is neither, which is the whole point of keeping it
+separate: a document that may be wrong must not sit where a document that must be
+right is expected.
+
+Bug-hunt reports are work documents, so they live in `notes/` - this is what
+`{{BUG_SOURCE}}` resolves to. Not `plans/`, which is not one of the three.
+
 ### Bash rules
 
 This is the single source of truth for Bash rules in this project. The project CLAUDE.md imports these via `@AGENTS.md`.

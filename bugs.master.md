@@ -15,7 +15,7 @@ projects; only these values do.
 
 | Token | Meaning | Example |
 |---|---|---|
-| `{{BUG_SOURCE}}` | Where bug reports live | `plans/bugs-*.md`, `docs/bughunt/*.md` |
+| `{{BUG_SOURCE}}` | Where bug reports live | `notes/bugs-*.md` |
 | `{{CONTRACT_DOCS}}` | The durable contracts every stage reads first | `reference/architecture.md` and `reference/north-star.md` |
 | `{{CROSS_REPO_SINK}}` | Where findings that cannot be fixed here are filed | `TODO.md` under a "Cross-repo items" heading |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
