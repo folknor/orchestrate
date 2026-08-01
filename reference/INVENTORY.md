@@ -116,7 +116,7 @@ Two genuinely different methodologies, not richness:
 - **Project-agnostic framing**: PRs's intro paragraph - folded in generalized.
 
 ## End state (built)
-A single canonical master (`orchestrate.master.md`, this folder) with project
+A single canonical master (`orchestrate.master.md`, at the repository root) with project
 specifics reduced to a small **Project variables** block, and the `orchestrate`
 CLI that emits the master with variables substituted per project, exactly like
 `piners man cli` emits a fixed doc.
@@ -182,3 +182,22 @@ the nearest `brokkr.toml`, and the remaining project tokens are hardcoded in
 from the emitted document. Output is raw markdown, pure ascii, always - the
 document is consumed by an orchestrator session reading it at invocation, not by
 a human at a terminal, so there is no rendering step.
+
+## Document folders (ruled 2026-08-01)
+
+`BUG_SOURCE` was hardcoded to `plans/bugs-*.md`, a folder no project has. Fixing
+it meant settling the layout: `reference/` for internal durable material,
+`docs/` for end-user durable material (hand-written, served as Pages), `notes/`
+for transient. The split is durability first, audience second; the full rule
+lives in `AGENTS.md`.
+
+A fourth folder for the user-facing durable half was considered and rejected.
+`docs/` is hand-written rather than generated, so it already is that half - a
+`manual/` beside it would have been the same content under a second name.
+`reference/` therefore keeps its internal meaning, which is also the free
+option: it is what `CONTRACT_DOCS` points at and what source cites today.
+
+Consequences here: `BUG_SOURCE` becomes `notes/bugs-*.md`, and this file moved
+to `reference/`, so `CONTRACT_DOCS` is now `AGENTS.md and reference/INVENTORY.md`.
+Root-level convention files stay put, as do the `*.master.md` payloads, which are
+build inputs rather than documentation.

@@ -18,7 +18,7 @@ const HARDCODED: &[(&str, &str)] = &[
     ("BUG_SOURCE", "notes/bugs-*.md"),
     // Plain, not backticked: this token also lands inside the cold-review
     // prompt, where a backtick would be shell-literal rather than markup.
-    ("CONTRACT_DOCS", "AGENTS.md and INVENTORY.md"),
+    ("CONTRACT_DOCS", "AGENTS.md and reference/INVENTORY.md"),
     ("CROSS_REPO_SINK", "TODO.md"),
 ];
 

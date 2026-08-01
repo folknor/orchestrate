@@ -29,6 +29,15 @@ right is expected.
 Bug-hunt reports are work documents, so they live in `notes/` - this is what
 `{{BUG_SOURCE}}` resolves to. Not `plans/`, which is not one of the three.
 
+**Root-level convention files are exempt.** `AGENTS.md`, `CLAUDE.md`, `README.md`,
+`LICENSE`, `CHANGELOG.md` and their kin are found by tooling and by convention at
+the repository root, and stay there. The three folders govern documents we chose
+where to put, not files whose location is dictated.
+
+The `*.master.md` files are likewise exempt, for a different reason: they are not
+documentation of this project, they are its payload, embedded at build time by
+`include_str!`. They sit next to `Cargo.toml` as build inputs.
+
 ### Bash rules
 
 This is the single source of truth for Bash rules in this project. The project CLAUDE.md imports these via `@AGENTS.md`.
