@@ -149,6 +149,30 @@ New tokens: `{{BUG_SOURCE}}`, `{{CONTRACT_DOCS}}`, `{{CROSS_REPO_SINK}}`.
 `{{CONTRACT_DOCS}}` is stored unbackticked because it also lands inside the
 cold-review shell prompt.
 
+A third master, `hunt.master.md` (`orchestrate hunt`), was added on 2026-08-01.
+It is the phase *before* the bugs loop: reconnaissance that produces the reports
+`orchestrate bugs` consumes. `{{BUG_SOURCE}}` is the seam between them - the
+hunt's sink is the bugs loop's source - so the two compose without a handoff
+format. No new tokens; it reuses `{{BUG_SOURCE}}`, `{{CONTRACT_DOCS}}`,
+`{{HOST_BLOCK}}`, and only the read-only review tier, having nothing to write.
+
+Its substance is a codified practice rather than a merge of drifted copies, so
+there were no forks to rule on. The load-bearing parts:
+
+- **The template is approved once, the `[$SCOPE]` fills are not.** Human review
+  of the mechanical per-grouping variation would serialise the whole phase.
+- **A negative-discipline orchestrator.** Do not parrot findings back, do not
+  verify them, do not editorialize. Verification is the bugs loop's fix pass,
+  which is already instructed to leave phantoms alone; pre-filtering on the
+  orchestrator's read substitutes one opinion for N.
+- **An anti-deference block stated verbatim to every hunter** (big rewrites are
+  fair game, pre-1.0 API breakage is acceptable, prefer structural over micro).
+  The default posture of a competent reviewer is deference, and deference is this
+  phase's failure mode.
+- **Prompt-authoring rules shared with `CLAUDE.md`'s subagent section**: scope the
+  investigation not the report, invite lateral findings, name the question not the
+  method, do not prescribe tools or a reporting taxonomy.
+
 The CLI walks up from the working directory to resolve context: the six
 review-tier tokens plus `HOST_BLOCK` come from the current host's `codex`
 profiles in the nearest `.review.toml` (critique = the `read-only` profile,

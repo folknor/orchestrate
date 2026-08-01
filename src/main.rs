@@ -1,7 +1,8 @@
 // orchestrate: emit a workflow document, resolved for the project it is invoked
-// inside. Two documents share one pipeline - the full spec loop (default) and
-// the smaller bug-hunt loop (`bugs`), which drops the spec front half because a
-// bug report already is the spec. Project-specific tokens are hardcoded; the
+// inside. Three documents share one pipeline - the full spec loop (default), the
+// smaller bug-hunt loop (`bugs`), which drops the spec front half because a bug
+// report already is the spec, and the reconnaissance phase (`hunt`) that
+// produces the reports `bugs` consumes. Project-specific tokens are hardcoded; the
 // codex review tiers and host block are autodetected from the nearest
 // `.review.toml`, and the project name from the nearest `brokkr.toml`.
 //
@@ -23,6 +24,9 @@ pub const MASTER: &str = include_str!("../orchestrate.master.md");
 /// The authoring master for the smaller bug-hunt loop.
 pub const BUGS: &str = include_str!("../bugs.master.md");
 
+/// The authoring master for the reconnaissance phase that feeds the bug-hunt loop.
+pub const HUNT: &str = include_str!("../hunt.master.md");
+
 /// Default flush duration, matching the value the workflow document specifies.
 const FLUSH_DEFAULT_SECS: u64 = 60;
 
@@ -31,6 +35,7 @@ fn main() -> Result<()> {
     match args.first().map(String::as_str) {
         Some("flush") => flush(&args[1..]),
         Some("bugs") => emit(BUGS, &args[1..]),
+        Some("hunt") => emit(HUNT, &args[1..]),
         Some("-h" | "--help") => {
             print_help();
             Ok(())
@@ -79,6 +84,7 @@ fn print_help() {
          USAGE:\n    \
          orchestrate               Emit the spec-loop workflow, resolved for this project.\n    \
          orchestrate bugs          Emit the smaller bug-hunt loop, likewise resolved.\n    \
+         orchestrate hunt          Emit the reconnaissance loop that feeds `bugs`.\n    \
          orchestrate flush [SECS]  Sleep SECS (default 60) - the anti-nesting flush.\n\n\
          OPTIONS:\n    \
          -h, --help   Print this help.\n\n\
