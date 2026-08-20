@@ -146,6 +146,11 @@ mod tests {
         assert_resolves(crate::HUNT);
     }
 
+    #[test]
+    fn embedded_spar_master_fully_resolves() {
+        assert_resolves(crate::SPAR);
+    }
+
     /// An embedded master must carry no token the map does not fill, and must
     /// emit plain ascii.
     fn assert_resolves(master: &str) {

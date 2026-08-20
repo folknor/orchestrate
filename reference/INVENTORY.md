@@ -173,6 +173,41 @@ there were no forks to rule on. The load-bearing parts:
   investigation not the report, invite lateral findings, name the question not the
   method, do not prescribe tools or a reporting taxonomy.
 
+A fourth master, `spar.master.md` (`orchestrate spar`), was added on 2026-08-20.
+It is not part of the hunt/bugs/spec chain and references none of it. The other
+three are procedures an orchestrator runs; this one is a brief handed directly
+to a single high-capability agent, written in second person and addressed to it.
+The item set is handed over manually, and more may arrive mid-run.
+
+The trade it encodes: total autonomy - any command, any edit, pivot or
+reinterpret without asking - bought with one hard gate, mandatory adversarial
+review by codex on every substantive decision, iterated until genuine consensus
+with no round budget. Fifty exchanges beats proceeding on forty-nine.
+
+Load-bearing parts:
+
+- **The partner's bias is stated as bias, not as input.** codex defaults to
+  probing, measuring, and the smallest change that could work. The master splits
+  its output in two: correctness findings are taken seriously every time, scope
+  findings ("this is large", "consider incremental", "measure first") are the
+  defaults talking and are answered by naming the rule that already settled it.
+  Consensus is on the mechanism, never on the appetite.
+- **The anti-deference block, hardened.** The same posture `hunt` states to its
+  hunters, here stated as the frame rather than as one input: pre-1.0 API
+  breakage is fine, do not preserve structure or abstractions because they
+  exist, do not default to least-invasive, assume unlimited resources. Closed
+  with move-fast-and-break-things and the observation that the history is in git.
+- **Contracts bind, with an escape hatch that carries an obligation.** A
+  contract that contradicts another or is wrong on its face has already stopped
+  binding - but the move is to spar it and FIX THE DOCUMENT, never to quietly
+  work around it and leave false text for the next reader.
+- **Tree stability is the one real constraint on the free rein**, and is framed
+  as scheduling rather than permission: a read-only session reasons about the
+  live tree, so edits are sequenced around sessions, not forbidden.
+
+No new tokens: it reuses `{{CONTRACT_DOCS}}`, `{{HOST_BLOCK}}`, and the
+read-only tier only.
+
 The CLI walks up from the working directory to resolve context: the six
 review-tier tokens plus `HOST_BLOCK` come from the current host's `codex`
 profiles in the nearest `.review.toml` (critique = the `read-only` profile,

@@ -260,6 +260,14 @@ straight to stage 4.
 - **Never edit a pinned sibling snapshot.** When the correct fix lives there,
   implement the best local mitigation that fails loud or refuses, rather than
   silently diverging.
+- **Never tell an agent to read the agent instruction files.** `AGENTS.md`,
+  `CLAUDE.md`, and their equivalents are harness config, and the agent governed
+  by one already has it loaded. Naming it is at best a wasted paragraph and at
+  worst destructive: `CLAUDE.md` is Claude-specific, so pointing a codex agent at
+  it feeds that agent rules written for a different harness. Do name a contract
+  document when the round rides on it; those are not loaded for free. This is
+  about the prompt only - it does not touch the fix-and-commit agent's sanction
+  to edit the settled-decisions text in `AGENTS.md`.
 - **Markdown never commits alone.** It rides with the code change it describes.
 - **Commit on the main branch, never a branch. Never push.**
 

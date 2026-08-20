@@ -223,6 +223,15 @@ prompts omit this guard (codex is a separate process, not a Claude Agent); step
 2's prompt is the one Claude-Agent prompt also handed to codex, which harmlessly
 ignores it.
 
+**Never tell an agent to read the agent instruction files.** `AGENTS.md`,
+`CLAUDE.md`, and their equivalents are harness config, and the agent that is
+governed by one already has it loaded. Naming it is at best a wasted paragraph
+and at worst destructive: `CLAUDE.md` is Claude-specific, so pointing a codex
+implementer at it feeds that agent a set of rules written for a different
+harness. Do name a contract document - `reference/technical-implementation-spec.md`
+and its kin - when the step rides on it; those are contracts, not harness
+config, and are not loaded for free.
+
 ### 1. Spec
 
 Launch one Agent(opus), background:

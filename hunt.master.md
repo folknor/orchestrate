@@ -91,9 +91,12 @@ Rules for the template:
   describe the procedure for finding out.
 - **Do not prescribe tools.**
 - **Do not tell them to read the agent instruction files** - `AGENTS.md`,
-  `CLAUDE.md`, and their equivalents load automatically. Naming them wastes a
-  paragraph. Do name {{CONTRACT_DOCS}} if the scope rides on it; those are
-  contracts, not harness config, and are not loaded for free.
+  `CLAUDE.md`, and their equivalents are harness config, and the agent governed
+  by one already has it loaded. Naming it is at best a wasted paragraph and at
+  worst destructive: `CLAUDE.md` is Claude-specific, so pointing a codex hunter
+  at it feeds that agent rules written for a different harness. Do name
+  {{CONTRACT_DOCS}} if the scope rides on it; those are contracts, not harness
+  config, and are not loaded for free.
 - **Do not restate rules the agent already inherits** from those files.
 
 State these to the hunters explicitly, verbatim in substance:
