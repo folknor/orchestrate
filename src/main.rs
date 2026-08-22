@@ -11,9 +11,10 @@
 // `.review.toml`, and the project name from the nearest `brokkr.toml`.
 //
 // Output is the resolved raw markdown, plain ascii, always. The `flush`
-// subcommand is the anti-nesting flush the workflow relies on (see the
-// harness-bug section of the document): a wall-clock sleep the orchestrator
-// fires between Agent launches.
+// subcommand is a wall-clock sleep. It was introduced to work around a Claude
+// harness bug that mis-parented an Agent launched into a just-finished Agent's
+// teardown window; that bug no longer reproduces (retested 2026-08-22, six
+// zero-delay hand-offs, all clean), so no workflow document calls for it.
 
 mod config;
 mod template;
@@ -63,8 +64,7 @@ fn emit(doc: &'static str, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// The anti-nesting flush: sleep `[SECS]` wall-clock seconds (default 60) so a
-/// just-finished background Agent tears down before the next one launches.
+/// Sleep `[SECS]` wall-clock seconds (default 60).
 fn flush(args: &[String]) -> Result<()> {
     let secs = match args {
         [] => FLUSH_DEFAULT_SECS,
@@ -94,7 +94,7 @@ fn print_help() {
          orchestrate bugs          Emit the smaller bug-hunt loop, likewise resolved.\n    \
          orchestrate hunt          Emit the reconnaissance loop that feeds `bugs`.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
-         orchestrate flush [SECS]  Sleep SECS (default 60) - the anti-nesting flush.\n\n\
+         orchestrate flush [SECS]  Sleep SECS (default 60).\n\n\
          OPTIONS:\n    \
          -h, --help   Print this help.\n\n\
          Emit reads the nearest .review.toml (codex tiers, by sandbox) and brokkr.toml\n\

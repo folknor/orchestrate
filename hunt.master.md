@@ -122,10 +122,6 @@ concurrently, foreground so the user can approve their tool requests. Never
 nested, never in a worktree - all hunters share the one working tree, which is
 safe here only because nothing they do writes to it.
 
-Between waves, flush (`orchestrate flush`) so a finished agent tears down before
-the next wave launches; a background agent still tearing down deep-freezes the
-session.
-
 If a grouping is drawing both a Claude and a codex hunter, the codex side goes
 out as a background `review` call rather than occupying a slot in the wave.
 

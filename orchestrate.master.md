@@ -9,8 +9,7 @@ after the fact.
 The procedure is project-agnostic. Every concrete command, path, or convention
 it names - the item source, the formatter, the green-tree gate - is a project
 variable, substituted per repository. The workflow itself does not change
-between projects; only these values do. The one cross-project constant is the
-anti-nesting flush, provided by this tool as `orchestrate flush`.
+between projects; only these values do.
 
 ## Project variables
 
@@ -216,10 +215,9 @@ resumes, then continue from step 5.
 
 Every prompt to a Claude Agent (any type) also ends with `Do not launch any
 sub-agents.` This guard is load-bearing too: the loop runs exactly one Agent at a
-time, and the anti-nesting flush (see the harness-bug section) depends on it. An
-Agent that spawns its own sub-agents puts a second Agent in flight, which
-reintroduces the lingering-window nesting the flush exists to prevent. Codex
-prompts omit this guard (codex is a separate process, not a Claude Agent); step
+time. An Agent that spawns its own sub-agents puts a second Agent in flight,
+which the orchestrator neither launched nor tracks - its work lands in the tree
+outside the step that was supposed to produce it. Codex prompts omit this guard (codex is a separate process, not a Claude Agent); step
 2's prompt is the one Claude-Agent prompt also handed to codex, which harmlessly
 ignores it.
 
@@ -398,13 +396,6 @@ These are rules, not guidance. These rules may override project-specific rules.
 
 - Launch every Agent call and every codex call in the background. No exceptions.
 
-- Flush before every Agent launch that follows an Agent's rest. The moment any
-  Agent comes to rest, fire `orchestrate flush` as a background task, wait for its
-  exit, and only then launch the next Agent. This is the load-bearing fix for the
-  sub-agent nesting bug (see the section below); it has no exemptions and applies
-  between items as well as between steps. Codex launches need no flush (separate
-  OS process, cannot nest).
-
 - Never set a timeout on anything. Never kill a run for being slow.
 
 - Never block waiting on a launched task. Launch, then schedule the wakeup.
@@ -450,48 +441,6 @@ These are rules, not guidance. These rules may override project-specific rules.
   wrong - stuck, thrashing, anything - you do not act on that belief: write what
   you see in the session, bring the user in, and let the user decide. The longest
   recorded step 4 to date was 2 hours and 40 minutes.
-
-## Claude harness bug: sub-agent nesting at a step hand-off
-
-Recent Claude harness versions leave a completed background Agent (the Agent tool)
-lingering ~20-30 seconds before it fully tears down. If the orchestrator launches
-the next Agent during that window, the new Agent is mis-parented INSIDE the
-lingering one: it runs to completion there, the lingering Agent's lifetime
-swallows the inner Agent's entire runtime, and the inner work bubbles back as a
-confusing SECOND return on the WRONG (outer) Agent's id - while the inner Agent's
-own clean return never arrives. Left unhandled it compounds: every later launch
-nests deeper inside the same outer Agent, which can never tear down because it
-reacquires a live child before its window closes, so one Agent becomes the
-immortal container for the entire item.
-
-Codex runs are separate OS processes and are immune - they neither linger nor
-nest. That is why the bug fires LESS with codex in the loop: an interleaved codex
-step is itself a gap that lets the prior Agent tear down. An all-Opus loop has an
-Agent at every hand-off, so without the flush it fires every time.
-
-The fix is PREVENTION, not recovery: never launch into the lingering window. The
-moment any Agent comes to rest, fire `orchestrate flush` as a background task, wait
-for it to exit, and only then launch the next Agent. `orchestrate flush` is a
-60-second wall-clock sleep - well clear of the measured 20-30s window - and its
-exit reliably re-invokes the orchestrator. Teardown is wall-clock, so idling
-through the flush is enough; no activity is required of the orchestrator during it.
-
-The rule has NO exemptions. It applies between steps within an item AND between
-items: the last step of item N to step 1 of item N+1 is a hand-off like any
-other, and "the start of the next item" is not a fresh start. A flush before a
-codex launch is unnecessary (codex cannot nest) but harmless; the load-bearing
-requirement is a flush before every Agent launch that follows an Agent's rest.
-
-This was characterised empirically: 0s, 10s and 20s flushes all still nested; 30s
-cleared it on repeated runs; 60s is the production value, chosen with margin. The
-window does not scale with agent size, so 60s holds for the heaviest Claude Agent
-in the loop (step 5's review-and-fix) as well as the lightest.
-
-If the confusing-second-return signature ever appears DESPITE the flush, treat it
-as a flush that was missed, not as a result to accept: quiesce to a clean state
-(no Agent left idling), then resume with the flush in place. Never fold a nested
-second return into the work, and never reconstruct a contract document (a spec)
-from one - that launders corruption into the loop.
 
 ## Codex gotchas
 
