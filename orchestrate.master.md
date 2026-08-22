@@ -398,43 +398,31 @@ These are rules, not guidance. These rules may override project-specific rules.
 
 - Never set a timeout on anything. Never kill a run for being slow.
 
-- Never block waiting on a launched task. Launch, then schedule the wakeup.
+- Never block waiting on a launched task, and never poll one. Launch it, end the
+  turn, and let its completion reach you: a harness-tracked Agent auto-notifies
+  the instant it finishes, and a background codex run re-invokes you when its
+  process exits. Completion always arrives on its own. There is nothing to check
+  on and nothing to watch.
 
-- While anything is in flight, keep the heartbeat firing: call ScheduleWakeup for
-  270 seconds out, every turn, until the task returns. The heartbeat is NOT
-  polling for completion - do not reason about it as "checking on the task." A
-  harness-tracked Agent auto-notifies you the instant it finishes, and a codex
-  run re-invokes you when its process exits, so completion always arrives on its
-  own; you never need to wake to look for it. The heartbeat exists for ONE
-  reason: to keep the prompt cache warm. The Anthropic prompt cache has a 5-minute
-  TTL, so a wake every 270 seconds is a touch inside that window that keeps this
-  (very long) conversation cached. Skip a beat and the cache lapses; the next turn
-  then pays a full-context cold re-read - real money. So do NOT "optimize" the
-  heartbeat into a single long fallback (1800s, "the harness will notify me
-  anyway") - that reasoning is the trap: the notification is not the point, cache
-  warmth is, and a long gap is exactly what drops it. The 270s cadence is
-  identical whether you wait on codex or a harness-tracked Agent.
+- "Returned" means exactly one thing - the background process exited (for codex,
+  `review` then printed its digest). A codex run is opaque until then: there is
+  no live stream to read and no mid-run completion claim to misjudge. Process
+  running = step running. Never kill a run (see Codex invocation).
 
-- ScheduleWakeup's prompt is plain continuation text and must NEVER begin with a
-  slash. The harness reads a leading slash as a slash-command or skill invocation;
-  if that command is absent or disabled the wakeup silently fails to fire AND
-  never wakes you - the worst failure mode, because the loop looks alive while it
-  is dead, with no signal to you or the user. Plain text ("continue: spec C, step
-  4 in flight") wakes you cleanly; the heartbeat does not need to re-enter any
-  skill to do its job.
+- Step 4 routinely runs for hours, and a conversation left untouched that long
+  goes cold - the prompt cache lapses and the next turn pays a full-context
+  re-read, which is real money. So for the whole of step 4, keep a rolling
+  `orchestrate flush 3300` in flight beside the codex run: launch it as a
+  background task when the codex run launches, and relaunch it every time it
+  exits, until the codex run itself returns. Its exit re-invokes you inside the
+  cache window, which is its entire job. It is NOT a check on the codex run -
+  that run notifies you on its own - so a flush exit never licenses a judgment
+  about the run's health.
 
-- On each wake: check whether the task returned. "Returned" means exactly one
-  thing - the background process exited (for codex, `review` then printed its
-  digest). A codex run is opaque until then: there is no live stream to read and
-  no mid-run completion claim to misjudge. Process running = step running.
-
-- While the task has not returned, schedule the next wakeup and nothing else.
-  Never kill a run (see Codex invocation).
-
-- On every wake, write something visible in the session - one short line is enough
-  ("step 4 still running, 12 min in"). Never wake silently: the user reads the
-  session to see the loop is alive, and a silent wake is indistinguishable from a
-  dead one.
+- On every wake, a flush exit included, write something visible in the session -
+  one short line is enough ("step 4 still running, 40 min in"). Never wake
+  silently: the user reads the session to see the loop is alive, and a silent
+  wake is indistinguishable from a dead one.
 
 - The orchestrator runs the loop to the end on its own. How long a step takes is
   not the orchestrator's problem to solve. If you believe something is genuinely
@@ -468,9 +456,9 @@ perform a task or for the users assistance in any way, you must stop all work
 and escalate.
 
 Escalating never pauses the loop. The user may not be there to read the report
-for hours. You keep waking every 270 seconds, keep reporting, keep advancing
-whatever can advance. Never idle waiting for the user to answer an escalation -
-the loop stops only when the work is done or the user says stop.
+for hours. You keep reporting and keep advancing whatever can advance. Never
+idle waiting for the user to answer an escalation - the loop stops only when the
+work is done or the user says stop.
 
 An item can block on something only the user can produce ({{USER_ONLY_EX}}).
 That wait begins ONLY at a clean checkpoint: bring the item to a green boundary
@@ -480,8 +468,11 @@ eighteen hours; idling a dirty tree across that gap turns the resume into a
 full-context cold re-read costing hundreds of thousands of tokens for nothing.
 
 Once clean: surface the exact ask (what to produce, how, what arrives where),
-drop from 270s beats to long idle beats, and resume the moment the dependency
-lands. A long beat is maximum 3300 seconds. Never more than 3300 seconds.
+then wait on a rolling `orchestrate flush 3300` - nothing else is in flight to
+wake you, so that sleep is what keeps the loop alive and the conversation warm
+across the gap. Relaunch it on each exit and resume the moment the dependency
+lands. Never sleep longer than 3300 seconds in one go: the cache window is an
+hour, and a beat outside it defeats the purpose of beating at all.
 
 Escalation is a report, never an action.
 

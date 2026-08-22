@@ -11,10 +11,14 @@
 // `.review.toml`, and the project name from the nearest `brokkr.toml`.
 //
 // Output is the resolved raw markdown, plain ascii, always. The `flush`
-// subcommand is a wall-clock sleep. It was introduced to work around a Claude
-// harness bug that mis-parented an Agent launched into a just-finished Agent's
-// teardown window; that bug no longer reproduces (retested 2026-08-22, six
-// zero-delay hand-offs, all clean), so no workflow document calls for it.
+// subcommand is a wall-clock sleep, used by the spec loop as its keepalive: the
+// orchestrator rolls a background `flush 3300` through step 4 and through an
+// escalation wait so a multi-hour gap does not let the conversation fall out of
+// the prompt cache. Its original purpose was different - a 60s pause working
+// around a Claude harness bug that mis-parented an Agent launched into a
+// just-finished Agent's teardown window - and that bug no longer reproduces
+// (retested 2026-08-22, six zero-delay hand-offs, all clean), which is why the
+// default is 60 while the loop passes an explicit 3300.
 
 mod config;
 mod template;

@@ -303,10 +303,10 @@ straight to stage 4.
 - **Task list:** one task per document, marked in progress when its first round
   launches, completed when its close pass lands.
 
-- **Subagents are foreground, never nested.** State the no-nested-subagents rule
-  in every subagent prompt: a harness bug deep-freezes the session when a
-  background Agent is still tearing down (see the spec loop's harness-bug
-  section). Never use worktrees. Agents do not run the build; the orchestrator
+- **Subagents are foreground, never nested.** Foreground so the user can approve
+  their tool requests; state the no-nested-subagents rule in every subagent
+  prompt, so no Agent runs that the orchestrator did not launch and does not
+  track. Never use worktrees. Agents do not run the build; the orchestrator
   validates between them.
 
 - **On repeated agent API failures,** resume via SendMessage - context stays
