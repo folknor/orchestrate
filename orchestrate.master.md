@@ -6,10 +6,7 @@ The artifacts carry the intelligence; the prompts are minimal by design - there
 is no hidden instruction shaping any stage's output, so every stage is auditable
 after the fact.
 
-The procedure is project-agnostic. Every concrete command, path, or convention
-it names - the item source, the formatter, the green-tree gate - is a project
-variable, substituted per repository. The workflow itself does not change
-between projects; only these values do.
+{{SHARED_PREAMBLE}}
 
 ## Project variables
 
@@ -21,24 +18,9 @@ between projects; only these values do.
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 | `{{USER_ONLY_EX}}` | Examples of a blocker only the user can produce | "TV fieldwork", "a credential, a partner test file, a ruling" |
 
-The tokens above are hardcoded per project. The six tokens below are instead
-**autodetected** from the nearest `.review.toml`: the current host's `codex`
-profiles are read, the `read-only` one supplies the critique tier and the
-`workspace-write` one the implement tier (identified by sandbox, not by name,
-since names drift `deep`/`build` vs `read`/`write`).
+{{SHARED_TIERS_RW}}
 
-| Token | Meaning | Example |
-|---|---|---|
-| `{{CRITIQUE_PROFILE}}` | Profile name of the read-only critique tier | `deep` |
-| `{{CRITIQUE_MODEL}}` | Its model | `gpt-5.6-sol` |
-| `{{CRITIQUE_EFFORT}}` | Its reasoning effort | `xhigh` |
-| `{{IMPLEMENT_PROFILE}}` | Profile name of the workspace-write implement tier | `build` |
-| `{{IMPLEMENT_MODEL}}` | Its model | `gpt-5.6-terra` |
-| `{{IMPLEMENT_EFFORT}}` | Its reasoning effort | `medium` |
-
-The project's **formatter** and **green-tree gate** are named in prose, not as
-tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /
-`brokkr check`, or `pnpm run check` / `pnpm test`).
+{{SHARED_GATE_NOTE}}
 
 ## Roles
 
@@ -62,10 +44,9 @@ tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /
 ### Codex invocation
 
 The `review` tool fans a prompt out to a fresh codex session, one archetype and
-profile per role; the config is `.review.toml` at the repo root. Launch in the
-background, one Bash call - the prompt piped in on stdin, `echo ... | review`
-being the one sanctioned exception to the repo's no-pipes rule - nothing before
-or after it:
+profile per role; the config is `.review.toml` at the repo root.
+
+{{SHARED_LAUNCH}}
 
 - Critique: `echo '<prompt>' | review bare --profile {{CRITIQUE_PROFILE}}` ({{CRITIQUE_MODEL}} at {{CRITIQUE_EFFORT}},
   read-only sandbox; `bare` prepends no priming, so the prompt is the whole
@@ -84,14 +65,14 @@ a persona archetype would break the premise), `goal` primes exactly `/goal ` and
 nothing else. The PROFILE is the tier - model, reasoning effort, sandbox - and
 both are named for what they are, not the job, since any archetype takes any
 profile. `review goal` without `--profile {{IMPLEMENT_PROFILE}}` runs the default model with no
-workspace-write sandbox and cannot edit a file. Profiles resolve per host from
-`[<host>.<provider>.<profile>]`, so one not defined for the host running the loop
-silently supplies nothing; confirm `.review.toml` carries `{{HOST_BLOCK}}` for
-this host before relying on it. `--dry-run` prints the assembled prompt without
-sending - the cheap way to confirm both halves resolved. The default provider is
-codex (`[_defaults].providers`), so no `--provider` flag is needed; the loop
-depends on that resolving to exactly codex, because step 2's second reviewer must
-be one codex session, not a fan-out.
+workspace-write sandbox and cannot edit a file.
+
+{{SHARED_PROFILES}}
+
+`--dry-run` is the cheap way to confirm both halves resolved. The default
+provider is codex (`[_defaults].providers`), so no `--provider` flag is needed;
+the loop depends on that resolving to exactly codex, because step 2's second
+reviewer must be one codex session, not a fan-out.
 
 `.review.toml` also defines persona archetypes for ad-hoc review (`bugs`,
 `security`, and project-specific others). They prime a persona and have no place
@@ -217,18 +198,14 @@ Every prompt to a Claude Agent (any type) also ends with `Do not launch any
 sub-agents.` This guard is load-bearing too: the loop runs exactly one Agent at a
 time. An Agent that spawns its own sub-agents puts a second Agent in flight,
 which the orchestrator neither launched nor tracks - its work lands in the tree
-outside the step that was supposed to produce it. Codex prompts omit this guard (codex is a separate process, not a Claude Agent); step
-2's prompt is the one Claude-Agent prompt also handed to codex, which harmlessly
-ignores it.
+outside the step that was supposed to produce it. Codex prompts omit this guard
+(codex is a separate process, not a Claude Agent); step 2's prompt is the one
+Claude-Agent prompt also handed to codex, which harmlessly ignores it.
 
-**Never tell an agent to read the agent instruction files.** `AGENTS.md`,
-`CLAUDE.md`, and their equivalents are harness config, and the agent that is
-governed by one already has it loaded. Naming it is at best a wasted paragraph
-and at worst destructive: `CLAUDE.md` is Claude-specific, so pointing a codex
-implementer at it feeds that agent a set of rules written for a different
-harness. Do name a contract document - `reference/technical-implementation-spec.md`
-and its kin - when the step rides on it; those are contracts, not harness
-config, and are not loaded for free.
+{{SHARED_INSTRUCTION_FILES}}
+For the spec loop that means `reference/technical-implementation-spec.md` and
+its kin, which are contracts rather than harness config and are not loaded for
+free.
 
 ### 1. Spec
 
@@ -382,9 +359,7 @@ The orchestrator, in the main session:
    code.
 5. Commit (the code plus the spec removal, one commit). Stage `Cargo.lock` (or
    the project's lockfile) if it changed, even if you did not change it yourself.
-   Commit on the main branch; never branch. Write a substantive,
-   engineering-focused message. Never push - stop at the commit unless the user
-   explicitly asks.
+   Write a substantive, engineering-focused message.
 
 No further validation - fmt, check, and the spec's named gates, then commit.
 
@@ -396,15 +371,12 @@ These are rules, not guidance. These rules may override project-specific rules.
 
 - Launch every Agent call and every codex call in the background. No exceptions.
 
-- Never launch a fork. The harness can start a sub-agent as a fork of the calling
-  session, inheriting its entire conversation; no stage of this loop may be
-  launched that way, and the plain Agent types are the only ones used here. The
-  whole method rests on each agent arriving with exactly what its document gives
-  it and nothing else - that is what "the spec is the only communication channel"
-  means. A forked step-2 reviewer has already watched the spec being written and
-  cannot review it cold. A forked step-5 reviewer has watched the implementation
-  land and reviews its own priors. Forking also copies the orchestrator's context
-  wholesale, which is precisely what step 3 is arranged to avoid.
+- {{SHARED_FORK_BAN}}
+  That is what "the spec is the only communication channel" means here. A forked
+  step-2 reviewer has already watched the spec being written and cannot review it
+  cold. A forked step-5 reviewer has watched the implementation land and reviews
+  its own priors. Forking also copies the orchestrator's context wholesale, which
+  is precisely what step 3 is arranged to avoid.
 
 - Never set a timeout on anything. Never kill a run for being slow.
 
@@ -499,3 +471,5 @@ victories surface; a capped read is how they get missed. Each codex call's `usag
 folds into the per-item cost ledger alongside the Agent calls, so each landed item
 gets a true cost figure - `review` does not itself sum tokens across calls, so
 take the figure from the run's own report.
+
+{{SHARED_CONSTRAINTS}}

@@ -87,6 +87,7 @@ fn resolve(doc: &str, start: &Path) -> Result<String> {
     let project = config::project_name(start)?;
     let map = template::token_map(&tiers, &project);
     let doc = template::strip_project_variables(doc);
+    let doc = template::expand_shared(&doc);
     template::substitute(&doc, &map)
 }
 

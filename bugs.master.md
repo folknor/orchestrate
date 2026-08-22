@@ -6,37 +6,19 @@ one. A bug report states what is wrong and where, so the expensive
 spec-write-critique-consolidate front half collapses into a single verify-and-fix
 pass, and the depth moves to the back half, where it buys more.
 
-The procedure is project-agnostic. Every concrete path or convention it names -
-the report source, the contract documents, the cross-repo sink - is a project
-variable, substituted per repository. The workflow itself does not change between
-projects; only these values do.
+{{SHARED_PREAMBLE}}
 
 ## Project variables
 
 | Token | Meaning | Example |
 |---|---|---|
 | `{{BUG_SOURCE}}` | Where bug reports live | `notes/bugs-*.md` |
-| `{{CONTRACT_DOCS}}` | The durable contracts every stage reads first | `reference/architecture.md` and `reference/north-star.md` |
 | `{{CROSS_REPO_SINK}}` | Where findings that cannot be fixed here are filed | `TODO.md` under a "Cross-repo items" heading |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
-The six tokens below are **autodetected** from the nearest `.review.toml`: the
-current host's `codex` profiles are read, the `read-only` one supplies the cold
-reviewer and the `workspace-write` one the fixer (identified by sandbox, not by
-name, since names drift `deep`/`build` vs `read`/`write`).
+{{SHARED_TIERS_RW}}
 
-| Token | Meaning | Example |
-|---|---|---|
-| `{{CRITIQUE_PROFILE}}` | Profile name of the read-only cold-review tier | `deep` |
-| `{{CRITIQUE_MODEL}}` | Its model | `gpt-5.6-sol` |
-| `{{CRITIQUE_EFFORT}}` | Its reasoning effort | `xhigh` |
-| `{{IMPLEMENT_PROFILE}}` | Profile name of the workspace-write fixer tier | `build` |
-| `{{IMPLEMENT_MODEL}}` | Its model | `gpt-5.6-terra` |
-| `{{IMPLEMENT_EFFORT}}` | Its reasoning effort | `medium` |
-
-The project's **formatter** and **green-tree gate** are named in prose, not as
-tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /
-`brokkr check`, or `pnpm run check` / `pnpm test`).
+{{SHARED_GATE_NOTE}}
 
 ## Roles
 
@@ -62,10 +44,10 @@ tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /
 
 The `bugs` archetype primes a bug-hunting persona, which is correct here and
 wrong in the spec loop - that loop uses `bare` precisely so no hidden instruction
-shapes a stage's output. Here the persona IS the instruction. Profiles resolve
-per host from `[<host>.<provider>.<profile>]`, so confirm `.review.toml` carries
-`{{HOST_BLOCK}}` for this host before relying on it; `--dry-run` prints the
-assembled prompt without sending. `--stagger` is irrelevant at one provider.
+shapes a stage's output. Here the persona IS the instruction.
+
+{{SHARED_PROFILES}}
+`--stagger` is irrelevant at one provider.
 
 ## The unit of work is the document, not the round
 
@@ -90,8 +72,7 @@ across the codebase inside one round.
 
 ### 1. Fix pass
 
-Background, one Bash call, the prompt piped in on stdin (`echo ... | review`
-being the sanctioned exception to the repo's no-pipes rule):
+{{SHARED_LAUNCH}}
 
     echo '<brief>' | review bugs --profile {{IMPLEMENT_PROFILE}}
 
@@ -101,8 +82,8 @@ The brief contains:
 - **Verify before you fix.** The report states its own confidence and can be
   wrong. If a finding does not reproduce, say so and leave the code alone rather
   than fixing a phantom.
-- Mandatory reads: {{CONTRACT_DOCS}}, then whichever other reference documents it
-  judges relevant. Name the ones you know are implicated, and say the current
+- Mandatory reads: the contract and reference documents this round rides on,
+  named explicitly, then whichever others it judges relevant. Say the current
   version may differ from what the report assumed.
 - Machinery from earlier rounds it may build on and must not break (see
   Carry-forward).
@@ -127,9 +108,9 @@ loop catches breakage the fix pass structurally could not see. It stays.
 
 ### 3. Cold review
 
-Background, over the uncommitted diff:
+Over the uncommitted diff. {{SHARED_LAUNCH}}
 
-    echo 'Please read {{CONTRACT_DOCS}}, plus any other reference docs you judge relevant. Then please critically review all unstaged changes.' | review bugs --profile {{CRITIQUE_PROFILE}}
+    echo 'Please read <contract docs>, plus any other reference docs you judge relevant. Then please critically review all unstaged changes.' | review bugs --profile {{CRITIQUE_PROFILE}}
 
 **Keep it minimal. This prompt is deliberately impoverished and must stay that
 way.** Do not enumerate the findings, do not describe what the fix pass claims it
@@ -185,8 +166,8 @@ The brief contains:
   recurring pattern. Say explicitly that the second half of each Opus commit was
   never cold-reviewed, and that is where to look.
 - Known residuals, deliberately left, which it may accept, close, or overrule.
-- The contracts: {{CONTRACT_DOCS}} first, then the documents this arc edited,
-  with a note on which have had many hands in them and should be checked for
+- The contracts this arc rides on first, then the documents it edited, with a
+  note on which have had many hands in them and should be checked for
   self-consistency rather than only local correctness.
 - Loop conventions to preserve.
 - **What to weigh, in order:** correctness, then whether durable prose matches the
@@ -194,8 +175,7 @@ The brief contains:
   write.
 - Authority is total: any command, any edit, any number of commits, nothing needs
   approval.
-- The two unwaivable constraints: commit on the main branch, never a branch;
-  never push.
+- The two unwaivable constraints.
 - Ask for: what it found, what it fixed, what it chose to leave, and whether it
   considers the arc sound.
 
@@ -260,16 +240,10 @@ straight to stage 4.
 - **Never edit a pinned sibling snapshot.** When the correct fix lives there,
   implement the best local mitigation that fails loud or refuses, rather than
   silently diverging.
-- **Never tell an agent to read the agent instruction files.** `AGENTS.md`,
-  `CLAUDE.md`, and their equivalents are harness config, and the agent governed
-  by one already has it loaded. Naming it is at best a wasted paragraph and at
-  worst destructive: `CLAUDE.md` is Claude-specific, so pointing a codex agent at
-  it feeds that agent rules written for a different harness. Do name a contract
-  document when the round rides on it; those are not loaded for free. This is
-  about the prompt only - it does not touch the fix-and-commit agent's sanction
-  to edit the settled-decisions text in `AGENTS.md`.
+- {{SHARED_INSTRUCTION_FILES}}
+  This is about the prompt only - it does not touch the fix-and-commit agent's
+  sanction to edit the settled-decisions text in `AGENTS.md`.
 - **Markdown never commits alone.** It rides with the code change it describes.
-- **Commit on the main branch, never a branch. Never push.**
 
 ## Orchestrator discipline
 
@@ -306,12 +280,12 @@ straight to stage 4.
 - **Subagents are background, never nested, never forks.** Launch every one in
   the background, no exceptions; state the no-nested-subagents rule in every
   subagent prompt, so no Agent runs that the orchestrator did not launch and does
-  not track. Never launch a fork - the harness can start a sub-agent as a fork of
-  the calling session, inheriting its whole conversation, and a stage that
-  inherits the orchestrator's context is no longer reading its brief. Stage 4's
-  agent would arrive already knowing what the cold review said and what the fix
-  pass claimed, instead of the flagged-as-claim version the brief hands it. Never
-  use worktrees. The orchestrator validates between subagents.
+  not track. Never use worktrees. The orchestrator validates between subagents.
+
+- {{SHARED_FORK_BAN}}
+  Stage 4's agent would otherwise arrive already knowing what the cold review
+  said and what the fix pass claimed, instead of the flagged-as-claim version the
+  brief hands it.
 
 - **On repeated agent API failures,** resume via SendMessage - context stays
   intact. If it keeps failing, finish the work in the main conversation.
@@ -326,3 +300,5 @@ stay, the derived constants and where they came from.
 
 The rule that IS part of this document: every brief carries the relevant slice of
 it forward, because no agent in the loop can see any round but its own.
+
+{{SHARED_CONSTRAINTS}}

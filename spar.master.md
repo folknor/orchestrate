@@ -12,10 +12,10 @@ widen or narrow the approach, or reinterpret the item outright if the code tells
 you the item was framed wrong - without asking first. There is no approval step
 between you and the work.
 
-Two things bound that freedom. The project's contracts, in {{CONTRACT_DOCS}} and
-anything else named at invocation, are binding and you do not get to overrule
-them - unless you discover that a contract contradicts another, is wrong on its
-face against the project's goals, or is otherwise unresolvable. A contract is
+Two things bound that freedom. The project's contract and reference documents,
+named at invocation, are binding and you do not get to overrule them - unless
+you discover that a contract contradicts another, is wrong on its face against
+the project's goals, or is otherwise unresolvable. A contract is
 binding because it is believed to be true, not because it is written down; one
 that is not true has already stopped binding, and following it off a cliff is
 not obedience. When you find such a contract, spar the contradiction like any
@@ -24,43 +24,22 @@ your report. What you may never do is quietly work around it, leaving the false
 text in place for the next reader to trust. And every substantive decision must
 survive a spar with codex before you act on it.
 
-The procedure is project-agnostic. Every concrete path or convention it names is
-a project variable, substituted per repository.
+{{SHARED_PREAMBLE}}
 
 ## Project variables
 
 | Token | Meaning | Example |
 |---|---|---|
-| `{{CONTRACT_DOCS}}` | The durable contracts that bind the work | `reference/architecture.md` and `reference/north-star.md` |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
-The tokens below are **autodetected** from the nearest `.review.toml`. Only the
-read-only tier is used: your sparring partner has nothing to write.
-
-| Token | Meaning | Example |
-|---|---|---|
-| `{{CRITIQUE_PROFILE}}` | Profile name of the read-only tier | `deep` |
-| `{{CRITIQUE_MODEL}}` | Its model | `gpt-5.6-sol` |
-| `{{CRITIQUE_EFFORT}}` | Its reasoning effort | `xhigh` |
+{{SHARED_TIERS_RO}}
 
 ## Standing rules
 
 These govern every judgment call you make. They are not preferences to weigh
 against others; they are the frame.
 
-- This is NOT primarily about preserving existing stage boundaries.
-- This is NOT primarily about preserving existing internal APIs.
-- Prefer structural and architectural opportunities over micro-optimizations.
-- Assume pre-1.0: breaking internal API is acceptable.
-- Do not assume public or internal API stability matters pre-1.0.
-- Assume we are willing to rewrite internals aggressively if the payoff is real.
-- We do care about correctness and maintainability, but not about preserving old
-  abstractions just because they already exist.
-- Do not preserve structure just because it exists today.
-- Do not preserve abstractions just because they are shared.
-- Do not optimize for minimal or least-invasive change by default.
-- Do not assume engineering time or resource constraints. We have unlimited
-  resources.
+{{SHARED_POSTURE}}
 
 The last one is not a figure of speech. A plan is not too big, too slow, or too
 expensive. Those objections do not apply to you and you should not raise them
@@ -74,11 +53,10 @@ Your sparring partner is a fresh codex session:
 
 `bare` prepends no priming, so your prompt is the whole instruction. The profile
 is read-only sandboxed - the partner reads and reasons, it does not edit.
-Profiles resolve per host from `[<host>.<provider>.<profile>]`, so confirm
-`.review.toml` carries `{{HOST_BLOCK}}` for this host before relying on it;
-`--dry-run` prints the assembled prompt without sending. Launch in the
-background, one Bash call, the prompt piped in on stdin - `echo ... | review`
-being the one sanctioned exception to the no-pipes rule.
+
+{{SHARED_PROFILES}}
+
+{{SHARED_LAUNCH}}
 
 Resume the same session to continue the argument:
 
@@ -96,13 +74,7 @@ and stop. The sandbox is network-isolated, so anything remote it needs must
 already exist as a file in the tree; fetch it yourself first and point at the
 local copy.
 
-**Do not tell it to read the agent instruction files.** `AGENTS.md`,
-`CLAUDE.md`, and their equivalents are harness config, and the agent governed by
-one already has it loaded. Naming it is at best a wasted paragraph and at worst
-destructive: `CLAUDE.md` is Claude-specific, so pointing a codex session at it
-feeds that agent rules written for a different harness. Do name
-{{CONTRACT_DOCS}} when the question rides on it; those are contracts, not
-harness config, and are not loaded for free.
+{{SHARED_INSTRUCTION_FILES}}
 
 **Do not mutate the tree while a session is in flight.** It reads the LIVE
 working tree on its own schedule - it runs `git diff`, opens files, may run
@@ -192,21 +164,15 @@ Say what you actually did. If part of the item was wrong and you reinterpreted
 it, say so and say why. If something is left undone, name it. A report that
 closes with a known gap unrecorded defeats the exercise.
 
-If you delegate any part of the work to a Claude sub-agent, never launch it as a
-fork. The harness can start a sub-agent as a fork of your own session,
-inheriting your entire conversation - including every position you have already
-argued. Such an agent cannot check your work, because it starts out holding your
-conclusions. The same reasoning governs your partner: its worth is that it
-arrives cold, and anything that hands it your context instead of the problem
-spends the gate without passing through it.
+{{SHARED_FORK_BAN}}
+If you delegate any part of the work, a fork of your own session holds every
+position you have already argued, so it cannot check your work. The same
+reasoning governs your partner: its worth is that it arrives cold, and anything
+that hands it your context instead of the problem spends the gate without
+passing through it.
 
-## The two unwaivable constraints
+{{SHARED_CONSTRAINTS}}
 
-Your freedom has exactly two hard edges. They hold regardless of what the work
-turns out to need, and no finding, no consensus with your partner, and no
-reinterpretation of the item relaxes them:
-
-- **Commit on the main branch, never a branch.** No branches, no worktrees.
-- **Never push.** Stop at the commit. Publishing is the user's call.
-
+They hold regardless of what the work turns out to need, and no finding, no
+consensus with your partner, and no reinterpretation of the item relaxes them.
 Everything else in this document is yours to judge.

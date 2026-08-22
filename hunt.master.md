@@ -7,25 +7,16 @@ what is wrong and where, and this loop is how such a document comes to exist.
 The output is findings, not commits. Nothing here fixes anything. A hunt that
 starts editing has stopped hunting.
 
-The procedure is project-agnostic. Every concrete path or convention it names is
-a project variable, substituted per repository.
+{{SHARED_PREAMBLE}}
 
 ## Project variables
 
 | Token | Meaning | Example |
 |---|---|---|
 | `{{BUG_SOURCE}}` | Where the hunt's reports land, and where `orchestrate bugs` later reads them | `notes/bugs-*.md` |
-| `{{CONTRACT_DOCS}}` | The durable contracts a hunter reads first | `reference/architecture.md` and `reference/north-star.md` |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
-The tokens below are **autodetected** from the nearest `.review.toml`. Only the
-read-only tier is used here: a hunt has nothing to write.
-
-| Token | Meaning | Example |
-|---|---|---|
-| `{{CRITIQUE_PROFILE}}` | Profile name of the read-only tier | `deep` |
-| `{{CRITIQUE_MODEL}}` | Its model | `gpt-5.6-sol` |
-| `{{CRITIQUE_EFFORT}}` | Its reasoning effort | `xhigh` |
+{{SHARED_TIERS_RO}}
 
 ## Roles
 
@@ -41,9 +32,9 @@ read-only tier is used here: a hunt has nothing to write.
 - **Bug hunter.** Reads one scope and reports what is wrong with it. Never edits.
 
 The `bugs` archetype primes a bug-hunting persona, which is what this phase
-wants. Profiles resolve per host from `[<host>.<provider>.<profile>]`, so confirm
-`.review.toml` carries `{{HOST_BLOCK}}` for this host before relying on it;
-`--dry-run` prints the assembled prompt without sending.
+wants.
+
+{{SHARED_PROFILES}}
 
 ## 1. Map the codebase
 
@@ -90,26 +81,11 @@ Rules for the template:
 - **Name the question, not the method.** Say what you want to know. Do not
   describe the procedure for finding out.
 - **Do not prescribe tools.**
-- **Do not tell them to read the agent instruction files** - `AGENTS.md`,
-  `CLAUDE.md`, and their equivalents are harness config, and the agent governed
-  by one already has it loaded. Naming it is at best a wasted paragraph and at
-  worst destructive: `CLAUDE.md` is Claude-specific, so pointing a codex hunter
-  at it feeds that agent rules written for a different harness. Do name
-  {{CONTRACT_DOCS}} if the scope rides on it; those are contracts, not harness
-  config, and are not loaded for free.
-- **Do not restate rules the agent already inherits** from those files.
+- {{SHARED_INSTRUCTION_FILES}}
 
 State these to the hunters explicitly, verbatim in substance:
 
-- Do not default to conservative or minimal suggestions.
-- If you think the right move is a big rewrite, say so directly.
-- Do not preserve structure just because it exists today.
-- Do not preserve abstractions just because they are shared.
-- Do not optimize for minimal or least-invasive change by default.
-- Do not assume public/internal API stability matters pre-1.0.
-- Prefer structural and architectural opportunities over micro-optimizations.
-- Assume pre-1.0: breaking internal API is acceptable.
-- Assume we are willing to rewrite internals aggressively if the payoff is real.
+{{SHARED_POSTURE}}
 
 These exist because the default posture of a competent reviewer is deference, and
 deference is the failure mode of this phase. A hunt that returns nine safe
@@ -122,14 +98,15 @@ concurrently, all in the background - no exceptions. Never nested, never in a
 worktree - all hunters share the one working tree, which is safe here only
 because nothing they do writes to it.
 
-Never launch a hunter as a fork. The harness can start a sub-agent as a fork of
-the calling session, inheriting its whole conversation; a hunter launched that
-way arrives carrying the orchestrator's map, the other hunters' scopes, and
-whatever the orchestrator already thinks about the code. The value of a wave is N
-independent readings, and a fork is not an independent reading.
+{{SHARED_FORK_BAN}}
+A forked hunter arrives carrying the orchestrator's map, the other hunters'
+scopes, and whatever the orchestrator already thinks about the code. The value
+of a wave is N independent readings, and a fork is not an independent reading.
 
 If a grouping is drawing both a Claude and a codex hunter, the codex side goes
-out as a background `review` call rather than occupying a slot in the wave.
+out as a `review` call rather than occupying a slot in the wave.
+
+{{SHARED_LAUNCH}}
 
 ## 5. File what comes back
 
@@ -172,4 +149,5 @@ paid for and threw away.
   to produce some.
 - **Do not tune the template between waves** to chase the findings you wanted.
   One template per hunt, or the waves are not comparable.
-- **Commit on the main branch, never a branch. Never push.**
+
+{{SHARED_CONSTRAINTS}}

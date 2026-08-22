@@ -213,8 +213,11 @@ review-tier tokens plus `HOST_BLOCK` come from the current host's `codex`
 profiles in the nearest `.review.toml` (critique = the `read-only` profile,
 implement = `workspace-write`, told apart by sandbox not name), `PROJECT` from
 the nearest `brokkr.toml`, and the remaining project tokens are hardcoded in
-`src/template.rs`. The authoring-only `## Project variables` section is stripped
-from the emitted document. Output is raw markdown, pure ascii, always - the
+`src/template.rs`. Resolution runs in three passes: the authoring-only
+`## Project variables` section is stripped from the emitted document, the
+`{{SHARED_*}}` snippets are expanded, and then the ordinary tokens are
+substituted - snippet expansion comes first because a snippet may carry a token
+of its own. Output is raw markdown, pure ascii, always - the
 document is consumed by an orchestrator session reading it at invocation, not by
 a human at a terminal, so there is no rendering step.
 
@@ -236,3 +239,43 @@ Consequences here: `BUG_SOURCE` becomes `notes/bugs-*.md`, and this file moved
 to `reference/`, so `CONTRACT_DOCS` is now `AGENTS.md and reference/INVENTORY.md`.
 Root-level convention files stay put, as do the `*.master.md` payloads, which are
 build inputs rather than documentation.
+
+## Shared snippets, and CONTRACT_DOCS removed (ruled 2026-08-22)
+
+Everything above this heading is the record as it stood; the rulings below
+supersede parts of it.
+
+**`CONTRACT_DOCS` is deleted, not re-pointed.** The value settled above -
+`AGENTS.md and reference/INVENTORY.md` - collided with the rule every master
+carries, that no agent is ever told to read `AGENTS.md` or `CLAUDE.md`. The
+collision was live, not theoretical: the bugs loop's cold-review prompt
+interpolated the token, so the emitted command told a codex session to read
+`AGENTS.md` - precisely the destructive case the rule names. A fixed list was
+also the wrong shape, since "when the step rides on it" means picking the one
+document that matters, which a token cannot narrow to. Every site now names the
+relevant contract and reference documents in prose, and the bugs cold-review
+command takes a `<contract docs>` fill like the loop's other placeholders.
+
+**Prose repeated across masters now lives once, in `SHARED` in
+`src/template.rs`.** Ten duplicated blocks were adjudicated one at a time; nine
+were consolidated (the tenth, one shared sentence inside two otherwise different
+rules, was left alone as not worth the machinery). Snippets are stored flush
+left and re-indented to wherever their `{{SHARED_*}}` token sits, so the same
+text serves as a paragraph in one master and a list item in another. They stay
+in position rather than being gathered into one appended block, because most of
+them introduce the command or table directly beneath them.
+
+Not every snippet goes into every master: the aggressive-posture block belongs
+to `hunt` and `spar` only, since the spec loop's step 5 requires surgical repair
+and an inherited "rewrite internals aggressively" would contradict it.
+
+**Superseded above:** the `{{FLUSH_SCRIPT}}` row in the variables table and the
+heartbeat/cache rationale. The Claude harness bug that mis-parented an Agent
+launched into a just-finished Agent's teardown window no longer reproduces
+(retested 2026-08-22: six zero-delay hand-offs, all clean), so the anti-nesting
+flush is gone from every master. The prompt-cache TTL is now an hour rather than
+five minutes, so the 270-second `ScheduleWakeup` heartbeat is gone too; the
+masters instead roll a background `orchestrate flush 3300` through step 4 and
+through an escalation wait, which keeps the conversation inside the cache window
+without a wakeup tool. The `flush` subcommand survives its original purpose in
+that new job.
