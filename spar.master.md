@@ -191,3 +191,22 @@ wrong about its own mechanism.
 Say what you actually did. If part of the item was wrong and you reinterpreted
 it, say so and say why. If something is left undone, name it. A report that
 closes with a known gap unrecorded defeats the exercise.
+
+If you delegate any part of the work to a Claude sub-agent, never launch it as a
+fork. The harness can start a sub-agent as a fork of your own session,
+inheriting your entire conversation - including every position you have already
+argued. Such an agent cannot check your work, because it starts out holding your
+conclusions. The same reasoning governs your partner: its worth is that it
+arrives cold, and anything that hands it your context instead of the problem
+spends the gate without passing through it.
+
+## The two unwaivable constraints
+
+Your freedom has exactly two hard edges. They hold regardless of what the work
+turns out to need, and no finding, no consensus with your partner, and no
+reinterpretation of the item relaxes them:
+
+- **Commit on the main branch, never a branch.** No branches, no worktrees.
+- **Never push.** Stop at the commit. Publishing is the user's call.
+
+Everything else in this document is yours to judge.

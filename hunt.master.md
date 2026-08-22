@@ -32,7 +32,7 @@ read-only tier is used here: a hunt has nothing to write.
 | Role | Who | Sandbox |
 |---|---|---|
 | Orchestrator | Main session | Full |
-| Bug hunter (Claude) | Claude subagent, foreground | Read-only in practice |
+| Bug hunter (Claude) | Claude subagent, background | Read-only in practice |
 | Bug hunter (codex) | `review bugs --profile {{CRITIQUE_PROFILE}}` (codex {{CRITIQUE_MODEL}}, {{CRITIQUE_EFFORT}}) | read-only |
 
 - **Orchestrator.** Maps the codebase, cuts it into scopes, drafts the shared
@@ -118,9 +118,15 @@ suggestions has told you nothing you could not have guessed.
 ## 4. Launch in waves of three
 
 Three hunters per wave, launched together in one message so they run
-concurrently, foreground so the user can approve their tool requests. Never
-nested, never in a worktree - all hunters share the one working tree, which is
-safe here only because nothing they do writes to it.
+concurrently, all in the background - no exceptions. Never nested, never in a
+worktree - all hunters share the one working tree, which is safe here only
+because nothing they do writes to it.
+
+Never launch a hunter as a fork. The harness can start a sub-agent as a fork of
+the calling session, inheriting its whole conversation; a hunter launched that
+way arrives carrying the orchestrator's map, the other hunters' scopes, and
+whatever the orchestrator already thinks about the code. The value of a wave is N
+independent readings, and a fork is not an independent reading.
 
 If a grouping is drawing both a Claude and a codex hunter, the codex side goes
 out as a background `review` call rather than occupying a slot in the wave.

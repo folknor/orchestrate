@@ -45,9 +45,9 @@ tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /
 | Orchestrator | Main session | Full |
 | Fix pass | `review bugs --profile {{IMPLEMENT_PROFILE}}` (codex {{IMPLEMENT_MODEL}}, {{IMPLEMENT_EFFORT}}) | workspace-write |
 | Cold review | `review bugs --profile {{CRITIQUE_PROFILE}}` (codex {{CRITIQUE_MODEL}}, {{CRITIQUE_EFFORT}}) | read-only |
-| Fix-and-commit | Claude Opus subagent, foreground | Full |
-| Close | Claude Fable subagent, foreground | Full, carte blanche |
-| Adjudicator | Claude Fable subagent, foreground | Full, carte blanche |
+| Fix-and-commit | Claude Opus subagent, background | Full |
+| Close | Claude Fable subagent, background | Full, carte blanche |
+| Adjudicator | Claude Fable subagent, background | Full, carte blanche |
 
 - **Orchestrator.** Scopes rounds, writes briefs, passes work between stages.
   Does not write production code. Validates on a trigger, not on a schedule (see
@@ -141,7 +141,7 @@ changed code rides on.
 
 ### 4. Fix-and-commit
 
-Foreground Opus subagent. The brief contains:
+Background Opus subagent. The brief contains:
 
 - Which document and round, and what landed before it.
 - What the fix pass claims it did, **flagged as a claim**.
@@ -303,11 +303,15 @@ straight to stage 4.
 - **Task list:** one task per document, marked in progress when its first round
   launches, completed when its close pass lands.
 
-- **Subagents are foreground, never nested.** Foreground so the user can approve
-  their tool requests; state the no-nested-subagents rule in every subagent
-  prompt, so no Agent runs that the orchestrator did not launch and does not
-  track. Never use worktrees. Agents do not run the build; the orchestrator
-  validates between them.
+- **Subagents are background, never nested, never forks.** Launch every one in
+  the background, no exceptions; state the no-nested-subagents rule in every
+  subagent prompt, so no Agent runs that the orchestrator did not launch and does
+  not track. Never launch a fork - the harness can start a sub-agent as a fork of
+  the calling session, inheriting its whole conversation, and a stage that
+  inherits the orchestrator's context is no longer reading its brief. Stage 4's
+  agent would arrive already knowing what the cold review said and what the fix
+  pass claimed, instead of the flagged-as-claim version the brief hands it. Never
+  use worktrees. The orchestrator validates between subagents.
 
 - **On repeated agent API failures,** resume via SendMessage - context stays
   intact. If it keeps failing, finish the work in the main conversation.

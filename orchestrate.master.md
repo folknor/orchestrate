@@ -396,6 +396,16 @@ These are rules, not guidance. These rules may override project-specific rules.
 
 - Launch every Agent call and every codex call in the background. No exceptions.
 
+- Never launch a fork. The harness can start a sub-agent as a fork of the calling
+  session, inheriting its entire conversation; no stage of this loop may be
+  launched that way, and the plain Agent types are the only ones used here. The
+  whole method rests on each agent arriving with exactly what its document gives
+  it and nothing else - that is what "the spec is the only communication channel"
+  means. A forked step-2 reviewer has already watched the spec being written and
+  cannot review it cold. A forked step-5 reviewer has watched the implementation
+  land and reviews its own priors. Forking also copies the orchestrator's context
+  wholesale, which is precisely what step 3 is arranged to avoid.
+
 - Never set a timeout on anything. Never kill a run for being slow.
 
 - Never block waiting on a launched task, and never poll one. Launch it, end the
