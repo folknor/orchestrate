@@ -384,7 +384,10 @@ These are rules, not guidance. These rules may override project-specific rules.
   turn, and let its completion reach you: a harness-tracked Agent auto-notifies
   the instant it finishes, and a background codex run re-invokes you when its
   process exits. Completion always arrives on its own. There is nothing to check
-  on and nothing to watch.
+  on and nothing to watch. What arrives is not always a completion, though - see
+  the section below on false notifications, which governs every Agent wake.
+
+- {{SHARED_STALE_DIAGNOSTICS}}
 
 - "Returned" means exactly one thing - the background process exited (for codex,
   `review` then printed its digest). A codex run is opaque until then: there is
@@ -411,6 +414,13 @@ These are rules, not guidance. These rules may override project-specific rules.
   wrong - stuck, thrashing, anything - you do not act on that belief: write what
   you see in the session, bring the user in, and let the user decide. The longest
   recorded step 4 to date was 2 hours and 40 minutes.
+
+{{SHARED_FALSE_COMPLETION}}
+
+Every Agent launch in this loop is exposed: steps 1, 2, 3, 5 and 6. It binds
+hardest at 5 and 6, where the agent is editing the tree the orchestrator is
+about to gate, and at 3, where a false wake invites the orchestrator to read a
+spec still being consolidated. Step 4 is the one step the rule does not reach.
 
 ## Codex gotchas
 

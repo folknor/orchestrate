@@ -99,6 +99,60 @@ const SHARED: &[(&str, &str)] = &[
            resources.",
     ),
     (
+        "SHARED_FALSE_COMPLETION",
+        "## A Claude agent's completion notification is not proof of completion\n\
+         \n\
+         The Claude harness fires completion notifications for Claude agents that are\n\
+         still working. They arrive carrying `status: completed` and the usual note\n\
+         about re-notification, and both of those fields read identically whether the\n\
+         agent finished or not. Neither is a signal. This is not rare: one agent has\n\
+         produced four of them in a single run.\n\
+         \n\
+         This is a defect in one harness, not a general property of asynchronous work,\n\
+         and the scope matters because it decides what you may trust. It afflicts Claude\n\
+         agents launched with the Agent tool, and nothing else. A codex run launched\n\
+         through `review` is a separate operating-system process, and the signal that it\n\
+         ended is that process exiting; a process does not exit while it is still\n\
+         running. Codex exits are true. Only Claude agent notifications lie.\n\
+         \n\
+         The `result` field is the only discriminator, and you read it before you react\n\
+         to anything:\n\
+         \n\
+         - **A real completion carries a report** - what was verified, what was fixed,\n  \
+           what was rejected and why, mutation evidence, a commit sha. The agent is done.\n\
+         - **A false completion carries no report**, only the agent's turn-ending\n  \
+           narration: a status line, a note that it is waiting on a background command,\n  \
+           an \"I will continue when it completes.\" The agent is still running.\n\
+         \n\
+         The test is substance, not format, and it is a judgment you make rather than a\n\
+         field you check - there is no mechanical version of it, because the mechanical\n\
+         fields lie. Judge it anyway: absence of a report is unmistakable in practice.\n\
+         \n\
+         On a false notification, do nothing. Do not message the agent, do not read the\n\
+         files it may be editing, do not launch anything that touches its work, do not\n\
+         infer tree state from it, and do not report that state to the user. Repetition\n\
+         changes nothing - four false notifications is one running agent, not four\n\
+         events. Wait for a notification that carries a report.\n\
+         \n\
+         The cost of getting this wrong is invisible afterward, which is why the rule is\n\
+         absolute. A message sent to a running agent is injected into its live turn: the\n\
+         work is corrupted mid-flight, and what you see later is a half-applied\n\
+         migration, a change that appeared and then vanished, an agent verifying the\n\
+         same thing twice. It presents as agent incompetence. It is not. You cannot\n\
+         diagnose it after the fact, so you avoid causing it.",
+    ),
+    (
+        "SHARED_STALE_DIAGNOSTICS",
+        "Compiler and editor diagnostics read while ANY agent is mid-flight are ALWAYS\n\
+         stale - Claude, codex, or anything else, since this is a property of the tree\n\
+         being written under you rather than of who is writing it. The LSP lags behind\n\
+         the tree, so what you are reading is a refactor in progress and not a broken\n\
+         tree. Such a diagnostic is never a finding, never grounds to message an agent,\n\
+         never grounds to re-run a gate, and never tree state worth reporting to the\n\
+         user. Every contradicting diagnostic on record has been a stale mid-edit\n\
+         snapshot; there is not yet a counterexample.",
+    ),
+    (
         "SHARED_CONSTRAINTS",
         "## The two unwaivable constraints\n\
          \n\

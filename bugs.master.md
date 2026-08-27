@@ -108,7 +108,9 @@ loop catches breakage the fix pass structurally could not see. It stays.
 
 ### 3. Cold review
 
-Over the uncommitted diff. {{SHARED_LAUNCH}}
+Over the uncommitted diff.
+
+{{SHARED_LAUNCH}}
 
     echo 'Please read <contract docs>, plus any other reference docs you judge relevant. Then please critically review all unstaged changes.' | review bugs --profile {{CRITIQUE_PROFILE}}
 
@@ -245,11 +247,25 @@ straight to stage 4.
   sanction to edit the settled-decisions text in `AGENTS.md`.
 - **Markdown never commits alone.** It rides with the code change it describes.
 
+{{SHARED_FALSE_COMPLETION}}
+
+Stage 4, the close pass, and the adjudicator are the exposed ones: all three are
+Claude subagents that edit and commit, so a false wake lands the orchestrator
+inside a live turn that is rewriting the tree and about to write git history. A
+stage-2 gate run against that tree measures a half-applied state and reports
+breakage that does not exist. Stages 1 and 3 are codex and are not affected.
+
+This section precedes Orchestrator discipline deliberately: everything below
+turns on trusting an agent's report, and a report you have not yet confirmed is
+real is not one.
+
 ## Orchestrator discipline
 
+- **Mid-flight diagnostics are never findings.**
+  {{SHARED_STALE_DIAGNOSTICS}}
+
 - **Do not re-run the green-tree gate after an agent reports green.** It ran eight
-  times across three documents and caught nothing; every contradicting editor
-  diagnostic was a stale mid-edit LSP snapshot. Spot-check only on a trigger:
+  times across three documents and caught nothing. Spot-check only on a trigger:
 
   - the agent verified with a scoped run rather than the full one,
   - the test count moved the wrong way, or did not move at all,

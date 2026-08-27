@@ -150,4 +150,13 @@ paid for and threw away.
 - **Do not tune the template between waves** to chase the findings you wanted.
   One template per hunt, or the waves are not comparable.
 
+{{SHARED_FALSE_COMPLETION}}
+
+A hunt gets off lightly here, because hunters do not write: a false wake cannot
+corrupt a tree nobody is editing, and the codex hunters are not affected at all.
+What it can do is cost you the finding. Filing a Claude hunter's turn-ending
+status line as its report lands an empty scope in `{{BUG_SOURCE}}`, and a
+grouping with no findings is a result the bugs loop will trust. Wait for the
+report. A wave is not complete until every hunter in it has returned one.
+
 {{SHARED_CONSTRAINTS}}

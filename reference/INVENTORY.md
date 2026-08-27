@@ -269,6 +269,9 @@ Not every snippet goes into every master: the aggressive-posture block belongs
 to `hunt` and `spar` only, since the spec loop's step 5 requires surgical repair
 and an inherited "rewrite internals aggressively" would contradict it.
 
+**Superseded below:** the stale-diagnostics observation recorded under the bugs
+merge, which the 2026-08-27 ruling promotes from evidence into a prohibition.
+
 **Superseded above:** the `{{FLUSH_SCRIPT}}` row in the variables table and the
 heartbeat/cache rationale. The Claude harness bug that mis-parented an Agent
 launched into a just-finished Agent's teardown window no longer reproduces
@@ -279,3 +282,50 @@ masters instead roll a background `orchestrate flush 3300` through step 4 and
 through an escalation wait, which keeps the conversation inside the cache window
 without a wakeup tool. The `flush` subcommand survives its original purpose in
 that new job.
+
+## False completion notifications (ruled 2026-08-27)
+
+A live Claude harness defect: a Claude agent's completion notification fires
+while the agent is still working. `status: completed` and the re-notification
+note are present either way, so neither field discriminates. Only the `result`
+payload does - a real completion carries a report (verified, fixed, rejected,
+with evidence), a false one carries the agent's turn-ending narration, typically
+a status line about waiting on a background command.
+
+Field cost before diagnosis: an orchestrator acted on roughly seven of them in
+one session, sending resume messages into live turns. A message delivered to a
+running agent is injected into that turn, so the corruption presents afterward
+as agent incompetence - a half-applied migration, a call that appeared and then
+vanished, a verification performed twice. That mis-attribution is why it
+survived two sessions unnoticed, and why the rule is a prohibition rather than a
+caution: the damage is not diagnosable after the fact, so the only control is
+not causing it.
+
+Two rulings, deliberately scoped differently, and the split is the substance:
+
+- **`SHARED_FALSE_COMPLETION` is Claude-only.** It goes to `orchestrate`,
+  `bugs`, and `hunt`, and says so in its own text rather than relying on the
+  reader to infer scope. A codex run launched through `review` is a separate OS
+  process whose exit *is* the signal, and a process does not exit while it is
+  still running, so codex exits are true. Writing the rule generically would
+  have taught orchestrators to distrust the one completion signal in the system
+  that does not lie.
+- **`SHARED_STALE_DIAGNOSTICS` is universal.** Mid-flight compiler and editor
+  diagnostics are stale whoever is writing the tree, Claude or codex, because
+  staleness is a property of the tree being written under you and not of the
+  writer. It is promoted here from the observation recorded in the bugs merge
+  ("every contradicting diagnostic was a stale mid-edit LSP snapshot") into a
+  prohibition, on the evidence that the observation was quoted and then acted
+  against three times in one session. An observation that gets read and ignored
+  is not doing the job of a rule.
+
+`spar` receives neither snippet's completion half: it delegates only to codex
+and is told not to delegate otherwise, so the defect cannot reach it. It also
+takes no diagnostics rule, having no orchestrator role to misread a gate.
+
+Per-master trailers name which stages are exposed, since that is project
+structure rather than shared prose: the spec loop's Agent steps 1, 2, 3, 5 and 6
+(step 4 being codex); the bugs loop's stage 4, close pass, and adjudicator, all
+of which edit and commit; and in `hunt`, where nothing writes, the milder
+failure of filing a hunter's status line as an empty scope - which the bugs loop
+would then trust as a grouping with no findings.
