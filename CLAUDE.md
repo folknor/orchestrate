@@ -1,5 +1,26 @@
 @AGENTS.md
 
+## The masters
+
+Four workflow documents live at the repo root. Each is a template: the tool
+strips its `## Project variables` section, expands the `{{SHARED_*}}` snippets
+held in `src/template.rs`, substitutes the tokens, and prints the resolved
+document. The masters are the product; `src/` is only the machinery that
+resolves them.
+
+| Master | Verb | What it is |
+|---|---|---|
+| `orchestrate.master.md` | `orchestrate` (default) | The spec loop. Seven steps per item, verbatim prompts, orchestrator owns every commit. |
+| `bugs.master.md` | `orchestrate bugs` | The bug-hunt orchestration loop. Rounds a bug report down to landed commits, then a close pass over the arc. |
+| `hunt.master.md` | `orchestrate hunt` | The reconnaissance phase that produces the reports `bugs` consumes. Findings only, never fixes. |
+| `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
+
+`hunt` feeds `bugs`. `orchestrate` and `spar` stand alone.
+
+Prose that appears in more than one master lives once in `SHARED` in
+`src/template.rs`, never duplicated into the masters. Edit it there, and every
+document carrying the token gets the change.
+
 ## More rules
 
 ### Multi-Agent Orchestration
