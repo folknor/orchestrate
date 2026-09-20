@@ -377,11 +377,22 @@ the hunt master and names the paths itself, so the hunt no longer carries a sink
 token; `{{BUG_SOURCE}}` stays hardcoded for the bugs loop, which is still the
 consumer of what either mode files.
 
-### Consolidation, stable IDs, and a commit of its own
+### Raw reports, consolidation, stable IDs, and commits of its own
 
-Three additions to step 5 and one new step, landed with the mode split:
+The filing half of the hunt, rewritten as three steps (5 land, 6 file, 7 commit)
+and landed with the mode split:
 
-- **Consolidation is part of filing, and it is mode-shaped.** A defect hunt
+- **Each report is written to `notes/hunt-<scope>.md` verbatim as it arrives**,
+  before anything is done with it, and step 6 then works from those files rather
+  than from the conversation. Two reasons, and the second is the one that decided
+  it. A wave held only in context is one compaction away from gone. And filing
+  straight from memory means every entry in the final documents is the
+  orchestrator's paraphrase of a hunter - which is pre-filtering on the
+  orchestrator's read, the one thing the step's negative-discipline rules exist
+  to prevent, done where nobody can see it happened. The orchestrator does the
+  writing, so the hunters still never touch the tree and a wave of three is still
+  safe sharing one.
+- **Consolidation is mode-shaped, and only design consolidates.** A defect hunt
   deduplicates into its existing per-body documents, so each finding is listed
   exactly once. A design hunt consolidates into exactly three documents no matter
   how many hunters ran: `consolidations.md` for a decision answered in more than
@@ -405,8 +416,13 @@ Three additions to step 5 and one new step, landed with the mode split:
   address whoever works the document down, who will never read the procedure.
   The third is the load-bearing one: without a comment at the site, a rejected
   finding is re-reported by the next hunt and re-adjudicated by the pass after.
-- **The hunt now commits, and the commit is pure markdown.** A deliberate
-  exception to the rule that markdown rides with the code change it relates to,
-  because this phase produces no code to ride with and the documents are the
-  whole deliverable. One commit at the end of the hunt, not per wave: a
-  half-consolidated set of documents is not a state worth recording.
+- **The hunt now commits, twice, and both commits are pure markdown.** A
+  deliberate exception to the rule that markdown rides with the code change it
+  relates to, because this phase produces no code to ride with and the documents
+  are the whole deliverable. The raw reports go in first, then the filed
+  documents in a commit that deletes them - two commits rather than one because a
+  single commit adding and deleting the same files leaves them in no tree at all,
+  which records nothing. Committed first, they are recoverable with `git show`
+  when a filed entry is disputed, while the tree holds only the documents the
+  work is done from. Both at the end of the hunt, not per wave: a half-filed set
+  of documents is not a state worth recording.

@@ -18,7 +18,7 @@ editing has stopped hunting.
 ## The two modes
 
 The procedure below is one procedure. What changes between modes is the question
-put to the hunters and where their reports land.
+put to the hunters, and how their findings are consolidated and where they land.
 
 | Mode | Command | The question |
 |---|---|---|
@@ -136,7 +136,34 @@ out as a `review` call rather than occupying a slot in the wave.
 
 {{SHARED_LAUNCH}}
 
-## 5. Consolidate, and file what comes back
+## 5. Land each report verbatim, as it arrives
+
+A report comes back; write it to `notes/hunt-<scope>.md` before doing anything
+else with it. The orchestrator does the writing, so the hunters still never touch
+the tree and a wave of three is still safe sharing one.
+
+Verbatim means verbatim: the whole report, unedited, in the order the hunter
+wrote it. Not a summary, not the parts that looked important, not reordered into
+the shape the filed documents will take. For a codex hunter that is the digest's
+final message. A report trimmed on the way to disk has been pre-filtered on the
+orchestrator's read of the code, which is the one thing this phase forbids, and
+it has been filtered where nobody can see that it happened.
+
+This is also what makes the phase survivable. A wave of nine reports held only in
+the conversation is nine reports one lost or compacted session away from gone,
+and the hunters' actual words were never anywhere else. Step 6 then works from
+these files rather than from the conversation, so every entry in the filed
+documents can be checked against what a hunter wrote rather than against what the
+orchestrator remembers of it.
+
+They are working files with a short life: step 7 commits them and then deletes
+them in the commit that lands the filed documents. A raw report that outlives
+the hunt becomes a second place the same finding lives, and one of the two then
+goes stale.
+
+## 6. File what comes back
+
+Written from the raw reports of step 5, not from the conversation.
 
 {{HUNT_FILING}}
 
@@ -147,13 +174,13 @@ material, never alongside the durable documents that other work cites as true.
 ### Every finding gets a stable ID
 
 The heading is `## <PREFIX>-<NNN> - <title>`, the number zero-padded to three
-digits and the prefix naming the document rather than the mode - `CON` and `STR`
-for the consolidation and structural documents, `BUG` for a bug document, and a
-prefix of its own for each further document a hunt files, so that no two IDs in
-the project collide. An ID is how a
-fix pass, a commit message, a code comment and a later hunt refer to the same
-finding without quoting its title, which will be paraphrased the first time
-anyone retypes it.
+digits and the prefix naming the document rather than the hunt - `## BUG-014 -
+Retry loop drops the last error`. Every document a hunt files gets a prefix of
+its own, so no two IDs in the project ever collide.
+
+An ID is how a fix pass, a commit message, a code comment and a later hunt refer
+to the same finding without quoting its title, which will be paraphrased the
+first time anyone retypes it.
 
 ### Every document opens with these four rules, verbatim
 
@@ -186,9 +213,9 @@ The orchestrator's discipline at this stage is almost entirely negative:
 - **Do not editorialize.** Do not rank, soften, agree, or disagree. The hunter's
   confidence label is data; yours is not.
 
-Consolidation is the one thing the orchestrator does do, and it is not an
-exception to the above: merging two reports of one finding and keeping the fuller
-writeup is bookkeeping, while deciding which of two reports is right is the
+Merging is the one thing the orchestrator does do, and it is not an exception to
+the above: folding two reports of one finding into one entry and keeping the
+fuller writeup is bookkeeping, while deciding which of the two is right is the
 judgement this step forbids. When they disagree, the entry records both readings.
 That the same finding arrived from three scopes goes in as a fact about the
 report, never as a verdict on the code.
@@ -197,17 +224,31 @@ Findings a hunter raised that belong to no scope - cross-cutting, cross-repo, or
 about the process itself - still get filed. An unfiled finding is a finding you
 paid for and threw away.
 
-## 6. Commit the reports
+## 7. Commit the reports
 
-One commit, markdown only, on the main branch. This is a deliberate exception to
-the usual rule that a markdown change rides along with the code change it relates
-to: this phase produces no code to ride with, and the documents are the entire
-deliverable. An uncommitted report is one stray `git checkout` away from being a
-wave of hunters you paid for and lost.
+Two commits, markdown only, on the main branch, in this order:
 
-Commit at the end of the hunt, once every wave has returned and consolidation is
-done - not per wave. A half-consolidated set of documents is not a state worth
-recording.
+1. **The raw reports**, every `notes/hunt-<scope>.md` from step 5, exactly as the
+   hunters wrote them.
+2. **The filed documents**, adding them and deleting every raw report in the
+   same commit.
+
+Two rather than one, and the order is the whole point: a single commit that both
+adds and deletes those files leaves them in no tree anywhere, which is to say it
+does not record them at all. Committed first, they are in the history for good -
+one `git show` recovers what a hunter actually wrote if a filed entry is ever
+disputed - while the tree is left holding only the documents the work is done
+from.
+
+Committing markdown alone, twice, is a deliberate exception to the usual rule
+that it rides along with the code change it relates to. This phase produces no
+code to ride with, and the documents are the entire deliverable. An uncommitted
+report is one stray `git checkout` away from being a wave of hunters you paid
+for and lost.
+
+Both commits go at the end of the hunt, once every wave has returned and the
+filing is done - not per wave. A half-filed set of documents is not a state
+worth recording.
 
 ## Standing rules
 
