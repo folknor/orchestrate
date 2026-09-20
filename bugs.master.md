@@ -203,6 +203,12 @@ The brief contains:
 Do not manufacture forks. Most findings have one evident answer; send those
 straight to stage 4.
 
+{{SHARED_SCOPE_CREEP}}
+
+Do this at round scoping, before the fix pass sees the entry. Once it is in a
+round's brief the fix pass will verify it - and it verifies that the thing
+described is really absent, which a feature request passes.
+
 ## Standing rules
 
 - **Build, don't defer.** When a fork is build-vs-defer, build. Do not instruct

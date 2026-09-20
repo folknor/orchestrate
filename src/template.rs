@@ -168,6 +168,34 @@ const SHARED: &[(&str, &str)] = &[
          snapshot; there is not yet a counterexample.",
     ),
     (
+        "SHARED_SCOPE_CREEP",
+        "## A finding that widens the project is not fixed\n\
+         \n\
+         Some entries in a findings document are not defects at all. They are feature\n\
+         requests that arrived in a bug document, and they are the most expensive thing\n\
+         this loop can be handed: a phantom costs one agent's pass, while a smuggled\n\
+         feature is built, reviewed, tested, committed and then maintained. Sessions\n\
+         have spent days on machinery the project never wanted - a supervision story for\n\
+         a daemon that runs locally for one user, support for file formats the tool\n\
+         deliberately does not read.\n\
+         \n\
+         The test is what the fix would do to what the project claims, not how large the\n\
+         change is. Making an existing claim true is a fix, even when it adds a\n\
+         capability: a documented flag that was never implemented is a defect, and\n\
+         implementing it is the fix. Making the project claim something new is not,\n\
+         however small the diff. An entry that names no claim it breaks is the shape to\n\
+         watch, because the entry will read as a hole either way.\n\
+         \n\
+         Such an entry is not fixed and not silently dropped. It is taken out of the\n\
+         findings document, written up where the project keeps things it might do later,\n\
+         and reported to the user in the session's next report - naming it, so a\n\
+         boundary the user disagrees with gets corrected once rather than re-argued by\n\
+         every later hunt. This is the orchestrator's call and it needs no agent: it\n\
+         reads the entry's own text for a claim, rather than reading the code to decide\n\
+         whether the claim is true. The second is the judgement these loops forbid; the\n\
+         first is routing.",
+    ),
+    (
         "SHARED_CONSTRAINTS",
         "## The two unwaivable constraints\n\
          \n\
@@ -232,9 +260,35 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
          > concurrency or a partial failure, in violation of a contract the repo says it\n\
          > keeps, or quietly doing something other than what its name, its signature, or\n\
          > its documentation claims.\n\
+         >\n\
+         > A defect is a gap between what this project already claims to do and what it\n\
+         > actually does. Anything that would widen what the project claims is not a\n\
+         > defect, however good an idea it is. Name the claim the finding breaks - the\n\
+         > description above, a documented contract, a flag, a signature, a type's own\n\
+         > name - or it is not one.\n\
          \n\
          A finding is something the code does, not something it could be made to do\n\
-         better. Say so, or the reports come back half full of preferences.",
+         better. Say so, or the reports come back half full of preferences.\n\
+         \n\
+         The second paragraph is the one that stops the expensive failure, and it is\n\
+         about absence rather than preference. A hunter under pressure to return\n\
+         findings mines absence, because absence is infinitely available: there is\n\
+         always a file format, a platform, an integration or a supervision story that is\n\
+         not there, and each reads as a present-tense hole. Absence is a defect only\n\
+         when something already promises the thing - a documented flag with no\n\
+         implementation, a format the README lists and the parser does not handle, a\n\
+         retry path that says it retries. Absent with nothing promising it is a feature\n\
+         request wearing a defect's clothes, and it will be filed, fixed, and built,\n\
+         because every stage after this one trusts that what arrived in a bug document\n\
+         is a bug.\n\
+         \n\
+         This is what the template's opening description of the project is for, so write\n\
+         it as a boundary rather than as flavor. It is the only statement of what the\n\
+         project claims that every hunter is guaranteed to have, and some projects have\n\
+         no README to fall back on. Say what the project does and, in the same breath,\n\
+         what it deliberately does not: which formats, which platforms, which\n\
+         deployment shape. The negative space is the half nobody writes down and the\n\
+         half that does the work here.",
     ),
 ];
 

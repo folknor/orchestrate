@@ -150,6 +150,13 @@ reported.
 The orchestrator commits. One commit per wave, substantive message, on the main
 branch.
 
+{{SHARED_SCOPE_CREEP}}
+
+Do this while picking the wave, at step 1, and do the removal at step 2 with the
+rest of the document editing. An entry that reaches a fixer gets built: the
+fixer is told to verify the premise, and "this is genuinely not implemented"
+verifies.
+
 ## Selection rules
 
 - **Disjoint footprints first.** Everything else about a wave is a preference;
