@@ -2,8 +2,8 @@
 
 {{HUNT_PURPOSE}}
 
-The output is findings, not commits. Nothing here fixes anything. A hunt that
-starts editing has stopped hunting.
+The output is findings, not fixes. Nothing here touches code. A hunt that starts
+editing has stopped hunting.
 
 {{SHARED_PREAMBLE}}
 
@@ -11,7 +11,6 @@ starts editing has stopped hunting.
 
 | Token | Meaning | Example |
 |---|---|---|
-| `{{HUNT_SINK}}` | Where this hunt's reports land, and where the loop that consumes them later reads them | `notes/bugs-*.md` |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
 {{SHARED_TIERS_RO}}
@@ -137,15 +136,44 @@ out as a `review` call rather than occupying a slot in the wave.
 
 {{SHARED_LAUNCH}}
 
-## 5. File what comes back
+## 5. Consolidate, and file what comes back
 
-Findings go into `{{HUNT_SINK}}`, in the shape `orchestrate bugs` expects:
-one document per coherent body of work, `## ` headings per finding, full detail
-retained.
+{{HUNT_FILING}}
 
 A hunt report is a work document, not a contract: it may be wrong, and the bugs
 loop's fix pass is told to expect that. So it lands with the project's transient
 material, never alongside the durable documents that other work cites as true.
+
+### Every finding gets a stable ID
+
+The heading is `## <PREFIX>-<NNN> - <title>`, the number zero-padded to three
+digits and the prefix naming the document rather than the mode - `CON` and `STR`
+for the consolidation and structural documents, `BUG` for a bug document, and a
+prefix of its own for each further document a hunt files, so that no two IDs in
+the project collide. An ID is how a
+fix pass, a commit message, a code comment and a later hunt refer to the same
+finding without quoting its title, which will be paraphrased the first time
+anyone retypes it.
+
+### Every document opens with these four rules, verbatim
+
+```
+1. An entry is removed entirely when completely resolved. No historical record
+   stays here.
+2. Stable IDs never change and are never reused; removal leaves a gap.
+3. An entry adjudicated against, verified incorrect, or whose outcome is that no
+   action is taken owes comments at the code sites it names - and, where the
+   claim touches a documented contract, the relevant `reference/` or `docs/`
+   page - before the entry is removed, so the finding is not hunted again.
+4. Once all findings are resolved, the file gets deleted.
+```
+
+They are the document's own operating rules, addressed to whoever works it down,
+so they are copied into the file rather than left in this procedure where that
+reader will never see them. Rule 3 is the load-bearing one: a finding that was
+looked at and rejected leaves no trace unless something is written at the site,
+so the next hunt over that scope reports it again, and the pass after that pays
+to adjudicate it again. The comment at the site is what ends the cycle.
 
 The orchestrator's discipline at this stage is almost entirely negative:
 
@@ -158,22 +186,36 @@ The orchestrator's discipline at this stage is almost entirely negative:
 - **Do not editorialize.** Do not rank, soften, agree, or disagree. The hunter's
   confidence label is data; yours is not.
 
-What the orchestrator does do: deduplicate findings two hunters reported over an
-overlapping boundary, keeping the fuller writeup; and, when the same defect shows
-up in three scopes, say so as a fact about the report rather than as a judgement
-about the code.
+Consolidation is the one thing the orchestrator does do, and it is not an
+exception to the above: merging two reports of one finding and keeping the fuller
+writeup is bookkeeping, while deciding which of two reports is right is the
+judgement this step forbids. When they disagree, the entry records both readings.
+That the same finding arrived from three scopes goes in as a fact about the
+report, never as a verdict on the code.
 
 Findings a hunter raised that belong to no scope - cross-cutting, cross-repo, or
 about the process itself - still get filed. An unfiled finding is a finding you
 paid for and threw away.
+
+## 6. Commit the reports
+
+One commit, markdown only, on the main branch. This is a deliberate exception to
+the usual rule that a markdown change rides along with the code change it relates
+to: this phase produces no code to ride with, and the documents are the entire
+deliverable. An uncommitted report is one stray `git checkout` away from being a
+wave of hunters you paid for and lost.
+
+Commit at the end of the hunt, once every wave has returned and consolidation is
+done - not per wave. A half-consolidated set of documents is not a state worth
+recording.
 
 ## Standing rules
 
 - **The hunt does not fix.** Not even the one-line obvious ones. They go in the
   document like everything else and land through the bugs loop, where they get a
   cold review.
-- **The hunt does not commit code.** Filing the reports is a markdown change; it
-  rides with the next code commit, or waits.
+- **The hunt commits the reports and nothing else.** There is no code change to
+  make here, so there is none to commit.
 - **A grouping with no findings is a result.** Do not send a second hunter at it
   to produce some.
 - **Do not tune the template between waves** to chase the findings you wanted.
@@ -184,7 +226,7 @@ paid for and threw away.
 A hunt gets off lightly here, because hunters do not write: a false wake cannot
 corrupt a tree nobody is editing, and the codex hunters are not affected at all.
 What it can do is cost you the finding. Filing a Claude hunter's turn-ending
-status line as its report lands an empty scope in `{{HUNT_SINK}}`, and a
+status line as its report lands an empty scope in the filed documents, and a
 grouping with no findings is a result the bugs loop will trust. Wait for the
 report. A wave is not complete until every hunter in it has returned one.
 

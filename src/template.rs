@@ -171,8 +171,9 @@ const SHARED: &[(&str, &str)] = &[
 
 /// The mode-specific half of `hunt.master.md`. One hunt procedure serves two
 /// questions - what is wrong, and what is in the wrong shape or place - and the
-/// only differences are the brief put to the hunters, the sink the reports land
-/// in, and which codex archetype is right for the reading. Selected by
+/// only differences are the brief put to the hunters, how their findings are
+/// consolidated and where they land, and which codex archetype suits the
+/// reading. Selected by
 /// `orchestrate hunt [MODE]` and merged over the ordinary token map.
 ///
 /// The two are never run as one hunt with both briefs. A hunter given both
@@ -180,8 +181,19 @@ const SHARED: &[(&str, &str)] = &[
 /// and a reader under a mixed brief takes the cheaper of the two.
 pub const HUNT_DEFECT: &[(&str, &str)] = &[
     ("HUNT_MODE", "bug-hunt"),
-    ("HUNT_SINK", "notes/bugs-*.md"),
     ("HUNT_ARCHETYPE", "bugs"),
+    (
+        "HUNT_FILING",
+        "Findings go into `notes/bugs-*.md`, in the shape `orchestrate bugs` expects: one\n\
+         document per coherent body of work, `## ` headings per finding, full detail\n\
+         retained.\n\
+         \n\
+         Deduplicate as you file, so each finding is listed exactly once. Two hunters\n\
+         over an overlapping boundary report the same thing twice, and one defect shows\n\
+         up under three scopes; each is one entry, keeping the fuller writeup and naming\n\
+         the other scopes it surfaced in. A finding listed twice is a finding fixed\n\
+         twice - or, worse, fixed once and then hunted again from the copy.",
+    ),
     (
         "HUNT_ARCHETYPE_NOTE",
         "The `bugs` archetype primes a bug-hunting persona, which is what this phase\n\
@@ -208,8 +220,26 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
 /// The design half of the hunt: shape and placement rather than correctness.
 pub const HUNT_DESIGN: &[(&str, &str)] = &[
     ("HUNT_MODE", "design-hunt"),
-    ("HUNT_SINK", "notes/design-*.md"),
     ("HUNT_ARCHETYPE", "bare"),
+    (
+        "HUNT_FILING",
+        "Findings are consolidated into exactly three documents, however many hunters\n\
+         ran:\n\
+         \n\
+         - `notes/consolidations.md` - one decision answered in more than one place. The\n  \
+           unit of an entry is the question, not the site: every site that answers it\n  \
+           belongs to the one entry, along with where its single owner should live.\n\
+         - `notes/structural.md` - shape and placement. The axes that should be types,\n  \
+           and the moves, splits and rewrites, each with the payoff it buys.\n\
+         - `notes/bugs.md` - the defects the hunters turned up on the way. They are not\n  \
+           what you asked for, which is exactly why you invited them; they are also the\n  \
+           findings the bugs loop can land immediately.\n\
+         \n\
+         Three documents, not one per hunter and not one per scope. A scope is how the\n\
+         reading was divided up, and it is not how the work divides. A consolidation\n\
+         spanning four scopes is one entry, and four hunters each reporting one end of it\n\
+         are still one entry. Deduplicate across the whole hunt, not within a wave.",
+    ),
     (
         "HUNT_ARCHETYPE_NOTE",
         "The `bare` archetype is the right one here. The question this hunt asks is in\n\

@@ -371,8 +371,42 @@ still there and the test catches only the drift it exercises. A deliberate
 re-check of one answer is not a duplicate.
 
 New tokens, all mode-supplied: `{{HUNT_MODE}}`, `{{HUNT_PURPOSE}}`,
-`{{HUNT_BRIEF}}`, `{{HUNT_SINK}}`, `{{HUNT_ARCHETYPE}}`,
-`{{HUNT_ARCHETYPE_NOTE}}`. `{{HUNT_SINK}}` replaces `{{BUG_SOURCE}}` inside the
-hunt master, taking the value `notes/bugs-*.md` in defect mode and
-`notes/design-*.md` in design mode; `{{BUG_SOURCE}}` stays hardcoded for the
-bugs loop, which is still the consumer of both sinks.
+`{{HUNT_BRIEF}}`, `{{HUNT_FILING}}`, `{{HUNT_ARCHETYPE}}`,
+`{{HUNT_ARCHETYPE_NOTE}}`. `{{HUNT_FILING}}` replaces `{{BUG_SOURCE}}` inside
+the hunt master and names the paths itself, so the hunt no longer carries a sink
+token; `{{BUG_SOURCE}}` stays hardcoded for the bugs loop, which is still the
+consumer of what either mode files.
+
+### Consolidation, stable IDs, and a commit of its own
+
+Three additions to step 5 and one new step, landed with the mode split:
+
+- **Consolidation is part of filing, and it is mode-shaped.** A defect hunt
+  deduplicates into its existing per-body documents, so each finding is listed
+  exactly once. A design hunt consolidates into exactly three documents no matter
+  how many hunters ran: `consolidations.md` for a decision answered in more than
+  one place, `structural.md` for shape and placement, `bugs.md` for the defects
+  the hunters turned up on the way. Not one document per hunter and not one per
+  scope - a scope is how the reading was divided up, not how the work divides, so
+  a consolidation spanning four scopes is one entry even when four hunters each
+  reported one end of it.
+- **Consolidation is not a breach of the negative-discipline rule**, and the
+  master says where the line is: merging two reports of one finding and keeping
+  the fuller writeup is bookkeeping, deciding which of the two is right is the
+  judgement the step forbids. Where hunters disagree, the entry carries both
+  readings.
+- **Every finding carries a stable ID**, `## <PREFIX>-<NNN> - <title>`, the
+  prefix naming the document rather than the mode so IDs cannot collide across a
+  project's documents. Each document opens with four operating rules copied in
+  verbatim: resolved entries are removed entirely, IDs are never reused and
+  removal leaves a gap, an entry rejected or adjudicated against owes comments at
+  the code sites it names before removal, and the file is deleted once it is
+  empty. The rules live in the file rather than in this procedure because they
+  address whoever works the document down, who will never read the procedure.
+  The third is the load-bearing one: without a comment at the site, a rejected
+  finding is re-reported by the next hunt and re-adjudicated by the pass after.
+- **The hunt now commits, and the commit is pure markdown.** A deliberate
+  exception to the rule that markdown rides with the code change it relates to,
+  because this phase produces no code to ride with and the documents are the
+  whole deliverable. One commit at the end of the hunt, not per wave: a
+  half-consolidated set of documents is not a state worth recording.
