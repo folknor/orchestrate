@@ -329,3 +329,50 @@ structure rather than shared prose: the spec loop's Agent steps 1, 2, 3, 5 and 6
 of which edit and commit; and in `hunt`, where nothing writes, the milder
 failure of filing a hunter's status line as an empty scope - which the bugs loop
 would then trust as a grouping with no findings.
+
+## The hunt gains a design mode (ruled 2026-09-20)
+
+`hunt` now emits in one of two modes, `orchestrate hunt` (defect, the default)
+and `orchestrate hunt design`. The design mode asks three questions of each
+scope: domain facts travelling as loose primitives where a type would make the
+wrong value unconstructable, decisions answered independently at more than one
+site, and whether the code is organised where it belongs. It was codified from a
+field run in broadarrow, where the brief was arrived at by conversation because
+the orchestrator's first reading of "consolidate business logic" was ordinary
+code duplication.
+
+Three rulings, all of them from what that conversation had to correct:
+
+- **Two modes, one master, never one hunt with both briefs.** A hunter handed
+  both questions returns defects: a defect is concrete and a structural claim is
+  an argument, and a reader under a mixed brief takes the cheaper of the two. The
+  procedure itself - map, ask who hunts, one approved template, waves of three,
+  negative-discipline filing - is identical, so the mode supplies only the brief,
+  the sink, and the codex archetype. Modes are a `&[(&str, &str)]` merged over
+  the token map at emit, and a test asserts both sets fill the same token names,
+  since the failure otherwise is one mode resolving and the other bailing.
+- **`bare`, not `bugs`, for a design hunter.** The archetype that primes a
+  bug-hunting persona pulls a structural reading back toward defects, which is
+  the one thing this mode exists to avoid. The question is in the prompt in full,
+  so there is nothing left for a persona to supply.
+- **The reference documents are handed over with their standing stated.** The
+  defect hunt could name them plainly; a design hunt cannot, because the same
+  documents that explain why the current shape exists are also a ruling in favour
+  of it unless you say otherwise. The template rule now requires both halves:
+  read them for the reasoning, and they describe what is, not what should be,
+  open to the same challenge as the code.
+
+The distinction the brief spends the most words on is duplicated decision versus
+duplicated code, because that is where an unbriefed reader lands. Two identical
+helpers are harmless. Two sites that independently answer the same domain
+question are not, however small each is - and a pairwise-agreement test holding
+two copies in step is a finding rather than a mitigation, since the copies are
+still there and the test catches only the drift it exercises. A deliberate
+re-check of one answer is not a duplicate.
+
+New tokens, all mode-supplied: `{{HUNT_MODE}}`, `{{HUNT_PURPOSE}}`,
+`{{HUNT_BRIEF}}`, `{{HUNT_SINK}}`, `{{HUNT_ARCHETYPE}}`,
+`{{HUNT_ARCHETYPE_NOTE}}`. `{{HUNT_SINK}}` replaces `{{BUG_SOURCE}}` inside the
+hunt master, taking the value `notes/bugs-*.md` in defect mode and
+`notes/design-*.md` in design mode; `{{BUG_SOURCE}}` stays hardcoded for the
+bugs loop, which is still the consumer of both sinks.

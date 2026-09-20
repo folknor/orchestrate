@@ -33,7 +33,8 @@ pub const MASTER: &str = include_str!("../orchestrate.master.md");
 /// The authoring master for the smaller bug-hunt loop.
 pub const BUGS: &str = include_str!("../bugs.master.md");
 
-/// The authoring master for the reconnaissance phase that feeds the bug-hunt loop.
+/// The authoring master for the reconnaissance phase that feeds the bug-hunt
+/// loop. Emitted in one of two modes; see `template::HUNT_DEFECT`.
 pub const HUNT: &str = include_str!("../hunt.master.md");
 
 /// The authoring master for the design spar that settles a fix shape before code.
@@ -47,7 +48,7 @@ fn main() -> Result<()> {
     match args.first().map(String::as_str) {
         Some("flush") => flush(&args[1..]),
         Some("bugs") => emit(BUGS, &args[1..]),
-        Some("hunt") => emit(HUNT, &args[1..]),
+        Some("hunt") => emit_hunt(&args[1..]),
         Some("spar") => emit(SPAR, &args[1..]),
         Some("-h" | "--help") => {
             print_help();
@@ -64,7 +65,25 @@ fn emit(doc: &'static str, args: &[String]) -> Result<()> {
     }
 
     let cwd = std::env::current_dir()?;
-    print!("{}", resolve(doc, &cwd)?);
+    print!("{}", resolve(doc, &cwd, &[])?);
+    Ok(())
+}
+
+/// Emit the hunt master in one of its two modes. The procedure is one
+/// procedure; the mode supplies the brief put to the hunters, the sink their
+/// reports land in, and the codex archetype that suits the reading.
+fn emit_hunt(args: &[String]) -> Result<()> {
+    let mode = match args.first().map(String::as_str) {
+        None | Some("defect") => template::HUNT_DEFECT,
+        Some("design") => template::HUNT_DESIGN,
+        Some(other) => bail!("unknown hunt mode: {other} (expected defect or design)"),
+    };
+    if args.len() > 1 {
+        bail!("hunt: expected at most one argument (MODE)");
+    }
+
+    let cwd = std::env::current_dir()?;
+    print!("{}", resolve(HUNT, &cwd, mode)?);
     Ok(())
 }
 
@@ -81,11 +100,16 @@ fn flush(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Strip the authoring metadata and substitute every token for `start`'s project.
-fn resolve(doc: &str, start: &Path) -> Result<String> {
+/// Strip the authoring metadata and substitute every token for `start`'s
+/// project. `extra` carries per-invocation tokens (the hunt's mode set) and is
+/// merged over the standing map.
+fn resolve(doc: &str, start: &Path, extra: &[(&str, &str)]) -> Result<String> {
     let tiers = config::review_tiers(start)?;
     let project = config::project_name(start)?;
-    let map = template::token_map(&tiers, &project);
+    let mut map = template::token_map(&tiers, &project);
+    for (key, value) in extra {
+        map.insert(key, (*value).to_string());
+    }
     let doc = template::strip_project_variables(doc);
     let doc = template::expand_shared(&doc);
     template::substitute(&doc, &map)
@@ -97,7 +121,8 @@ fn print_help() {
          USAGE:\n    \
          orchestrate               Emit the spec-loop workflow, resolved for this project.\n    \
          orchestrate bugs          Emit the smaller bug-hunt loop, likewise resolved.\n    \
-         orchestrate hunt          Emit the reconnaissance loop that feeds `bugs`.\n    \
+         orchestrate hunt [MODE]   Emit the reconnaissance loop that feeds `bugs`.\n    \
+                                   MODE is `defect` (default) or `design`.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
          orchestrate flush [SECS]  Sleep SECS (default 60).\n\n\
          OPTIONS:\n    \

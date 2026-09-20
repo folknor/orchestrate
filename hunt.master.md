@@ -1,8 +1,6 @@
-# The bug-hunt reconnaissance workflow
+# The {{HUNT_MODE}} reconnaissance workflow
 
-The standing procedure for producing the reports the bug-hunt loop consumes. It
-is the phase before `orchestrate bugs`: that loop starts from a document stating
-what is wrong and where, and this loop is how such a document comes to exist.
+{{HUNT_PURPOSE}}
 
 The output is findings, not commits. Nothing here fixes anything. A hunt that
 starts editing has stopped hunting.
@@ -13,26 +11,40 @@ starts editing has stopped hunting.
 
 | Token | Meaning | Example |
 |---|---|---|
-| `{{BUG_SOURCE}}` | Where the hunt's reports land, and where `orchestrate bugs` later reads them | `notes/bugs-*.md` |
+| `{{HUNT_SINK}}` | Where this hunt's reports land, and where the loop that consumes them later reads them | `notes/bugs-*.md` |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
 {{SHARED_TIERS_RO}}
+
+## The two modes
+
+The procedure below is one procedure. What changes between modes is the question
+put to the hunters and where their reports land.
+
+| Mode | Command | The question |
+|---|---|---|
+| Defect | `orchestrate hunt` | What in this scope is wrong? |
+| Design | `orchestrate hunt design` | What in this scope is in the wrong shape, or in the wrong place? |
+
+They are separate hunts, never one hunt with two briefs. A hunter asked for both
+returns defects, because a defect is concrete and a structural claim is an
+argument, and a reader under a mixed brief takes the cheaper of the two. Run the
+one you want.
 
 ## Roles
 
 | Role | Who | Sandbox |
 |---|---|---|
 | Orchestrator | Main session | Full |
-| Bug hunter (Claude) | Claude subagent, background | Read-only in practice |
-| Bug hunter (codex) | `review bugs --profile {{CRITIQUE_PROFILE}}` (codex {{CRITIQUE_MODEL}}, {{CRITIQUE_EFFORT}}) | read-only |
+| Hunter (Claude) | Claude subagent, background | Read-only in practice |
+| Hunter (codex) | `review {{HUNT_ARCHETYPE}} --profile {{CRITIQUE_PROFILE}}` (codex {{CRITIQUE_MODEL}}, {{CRITIQUE_EFFORT}}) | read-only |
 
 - **Orchestrator.** Maps the codebase, cuts it into scopes, drafts the shared
   prompt template, gets it approved, launches the waves, and files what comes
   back. Writes no production code and no findings of its own.
-- **Bug hunter.** Reads one scope and reports what is wrong with it. Never edits.
+- **Hunter.** Reads one scope and reports on it. Never edits.
 
-The `bugs` archetype primes a bug-hunting persona, which is what this phase
-wants.
+{{HUNT_ARCHETYPE_NOTE}}
 
 {{SHARED_PROFILES}}
 
@@ -68,10 +80,19 @@ grouping. **The user approves the template. The user does not approve the
 `[$SCOPE]` fills** - those are mechanical, and routing them through a human
 serialises the whole phase for nothing.
 
+The template opens with one or two sentences saying what the project is and what
+it does, because a hunter that has to infer the domain from the code will infer
+it wrong. It then states the question:
+
+{{HUNT_BRIEF}}
+
 Rules for the template:
 
 - **Scope the investigation, not the report.** Caps like "under 1500 chars" or
   "max 15 findings" throw away exactly the signal you asked them to surface.
+- **Scope where they start, not where they stop.** Say that the scope is where
+  the hunter starts and what it is answerable for, and that following a question
+  outside it is expected.
 - **Do not tell them how to report.** No "label findings as bug/gap/nit", no
   severity taxonomy, no required table. The taxonomy you impose is a set of boxes
   they will fill whether or not the code has anything to put in them.
@@ -82,6 +103,14 @@ Rules for the template:
   describe the procedure for finding out.
 - **Do not prescribe tools.**
 - {{SHARED_INSTRUCTION_FILES}}
+- **Name the reference documents, and say what standing they have.** They record
+  how the system is built today and why, so a hunter reading them understands the
+  reasoning behind the current shape. Say that in the template, and say the other
+  half too: they describe what is, not what should be, and are open to the same
+  challenge as the code. A document handed over without that second half reads as
+  a ruling, and a hunter will not argue with a ruling.
+- **End with the scope.** Everything above it is identical across the wave, which
+  is what makes the readings comparable.
 
 State these to the hunters explicitly, verbatim in substance:
 
@@ -110,7 +139,7 @@ out as a `review` call rather than occupying a slot in the wave.
 
 ## 5. File what comes back
 
-Findings go into `{{BUG_SOURCE}}`, in the shape `orchestrate bugs` expects:
+Findings go into `{{HUNT_SINK}}`, in the shape `orchestrate bugs` expects:
 one document per coherent body of work, `## ` headings per finding, full detail
 retained.
 
@@ -155,7 +184,7 @@ paid for and threw away.
 A hunt gets off lightly here, because hunters do not write: a false wake cannot
 corrupt a tree nobody is editing, and the codex hunters are not affected at all.
 What it can do is cost you the finding. Filing a Claude hunter's turn-ending
-status line as its report lands an empty scope in `{{BUG_SOURCE}}`, and a
+status line as its report lands an empty scope in `{{HUNT_SINK}}`, and a
 grouping with no findings is a result the bugs loop will trust. Wait for the
 report. A wave is not complete until every hunter in it has returned one.
 

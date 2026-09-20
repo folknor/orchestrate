@@ -12,7 +12,7 @@ resolves them.
 |---|---|---|
 | `orchestrate.master.md` | `orchestrate` (default) | The spec loop. Seven steps per item, verbatim prompts, orchestrator owns every commit. |
 | `bugs.master.md` | `orchestrate bugs` | The bug-hunt orchestration loop. Rounds a bug report down to landed commits, then a close pass over the arc. |
-| `hunt.master.md` | `orchestrate hunt` | The reconnaissance phase that produces the reports `bugs` consumes. Findings only, never fixes. |
+| `hunt.master.md` | `orchestrate hunt [MODE]` | The reconnaissance phase that produces the reports `bugs` consumes. Findings only, never fixes. Two modes: `defect` (default) asks what is wrong, `design` asks what is in the wrong shape or the wrong place. |
 | `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
 
 `hunt` feeds `bugs`. `orchestrate` and `spar` stand alone.

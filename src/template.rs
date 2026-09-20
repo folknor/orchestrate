@@ -169,6 +169,113 @@ const SHARED: &[(&str, &str)] = &[
     ),
 ];
 
+/// The mode-specific half of `hunt.master.md`. One hunt procedure serves two
+/// questions - what is wrong, and what is in the wrong shape or place - and the
+/// only differences are the brief put to the hunters, the sink the reports land
+/// in, and which codex archetype is right for the reading. Selected by
+/// `orchestrate hunt [MODE]` and merged over the ordinary token map.
+///
+/// The two are never run as one hunt with both briefs. A hunter given both
+/// returns defects: a defect is concrete and a structural claim is an argument,
+/// and a reader under a mixed brief takes the cheaper of the two.
+pub const HUNT_DEFECT: &[(&str, &str)] = &[
+    ("HUNT_MODE", "bug-hunt"),
+    ("HUNT_SINK", "notes/bugs-*.md"),
+    ("HUNT_ARCHETYPE", "bugs"),
+    (
+        "HUNT_ARCHETYPE_NOTE",
+        "The `bugs` archetype primes a bug-hunting persona, which is what this phase\n\
+         wants.",
+    ),
+    (
+        "HUNT_PURPOSE",
+        "The standing procedure for producing the reports the bug-hunt loop consumes. It\n\
+         is the phase before `orchestrate bugs`: that loop starts from a document stating\n\
+         what is wrong and where, and this loop is how such a document comes to exist.",
+    ),
+    (
+        "HUNT_BRIEF",
+        "> What in this scope is wrong. What is incorrect under some input, unsafe under\n\
+         > concurrency or a partial failure, in violation of a contract the repo says it\n\
+         > keeps, or quietly doing something other than what its name, its signature, or\n\
+         > its documentation claims.\n\
+         \n\
+         A finding is something the code does, not something it could be made to do\n\
+         better. Say so, or the reports come back half full of preferences.",
+    ),
+];
+
+/// The design half of the hunt: shape and placement rather than correctness.
+pub const HUNT_DESIGN: &[(&str, &str)] = &[
+    ("HUNT_MODE", "design-hunt"),
+    ("HUNT_SINK", "notes/design-*.md"),
+    ("HUNT_ARCHETYPE", "bare"),
+    (
+        "HUNT_ARCHETYPE_NOTE",
+        "The `bare` archetype is the right one here. The question this hunt asks is in\n\
+         the prompt in full, and a bug-hunting persona laid over it pulls a structural\n\
+         reading back toward defects - which is the failure mode this mode exists to\n\
+         avoid.",
+    ),
+    (
+        "HUNT_PURPOSE",
+        "The standing procedure for producing a structural reading of a codebase: where a\n\
+         domain fact travels as a loose primitive, where one decision is answered\n\
+         independently in several places, and where code would be better off living\n\
+         somewhere else. Like the bug hunt it is a phase before something that lands\n\
+         commits - `orchestrate bugs` for the findings that round down to fixes,\n\
+         `orchestrate spar` for the ones that are a rewrite - and both of those start\n\
+         from a document saying what should change and where.",
+    ),
+    (
+        "HUNT_BRIEF",
+        "> Three things, per scope:\n\
+         >\n\
+         > 1. **Axes that should be types.** Domain facts travelling as a primitive - a\n\
+         >    string, an integer, a float, a bool, a bare tuple, a loosely keyed map -\n\
+         >    where a type would make the wrong value impossible to construct, impossible\n\
+         >    to swap with a sibling of the same primitive, or impossible to mint without\n\
+         >    saying where it came from. Also failures that reach an operator or a machine\n\
+         >    caller only as prose, where a typed outcome would let a caller branch.\n\
+         >\n\
+         > 2. **Decisions made in more than one place.** Sites that each answer the same\n\
+         >    domain question independently - whether something is allowed, how it is\n\
+         >    classified, what unit or currency applies, whether something is proven or\n\
+         >    gone, which status an outcome maps to. The answers agree today only because\n\
+         >    someone kept them in step, and nothing would catch them drifting. Name the\n\
+         >    question, every site answering it, whether they already disagree, and where\n\
+         >    the single owner should live.\n\
+         >\n\
+         > 3. **Structure.** A critical review of how the scope is organised and what\n\
+         >    moving code around would buy long term: boundaries that do not follow the\n\
+         >    real seams, files doing several unrelated jobs, types owned by the wrong\n\
+         >    crate, dependency edges pointing the wrong way, state split from the\n\
+         >    behaviour acting on it, test layouts mirroring an accident rather than the\n\
+         >    design.\n\
+         \n\
+         Two distinctions do the work, and leaving them out is what turns this hunt into\n\
+         a list of duplicated helpers:\n\
+         \n\
+         - **Duplicated code is not the quarry; a duplicated decision is.** Two identical\n  \
+           helpers are harmless. Two places that independently decide the same thing are\n  \
+           not, however little code each one is.\n\
+         - **A deliberate re-check of one answer is not a duplicate.** Verifying the same\n  \
+           value at every chokepoint is one answer confirmed twice, not two answers made\n  \
+           up separately. Two copies held in step by a pairwise-agreement test, though,\n  \
+           are a finding: the copies are still there, and the test catches only the drift\n  \
+           it happens to exercise.\n\
+         \n\
+         Questions 2 and 3 overlap - a scattered decision often exists because the\n\
+         structure offers it no home - and they stay separate questions anyway. One asks\n\
+         whether an answer is made in one place; the other asks whether code is in the\n\
+         right place.\n\
+         \n\
+         If the repo has already made this move somewhere, name those commits and tell\n\
+         the hunter to read them. A worked example of the change you are asking for beats\n\
+         any description of it.",
+    ),
+];
+
 /// Project-specific tokens whose values do not vary at runtime. The review-tier
 /// tokens and `HOST_BLOCK`/`PROJECT` are supplied separately (autodetected).
 const HARDCODED: &[(&str, &str)] = &[
@@ -389,8 +496,21 @@ mod tests {
     }
 
     #[test]
-    fn embedded_hunt_master_fully_resolves() {
-        assert_resolves(crate::HUNT);
+    fn embedded_hunt_master_resolves_in_both_modes() {
+        assert_resolves_with(crate::HUNT, HUNT_DEFECT);
+        assert_resolves_with(crate::HUNT, HUNT_DESIGN);
+    }
+
+    /// Both mode sets must fill exactly the same tokens, or one mode resolves
+    /// and the other bails on whatever the master asked for and it forgot.
+    #[test]
+    fn hunt_modes_fill_the_same_tokens() {
+        let keys = |set: &[(&str, &str)]| -> Vec<String> {
+            let mut k: Vec<String> = set.iter().map(|(k, _)| (*k).to_string()).collect();
+            k.sort();
+            k
+        };
+        assert_eq!(keys(HUNT_DEFECT), keys(HUNT_DESIGN));
     }
 
     #[test]
@@ -401,6 +521,10 @@ mod tests {
     /// An embedded master must carry no token the map does not fill, and must
     /// emit plain ascii.
     fn assert_resolves(master: &str) {
+        assert_resolves_with(master, &[]);
+    }
+
+    fn assert_resolves_with(master: &str, extra: &[(&str, &str)]) {
         let doc = strip_project_variables(master);
         let doc = expand_shared(&doc);
         let tiers = crate::config::ReviewTiers {
@@ -412,7 +536,10 @@ mod tests {
             implement_model: "terra".into(),
             implement_effort: "medium".into(),
         };
-        let map = token_map(&tiers, "orchestrate");
+        let mut map = token_map(&tiers, "orchestrate");
+        for (key, value) in extra {
+            map.insert(key, (*value).to_string());
+        }
         let out = substitute(&doc, &map).expect("master should fully resolve");
         assert!(!out.contains("Project variables"));
         // Output is pure ascii: no escapes, and no gremlin characters (em-dash,
