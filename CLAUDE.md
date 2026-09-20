@@ -2,7 +2,7 @@
 
 ## The masters
 
-Four workflow documents live at the repo root. Each is a template: the tool
+Five workflow documents live at the repo root. Each is a template: the tool
 strips its `## Project variables` section, expands the `{{SHARED_*}}` snippets
 held in `src/template.rs`, substitutes the tokens, and prints the resolved
 document. The masters are the product; `src/` is only the machinery that
@@ -10,12 +10,15 @@ resolves them.
 
 | Master | Verb | What it is |
 |---|---|---|
-| `orchestrate.master.md` | `orchestrate` (default) | The spec loop. Seven steps per item, verbatim prompts, orchestrator owns every commit. |
-| `bugs.master.md` | `orchestrate bugs` | The bug-hunt orchestration loop. Rounds a bug report down to landed commits, then a close pass over the arc. |
-| `hunt.master.md` | `orchestrate hunt [MODE]` | The reconnaissance phase that produces the reports `bugs` consumes. Findings only, never fixes. Three modes: `defect` (default) asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or is claimed rather than enforced. |
+| `orchestrate.master.md` | `orchestrate resolve spec` | The spec loop. Seven steps per item, verbatim prompts, orchestrator owns every commit. |
+| `bugs.master.md` | `orchestrate resolve full` | The findings loop. Rounds a document down to landed commits, reviewing every round cold, then a close pass over the arc. |
+| `resolve-light.master.md` | `orchestrate resolve light` | The same job in waves: parallel fixers over disjoint footprints, one review, one green pass, one commit per wave. No cold review, no close pass. |
+| `hunt.master.md` | `orchestrate hunt [MODE]` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. Three modes: `defect` (default) asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or is claimed rather than enforced. |
 | `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
 
-`hunt` feeds `bugs`. `orchestrate` and `spar` stand alone.
+`hunt` feeds `resolve full` and `resolve light`. `resolve spec` and `spar` stand
+alone. The `resolve` mode is required: each of the three is a whole procedure, so
+defaulting would hand the caller the wrong workflow to run a session under.
 
 Prose that appears in more than one master lives once in `SHARED` in
 `src/template.rs`, never duplicated into the masters. Edit it there, and every

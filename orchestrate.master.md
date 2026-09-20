@@ -415,6 +415,8 @@ These are rules, not guidance. These rules may override project-specific rules.
   you see in the session, bring the user in, and let the user decide. The longest
   recorded step 4 to date was 2 hours and 40 minutes.
 
+{{SHARED_NO_AGENT_MESSAGING}}
+
 {{SHARED_FALSE_COMPLETION}}
 
 Every Agent launch in this loop is exposed: steps 1, 2, 3, 5 and 6. It binds

@@ -483,3 +483,93 @@ claim or policy with every site that touches it, and `notes/bugs.md` for the
 defects the error and test questions turn up on the way - a failure being
 swallowed right now is a defect, not hygiene, and belongs where the bugs loop
 sees it.
+
+## The loops become `resolve`, in three modes (ruled 2026-09-20)
+
+`bugs` is gone as a verb, the spec loop is no longer a nameless default, and both
+now sit under one verb with the third, new loop:
+
+| Command | Master |
+|---|---|
+| `orchestrate resolve spec` | `orchestrate.master.md` |
+| `orchestrate resolve full` | `bugs.master.md` |
+| `orchestrate resolve light` | `resolve-light.master.md` |
+
+**`bugs` named its input, and the input changed.** It was accurate when the only
+thing feeding it was a bug report. The hunt now files consolidation, structural
+and hygiene documents as well, so a verb meaning "the bug loop" described none of
+what it mostly consumes. `resolve` is the word the findings documents already use
+for what happens to an entry, which is why it beat `land` and `drain`: the two
+documents agree without effort. Its collision with template resolution - `fn
+resolve`, "resolved for this project" - was weighed and accepted, since one lives
+in the tool's internal vocabulary and the other in the workflow's, and they never
+appear in the same sentence.
+
+**The mode is required, and there is no default.** Each of the three is a whole
+procedure, so a silent default hands the caller several thousand words of the
+wrong workflow to run a session under. `orchestrate` bare now prints help like
+any standard command, and an unknown top-level command errors rather than
+falling through to the spec loop, which is what the old bare-default did.
+
+**The three modes differ on two axes, and that is deliberate rather than untidy.**
+`spec` differs from the other two by input - it writes the spec because none
+exists, while the other two start from a document that already is one. `full` and
+`light` differ by weight. One positional argument carries both axes because the
+result is three procedures a caller picks between, not a matrix to navigate.
+
+### `resolve light`, the wave loop
+
+Codified from a session the user ran by hand. It works the same documents as
+`full` without the per-round cold review by codex or the close pass over the arc,
+and its unit is the wave rather than the round: one to ten fixers launched
+together over **disjoint file footprints**, then the orchestrator updates the
+findings documents, then one reviewer over the whole changeset, then the
+orchestrator formats, then one green agent runs the project's full gate exactly
+once, then the orchestrator commits. Ten waves a session is the floor.
+
+What the shape is actually buying, in the order it matters:
+
+- **Disjointness is the entire safety argument.** The agents share one working
+  tree with no isolation, so two fixers in one file silently drop each other's
+  work. Every other selection rule is a preference.
+- **Three things belong to the orchestrator and to nothing else**: the findings
+  documents, the formatter, and the commit. The documents because it is the only
+  party that saw every report; the formatter because it rewrites the whole tree
+  and a fixer reaching for it reflows files belonging to every other fixer, who
+  then re-read their own work and find changes they did not make; the commit
+  because the wave is the unit that lands.
+- **Exactly one full gate per wave**, run by the green agent. Not by the
+  orchestrator confirming it afterwards, not by the reviewer, not by a fixer. The
+  fixers get narrow scoped runs, rarely, and are told that a failure outside
+  their own files is a wave-mate's work in flight rather than their problem.
+- **The roster is the user's input.** Which agent fills each of the four roles is
+  asked before the first wave and carried for the session; a previous session's
+  roster is a suggestion to confirm, never a default to assume.
+- **A wave of one is a legitimate wave.** Stated outright, because a loop that
+  only ever runs full waves defers every god-object carve-up and package split
+  forever, one reasonable-looking wave at a time.
+- **Verify the premise before executing it**, with the four recurring ways a
+  finding goes stale named explicitly, and a well-argued refusal stated as a
+  complete outcome rather than a failure to deliver - with the counter-pressure
+  that the bar for refusing is evidence, not difficulty.
+
+The one new token is `{{FINDING_DOCS}}`. A `{{SIBLING_REPOS}}` token was drafted
+and cut: only one project would ever fill it, and a token no other project uses
+is worse than prose.
+
+## `SendMessage` is banned for Claude agents (ruled 2026-09-20)
+
+`SHARED_NO_AGENT_MESSAGING` goes to the four loops and not to `spar`, on the same
+scoping as the false-completion rule: `spar` delegates only to codex, so it never
+launches a Claude agent that could reach for the tool.
+
+The rule is one paragraph and names the tool, because a generic "agents do not
+communicate" would have been both unenforceable and wrong - a codex run launched
+through `review` is a separate process with no channel to anything else, so there
+is no equivalent move for it to make. The channel is hierarchical and has two
+directions: a brief down at launch, a report up at the end. A subagent with
+something to say to a sibling says it in that report.
+
+It closes by requiring that every brief to a Claude agent state it, which is the
+load-bearing half: an agent holding the tool and lacking the instruction reaches
+for it exactly when doing so seems most reasonable.

@@ -267,6 +267,8 @@ worth recording.
 - **Do not tune the template between waves** to chase the findings you wanted.
   One template per hunt, or the waves are not comparable.
 
+{{SHARED_NO_AGENT_MESSAGING}}
+
 {{SHARED_FALSE_COMPLETION}}
 
 A hunt gets off lightly here, because hunters do not write: a false wake cannot

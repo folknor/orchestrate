@@ -1,10 +1,13 @@
 // orchestrate: emit a workflow document, resolved for the project it is invoked
-// inside. Four documents share one pipeline. Three form a chain - the full spec
-// loop (default), the smaller bug-hunt loop (`bugs`), which drops the spec front
-// half because a bug report already is the spec, and the reconnaissance phase
-// (`hunt`) that produces the reports `bugs` consumes. The fourth, `spar`, stands
-// alone: a brief handed to a high-capability agent working with full autonomy
-// under one gate, mandatory adversarial review by codex.
+// inside. Five documents share one pipeline. Three of them are resolution loops,
+// which differ by what they consume and how heavily they review: `resolve spec`
+// writes the spec first because none exists, `resolve full` starts from a
+// findings document that already is the spec and reviews every round cold, and
+// `resolve light` works the same documents in waves of parallel fixers without
+// the cold review or the close pass. `hunt` is the reconnaissance phase that
+// produces the documents the latter two consume. `spar` stands alone: a brief
+// handed to a high-capability agent working with full autonomy under one gate,
+// mandatory adversarial review by codex.
 //
 // Project-specific tokens are hardcoded; the
 // codex review tiers and host block are autodetected from the nearest
@@ -28,10 +31,15 @@ use std::path::Path;
 use std::time::Duration;
 
 /// The authoring master for the spec loop, embedded at build time.
-pub const MASTER: &str = include_str!("../orchestrate.master.md");
+pub const RESOLVE_SPEC: &str = include_str!("../orchestrate.master.md");
 
-/// The authoring master for the smaller bug-hunt loop.
-pub const BUGS: &str = include_str!("../bugs.master.md");
+/// The authoring master for the findings loop that reviews every round cold and
+/// closes over the whole arc.
+pub const RESOLVE_FULL: &str = include_str!("../bugs.master.md");
+
+/// The authoring master for the wave-shaped findings loop, which drops the
+/// per-round cold review and the close pass.
+pub const RESOLVE_LIGHT: &str = include_str!("../resolve-light.master.md");
 
 /// The authoring master for the reconnaissance phase that feeds the bug-hunt
 /// loop. Emitted in one of two modes; see `template::HUNT_DEFECT`.
@@ -47,15 +55,29 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("flush") => flush(&args[1..]),
-        Some("bugs") => emit(BUGS, &args[1..]),
+        Some("resolve") => emit_resolve(&args[1..]),
         Some("hunt") => emit_hunt(&args[1..]),
         Some("spar") => emit(SPAR, &args[1..]),
-        Some("-h" | "--help") => {
+        None | Some("-h" | "--help") => {
             print_help();
             Ok(())
         }
-        _ => emit(MASTER, &args),
+        Some(other) => bail!("unknown command: {other} (try --help)"),
     }
+}
+
+/// Emit one of the three resolution loops. The mode is required: each document
+/// is a whole procedure, and silently defaulting to one of them would hand the
+/// caller the wrong several-thousand-word workflow to run a session under.
+fn emit_resolve(args: &[String]) -> Result<()> {
+    let doc = match args.first().map(String::as_str) {
+        Some("spec") => RESOLVE_SPEC,
+        Some("full") => RESOLVE_FULL,
+        Some("light") => RESOLVE_LIGHT,
+        Some(other) => bail!("unknown resolve mode: {other} (expected spec, full or light)"),
+        None => bail!("resolve: which loop? (spec, full or light)"),
+    };
+    emit(doc, &args[1..])
 }
 
 /// Emit `doc` resolved for the working directory's project. Takes no options.
@@ -120,12 +142,14 @@ fn resolve(doc: &str, start: &Path, extra: &[(&str, &str)]) -> Result<String> {
 
 fn print_help() {
     println!(
-        "orchestrate - the spec-loop and bug-hunt orchestration tool.\n\n\
+        "orchestrate - emit a workflow document, resolved for this project.\n\n\
          USAGE:\n    \
-         orchestrate               Emit the spec-loop workflow, resolved for this project.\n    \
-         orchestrate bugs          Emit the smaller bug-hunt loop, likewise resolved.\n    \
-         orchestrate hunt [MODE]   Emit the reconnaissance loop that feeds `bugs`.\n    \
-                                   MODE is `defect` (default), `design` or `hygiene`.\n    \
+         orchestrate resolve MODE  Emit a resolution loop, which lands the work.\n\
+         \x20                         MODE is `spec` (an item, spec written first),\n\
+         \x20                         `full` (findings, cold review every round plus a\n\
+         \x20                         close pass) or `light` (findings, in waves).\n    \
+         orchestrate hunt [MODE]   Emit the reconnaissance loop that feeds `resolve`.\n\
+         \x20                         MODE is `defect` (default), `design` or `hygiene`.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
          orchestrate flush [SECS]  Sleep SECS (default 60).\n\n\
          OPTIONS:\n    \

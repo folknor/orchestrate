@@ -247,6 +247,8 @@ straight to stage 4.
   sanction to edit the settled-decisions text in `AGENTS.md`.
 - **Markdown never commits alone.** It rides with the code change it describes.
 
+{{SHARED_NO_AGENT_MESSAGING}}
+
 {{SHARED_FALSE_COMPLETION}}
 
 Stage 4, the close pass, and the adjudicator are the exposed ones: all three are

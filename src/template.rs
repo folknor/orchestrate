@@ -142,6 +142,21 @@ const SHARED: &[(&str, &str)] = &[
          diagnose it after the fact, so you avoid causing it.",
     ),
     (
+        "SHARED_NO_AGENT_MESSAGING",
+        "## No Claude agent uses `SendMessage`\n\
+         \n\
+         The Claude harness gives an agent a `SendMessage` tool that reaches other\n\
+         agents. Nothing in this procedure may use it: not a subagent messaging a\n\
+         sibling in its own wave or round, not a subagent messaging whatever launched\n\
+         it mid-run, and not an agent messaging a session in another project or on\n\
+         another machine. The channel is hierarchical and has exactly two directions. A\n\
+         brief goes down at launch, a report comes up at the end. A subagent with\n\
+         something to say to a sibling says it in that final report, and the\n\
+         orchestrator decides what to do with it. Say so in every brief to any Claude\n\
+         agent: one that has the tool and has not been told will reach for it exactly\n\
+         when it seems most reasonable to.",
+    ),
+    (
         "SHARED_STALE_DIAGNOSTICS",
         "Compiler and editor diagnostics read while ANY agent is mid-flight are ALWAYS\n\
          stale - Claude, codex, or anything else, since this is a property of the tree\n\
@@ -495,6 +510,10 @@ const HARDCODED: &[(&str, &str)] = &[
         "a credential, a partner test file, a ruling",
     ),
     ("BUG_SOURCE", "notes/bugs-*.md"),
+    (
+        "FINDING_DOCS",
+        "notes/consolidations.md, notes/structural.md, notes/hygiene.md and notes/bugs.md",
+    ),
     ("CROSS_REPO_SINK", "TODO.md"),
 ];
 
@@ -694,13 +713,18 @@ mod tests {
     }
 
     #[test]
-    fn embedded_master_fully_resolves() {
-        assert_resolves(crate::MASTER);
+    fn embedded_resolve_spec_master_fully_resolves() {
+        assert_resolves(crate::RESOLVE_SPEC);
     }
 
     #[test]
-    fn embedded_bugs_master_fully_resolves() {
-        assert_resolves(crate::BUGS);
+    fn embedded_resolve_full_master_fully_resolves() {
+        assert_resolves(crate::RESOLVE_FULL);
+    }
+
+    #[test]
+    fn embedded_resolve_light_master_fully_resolves() {
+        assert_resolves(crate::RESOLVE_LIGHT);
     }
 
     #[test]
