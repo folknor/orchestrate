@@ -15,7 +15,7 @@ editing has stopped hunting.
 
 {{SHARED_TIERS_RO}}
 
-## The two modes
+## The three modes
 
 The procedure below is one procedure. What changes between modes is the question
 put to the hunters, and how their findings are consolidated and where they land.
@@ -24,11 +24,14 @@ put to the hunters, and how their findings are consolidated and where they land.
 |---|---|---|
 | Defect | `orchestrate hunt` | What in this scope is wrong? |
 | Design | `orchestrate hunt design` | What in this scope is in the wrong shape, or in the wrong place? |
+| Hygiene | `orchestrate hunt hygiene` | What in this scope has more than one owner, or is claimed rather than enforced? |
 
-They are separate hunts, never one hunt with two briefs. A hunter asked for both
-returns defects, because a defect is concrete and a structural claim is an
-argument, and a reader under a mixed brief takes the cheaper of the two. Run the
-one you want.
+They are separate hunts, never one hunt carrying two briefs. A hunter asked for
+both a defect question and a structural one returns defects, because a defect is
+concrete and a structural claim is an argument, and a reader under a mixed brief
+takes the cheaper of the two. Hygiene loses the same way from the other end: its
+findings are individually small, so they lose every contest with a finding that
+sounds bigger. Run the one you want.
 
 ## Roles
 
@@ -118,6 +121,8 @@ State these to the hunters explicitly, verbatim in substance:
 These exist because the default posture of a competent reviewer is deference, and
 deference is the failure mode of this phase. A hunt that returns nine safe
 suggestions has told you nothing you could not have guessed.
+
+{{HUNT_POSTURE_NOTE}}
 
 ## 4. Launch in waves of three
 

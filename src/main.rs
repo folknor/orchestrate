@@ -76,7 +76,10 @@ fn emit_hunt(args: &[String]) -> Result<()> {
     let mode = match args.first().map(String::as_str) {
         None | Some("defect") => template::HUNT_DEFECT,
         Some("design") => template::HUNT_DESIGN,
-        Some(other) => bail!("unknown hunt mode: {other} (expected defect or design)"),
+        Some("hygiene") => template::HUNT_HYGIENE,
+        Some(other) => {
+            bail!("unknown hunt mode: {other} (expected defect, design or hygiene)")
+        }
     };
     if args.len() > 1 {
         bail!("hunt: expected at most one argument (MODE)");
@@ -122,7 +125,7 @@ fn print_help() {
          orchestrate               Emit the spec-loop workflow, resolved for this project.\n    \
          orchestrate bugs          Emit the smaller bug-hunt loop, likewise resolved.\n    \
          orchestrate hunt [MODE]   Emit the reconnaissance loop that feeds `bugs`.\n    \
-                                   MODE is `defect` (default) or `design`.\n    \
+                                   MODE is `defect` (default), `design` or `hygiene`.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
          orchestrate flush [SECS]  Sleep SECS (default 60).\n\n\
          OPTIONS:\n    \

@@ -372,7 +372,7 @@ re-check of one answer is not a duplicate.
 
 New tokens, all mode-supplied: `{{HUNT_MODE}}`, `{{HUNT_PURPOSE}}`,
 `{{HUNT_BRIEF}}`, `{{HUNT_FILING}}`, `{{HUNT_ARCHETYPE}}`,
-`{{HUNT_ARCHETYPE_NOTE}}`. `{{HUNT_FILING}}` replaces `{{BUG_SOURCE}}` inside
+`{{HUNT_ARCHETYPE_NOTE}}`, `{{HUNT_POSTURE_NOTE}}`. `{{HUNT_FILING}}` replaces `{{BUG_SOURCE}}` inside
 the hunt master and names the paths itself, so the hunt no longer carries a sink
 token; `{{BUG_SOURCE}}` stays hardcoded for the bugs loop, which is still the
 consumer of what either mode files.
@@ -426,3 +426,46 @@ and landed with the mode split:
   when a filed entry is disputed, while the tree holds only the documents the
   work is done from. Both at the end of the hunt, not per wave: a half-filed set
   of documents is not a state worth recording.
+
+## A third hunt mode, hygiene (ruled 2026-09-20)
+
+`orchestrate hunt hygiene` asks a third question: what has more than one owner,
+and what is claimed rather than enforced. Six groups - values spelled at several
+sites (environment variables and their resolution rules, tunables, addresses,
+paths, timeouts, exit codes), diagnostics and operator text bypassing the
+project's channel, errors swallowed or stripped of context or aborting where a
+refusal was owed, tests that prove nothing, guards that fail open and claims
+nothing enforces, and policy reinvented per call site.
+
+It is codified from a practice the user had run by hand, cross-checked against
+the enforcement rules a 200k-line sibling project accumulated. That cross-check
+is what settled the mode's distinctive instruction: **each finding says whether
+the fixed version can be held mechanically, and by what.** Every rule in that
+project's lint block began as a finding of exactly this kind, and a one-off tidy
+of scattered values decays back to scattered while a rule the build runs does
+not. A proposed gate is filed inside the entry it mechanises rather than in a
+document of its own, where it would be a wish list nobody can act on.
+
+Three rulings:
+
+- **A third mode rather than a section of `design`.** Hygiene findings are small
+  one at a time and heavy in aggregate, so under a shared brief they lose every
+  contest with a structural argument. That is the same reason defect and design
+  are separate, running from the other end.
+- **The shared posture block needed a per-mode gloss**, which is what
+  `{{HUNT_POSTURE_NOTE}}` is. "Prefer structural and architectural opportunities
+  over micro-optimizations" reads, to a hygiene hunter, as permission to skip
+  precisely the findings the mode exists to collect. The gloss says the line
+  means do not spend the hunt making a loop faster, and does not mean filtering
+  for significance one finding at a time. Defect and design get a gloss of their
+  own rather than an empty token, so every mode set fills the same names.
+- **Language-agnostic, like every other master.** The questions are stated as
+  what they are about - a channel, a decoder, an ambient dependency, a value with
+  no injection point - and never in one language's vocabulary, since the tool
+  resolves these documents for projects in several.
+
+Two documents come back: `notes/hygiene.md`, one entry per value, channel, guard,
+claim or policy with every site that touches it, and `notes/bugs.md` for the
+defects the error and test questions turn up on the way - a failure being
+swallowed right now is a defect, not hygiene, and belongs where the bugs loop
+sees it.

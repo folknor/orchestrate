@@ -206,6 +206,12 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
          what is wrong and where, and this loop is how such a document comes to exist.",
     ),
     (
+        "HUNT_POSTURE_NOTE",
+        "Deference in a defect hunt looks like a hunter reporting only what it could\n\
+         prove without leaving the file it started in. The block is what buys the\n\
+         reading that follows a value across a boundary and says the far end is wrong.",
+    ),
+    (
         "HUNT_BRIEF",
         "> What in this scope is wrong. What is incorrect under some input, unsafe under\n\
          > concurrency or a partial failure, in violation of a contract the repo says it\n\
@@ -258,6 +264,13 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
          from a document saying what should change and where.",
     ),
     (
+        "HUNT_POSTURE_NOTE",
+        "This is the mode the block was written for, and it is the one where it gets\n\
+         quietly ignored: a hunter that has just read a subsystem knows the argument for\n\
+         the current shape better than anyone, and the block is what stops that becoming\n\
+         a reason to leave it alone.",
+    ),
+    (
         "HUNT_BRIEF",
         "> Three things, per scope:\n\
          >\n\
@@ -303,6 +316,147 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
          If the repo has already made this move somewhere, name those commits and tell\n\
          the hunter to read them. A worked example of the change you are asking for beats\n\
          any description of it.",
+    ),
+];
+
+/// The hygiene half: values with more than one owner, channels with more than
+/// one implementation, and rules the repository states but does not enforce.
+/// Kept apart from `HUNT_DESIGN` because its findings are individually small and
+/// lose every contest with a structural argument when the two share a brief.
+pub const HUNT_HYGIENE: &[(&str, &str)] = &[
+    ("HUNT_MODE", "hygiene-hunt"),
+    ("HUNT_ARCHETYPE", "bare"),
+    (
+        "HUNT_ARCHETYPE_NOTE",
+        "The `bare` archetype is the right one here. The question is in the prompt in\n\
+         full, and it is not a defect question: a bug-hunting persona reads a port number\n\
+         spelled in four places as a non-issue, because today all four say the same\n\
+         thing.",
+    ),
+    (
+        "HUNT_PURPOSE",
+        "The standing procedure for producing a hygiene reading of a codebase: the values\n\
+         that have more than one owner, the channels that have more than one\n\
+         implementation, and the rules the repository states but does not enforce. Its\n\
+         findings are small one at a time and heavy in aggregate - an endpoint spelled in\n\
+         four places, a check that quietly stopped checking - which is why they get a\n\
+         hunt of their own rather than a corner of another one. Like the other modes it\n\
+         is the phase before something that lands commits, and for these findings that is\n\
+         usually `orchestrate bugs`.",
+    ),
+    (
+        "HUNT_POSTURE_NOTE",
+        "One line of it has to be read in this mode's terms, and say so when you state\n\
+         the block. Preferring structural opportunities over micro-optimisations means\n\
+         do not spend the hunt making a loop faster. It does not mean passing over a\n\
+         small finding, because every finding this mode asks for is small on its own -\n\
+         the aggregate is the structural problem, and a hunter that filters for\n\
+         significance one finding at a time returns an empty report from a scope full of\n\
+         them.",
+    ),
+    (
+        "HUNT_BRIEF",
+        "> Six things, per scope:\n\
+         >\n\
+         > 1. **One value, one owner.** Values that are spelled at more than one site\n\
+         >    instead of being defined once and read: environment variables, tunable\n\
+         >    constants and thresholds, ports, endpoints and other addresses, filesystem\n\
+         >    paths and root directories, timeouts and limits, exit codes and status\n\
+         >    strings. For an environment variable, the copy that matters is the\n\
+         >    resolution rule - which name wins, what the fallback is, what an empty\n\
+         >    value means - because a second site restates that rule field by field and\n\
+         >    the two then disagree about the same process. For any of them, check\n\
+         >    whether the copies have already diverged; that turns the finding from a\n\
+         >    prediction into a fact. Ask also whether a value can be reached at all\n\
+         >    from outside: one with no injection point forces every test that touches\n\
+         >    it to accept whatever it says.\n\
+         >\n\
+         > 2. **One channel, one implementation.** Output and diagnostics written\n\
+         >    directly where the project has a channel for them - writes to standard\n\
+         >    output or standard error that should go through the logging or output\n\
+         >    path, and operator-facing text assembled ad hoc at the site instead of by\n\
+         >    the code that owns how this project talks to an operator. With it, the\n\
+         >    quality of what goes through the channel: levels used inconsistently for\n\
+         >    the same class of event, a line that omits the identifiers someone would\n\
+         >    need to act on it, a line so long nobody reads it, and the places where\n\
+         >    something significant happens and nothing is logged at all.\n\
+         >\n\
+         > 3. **Errors.** Failures swallowed where they should travel to a caller that\n\
+         >    can decide; failures that do travel but shed the context that made them\n\
+         >    actionable, so what reaches an operator names no subject; and the mirror\n\
+         >    of swallowing - code that aborts the process on input some caller or\n\
+         >    operator controls, where a refusal was owed instead.\n\
+         >\n\
+         > 4. **Tests that prove nothing.** Two shapes. Tests that depend on the\n\
+         >    environment they run in rather than on anything this repository builds -\n\
+         >    utilities that happen to be installed, a language runtime, the host's\n\
+         >    shell, the network, the wall clock, one developer's directory layout - or\n\
+         >    that assert something about a development environment which production\n\
+         >    does not share. And tests that cannot fail: an assertion both of whose\n\
+         >    sides come from the same place, a setup step that silently does nothing, a\n\
+         >    test that names a configuration it is not actually running under. A test\n\
+         >    that cannot fail is worse than no test, because it reads as coverage.\n\
+         >\n\
+         > 5. **Guards and claims that have stopped holding.** Checks that fail open:\n\
+         >    anything keyed on a name - a path, a pattern, an environment variable, an\n\
+         >    entry in a list - that becomes a silent no-op when the name stops matching\n\
+         >    what it was written for, and reports nothing when it does. And claims\n\
+         >    nothing enforces: invariants asserted in comments, in durable\n\
+         >    documentation, or in a commit message, where nothing in the build would\n\
+         >    notice them becoming false. Say which of those are checkable, and which\n\
+         >    are false today. Documentation that restates a list the code generates is\n\
+         >    the same finding in another medium.\n\
+         >\n\
+         > 6. **Policy invented per call site.** One rule implemented independently\n\
+         >    wherever it was needed: retry and backoff, timeout budgets, cleanup on the\n\
+         >    error path, how a value coming off the wire or out of storage is validated\n\
+         >    and what an unrecognised one does. With them the ambient dependencies\n\
+         >    reached directly from logic that should have been handed them - the clock,\n\
+         >    randomness, identifier generation, the environment, the working directory\n\
+         >    - since that is usually what makes the tests in question 4 need the\n\
+         >    environment in the first place. Also in this group: resources that can\n\
+         >    grow without bound when something upstream misbehaves, secrets or personal\n\
+         >    data that reach logs or diagnostic output, and test-only shortcuts that\n\
+         >    production code can still reach.\n\
+         \n\
+         Three things about how to read all six:\n\
+         \n\
+         - **Smallness is not a filter.** Every finding here is individually minor and\n  \
+           that is the point; the aggregate is what costs. Do not drop one because it\n  \
+           looks too small to write down, and do not rank them for us.\n\
+         - **Say whether the fixed version can be enforced, and by what.** A one-off\n  \
+           tidy-up of scattered values decays back to scattered; a rule that the build\n  \
+           runs does not. So for each finding, say whether the consolidated version\n  \
+           could be held mechanically - by a lint or text rule, a structural or\n  \
+           dependency rule, a check wired into the build, a type or signature that\n  \
+           makes the bad spelling unrepresentable, or a test - and if it cannot be,\n  \
+           say that too. This project's existing enforcement rules are worth reading\n  \
+           first: each one is a finding of this kind that somebody already paid for,\n  \
+           and they show what this build is able to enforce.\n\
+         - **A value that must be duplicated is a finding with an answer, not a\n  \
+           non-finding.** Where a cycle, a boundary or a deployment constraint forces a\n  \
+           second copy, report it with that reason, and say what keeps the copies in\n  \
+           step.",
+    ),
+    (
+        "HUNT_FILING",
+        "Findings are consolidated into two documents, however many hunters ran:\n\
+         \n\
+         - `notes/hygiene.md` - everything the six questions asked for, one entry per\n  \
+           value, channel, guard, claim or policy, gathering every site that touches it.\n  \
+           Where the entry names an enforcement rule the project could adopt, that goes\n  \
+           in the entry rather than in a document of its own: a proposed gate belongs\n  \
+           with the finding it mechanises, and separated from it, it becomes a wish\n  \
+           list nobody can act on.\n\
+         - `notes/bugs.md` - the defects the hunters turned up on the way. Question 3\n  \
+           and question 4 in particular surface real ones; a swallowed failure that is\n  \
+           losing data right now is a defect, not hygiene, and belongs where the bugs\n  \
+           loop will see it.\n\
+         \n\
+         Two documents, not one per hunter and not one per scope. A scope is how the\n\
+         reading was divided up, and it is not how the work divides - a value spelled in\n\
+         four packages is one entry reported by four hunters, and filing it four times is\n\
+         how it gets consolidated four ways. Deduplicate across the whole hunt.",
     ),
 ];
 
@@ -526,13 +680,14 @@ mod tests {
     }
 
     #[test]
-    fn embedded_hunt_master_resolves_in_both_modes() {
-        assert_resolves_with(crate::HUNT, HUNT_DEFECT);
-        assert_resolves_with(crate::HUNT, HUNT_DESIGN);
+    fn embedded_hunt_master_resolves_in_every_mode() {
+        for mode in [HUNT_DEFECT, HUNT_DESIGN, HUNT_HYGIENE] {
+            assert_resolves_with(crate::HUNT, mode);
+        }
     }
 
-    /// Both mode sets must fill exactly the same tokens, or one mode resolves
-    /// and the other bails on whatever the master asked for and it forgot.
+    /// Every mode set must fill exactly the same tokens, or one mode resolves
+    /// and another bails on whatever the master asked for and it forgot.
     #[test]
     fn hunt_modes_fill_the_same_tokens() {
         let keys = |set: &[(&str, &str)]| -> Vec<String> {
@@ -541,6 +696,7 @@ mod tests {
             k
         };
         assert_eq!(keys(HUNT_DEFECT), keys(HUNT_DESIGN));
+        assert_eq!(keys(HUNT_DEFECT), keys(HUNT_HYGIENE));
     }
 
     #[test]
