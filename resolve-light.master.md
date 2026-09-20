@@ -11,7 +11,9 @@ over disjoint scopes, one review, one green pass, one commit per wave.
 |---|---|---|
 | `{{FINDING_DOCS}}` | The documents this loop consumes, which a hunt filed | `notes/consolidations.md`, `notes/structural.md`, `notes/hygiene.md`, `notes/bugs.md` |
 
-{{SHARED_TIERS_RO}}
+{{SHARED_GATE_NOTE}}
+
+{{SHARED_TIERS_RW}}
 
 ## Roles
 
@@ -41,6 +43,24 @@ Ask once, at the start, and carry the answer for the session. A roster the user
 set in an earlier session is a starting suggestion to confirm, never a standing
 default the orchestrator may assume - and a role left unnamed is asked about, not
 filled in.
+
+**A role may be filled by codex through `review` rather than by a Claude
+subagent.** Every role in this loop edits the tree, so a codex-filled one takes
+the write tier, `{{IMPLEMENT_PROFILE}}` (codex {{IMPLEMENT_MODEL}},
+{{IMPLEMENT_EFFORT}}); the read tier is for a reviewer the user wants reporting
+rather than fixing, which is a different job from the one step 3 describes.
+Mixing is normal - codex fixers under a Claude reviewer, or the reverse - and the
+wave's shape does not change either way.
+
+Two things follow from a codex-filled role, and both are about what stops
+applying rather than what starts. The Claude-specific rules below - the false
+completion, and `SendMessage` - do not reach it: a codex run is a separate
+operating-system process, its exit is a true signal, and it has no channel to
+another agent. What does still apply is everything about the tree, because the
+tree does not care who is writing to it: disjoint footprints, no formatter, no
+full gate, no commits, and a failure outside its own files left alone.
+
+{{SHARED_PROFILES}}
 
 The one part that is not a preference: whatever fills a role, it is a fresh agent
 and never a fork, per the rule above.

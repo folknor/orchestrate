@@ -557,6 +557,24 @@ The one new token is `{{FINDING_DOCS}}`. A `{{SIBLING_REPOS}}` token was drafted
 and cut: only one project would ever fill it, and a token no other project uses
 is worse than prose.
 
+**Any role may be filled by codex through `review`, and the tier is not a
+choice.** Every role in this loop edits the tree, so a codex-filled one takes the
+write tier; the read tier would only fit a reviewer the user wants reporting
+rather than fixing, which is a different job from the one step 3 describes. The
+master says what stops applying and what does not, because that is the part a
+reader gets wrong: the two Claude-specific rules (false completion, and
+`SendMessage`) do not reach a separate operating-system process, while every
+tree-level constraint holds unchanged, since the tree does not care who writes to
+it.
+
+This was caught by a coverage pass over the snippet matrix, and the first attempt
+at the fix was wrong in the same way the defect was. The master had been given
+`SHARED_TIERS_RO` while using no tier token at all - it documented an autodetected
+critique profile for a loop that appeared never to launch codex - and the obvious
+repair, deleting the snippet, encoded the false premise that it never could. The
+correct shape is the write tier plus `SHARED_PROFILES`. A snippet carried but
+unused is a visible defect; the assumption underneath it is not.
+
 ## `SendMessage` is banned for Claude agents (ruled 2026-09-20)
 
 `SHARED_NO_AGENT_MESSAGING` goes to the four loops and not to `spar`, on the same
