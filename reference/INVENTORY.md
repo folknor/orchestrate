@@ -430,12 +430,26 @@ and landed with the mode split:
 ## A third hunt mode, hygiene (ruled 2026-09-20)
 
 `orchestrate hunt hygiene` asks a third question: what has more than one owner,
-and what is claimed rather than enforced. Six groups - values spelled at several
-sites (environment variables and their resolution rules, tunables, addresses,
-paths, timeouts, exit codes), diagnostics and operator text bypassing the
-project's channel, errors swallowed or stripped of context or aborting where a
-refusal was owed, tests that prove nothing, guards that fail open and claims
-nothing enforces, and policy reinvented per call site.
+and what is claimed rather than enforced. Eight groups - values spelled at
+several sites (environment variables and their resolution rules, tunables,
+addresses, paths, timeouts, exit codes); values nobody can find, change or trust
+(a knob defined once but nowhere a person tuning the system would look, a value
+with no injection point, configuration read at the point of use rather than
+validated at startup); diagnostics and operator text bypassing the project's
+channel; errors swallowed, stripped of context, or aborting where a refusal was
+owed; tests that prove nothing; guards that fail open and claims nothing
+enforces; policy reinvented per call site, including shared state whose safety
+rests on today's call order; and code that is no longer load-bearing.
+
+The second and eighth groups came out of an audit of the first draft, which had
+six: **duplication and discoverability are different findings, and the brief only
+had words for the first.** A constant defined exactly once, in the file where it
+was first needed, is not duplicated and is still unfindable - and the question
+that surfaces it ("what is the set of tunables for this scope, and does anything
+answer that") has no place in a duplication frame. Dead code earned its own group
+for a related reason: it is read as live by everyone who comes after, so it gets
+maintained, ported, cited as precedent, and counted as a site in every other
+finding here.
 
 It is codified from a practice the user had run by hand, cross-checked against
 the enforcement rules a 200k-line sibling project accumulated. That cross-check

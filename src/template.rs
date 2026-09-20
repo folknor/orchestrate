@@ -356,7 +356,7 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
     ),
     (
         "HUNT_BRIEF",
-        "> Six things, per scope:\n\
+        "> Eight things, per scope:\n\
          >\n\
          > 1. **One value, one owner.** Values that are spelled at more than one site\n\
          >    instead of being defined once and read: environment variables, tunable\n\
@@ -367,11 +367,20 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          >    value means - because a second site restates that rule field by field and\n\
          >    the two then disagree about the same process. For any of them, check\n\
          >    whether the copies have already diverged; that turns the finding from a\n\
-         >    prediction into a fact. Ask also whether a value can be reached at all\n\
-         >    from outside: one with no injection point forces every test that touches\n\
-         >    it to accept whatever it says.\n\
+         >    prediction into a fact.\n\
          >\n\
-         > 2. **One channel, one implementation.** Output and diagnostics written\n\
+         > 2. **Values nobody can find, change, or trust.** The same subject as above\n\
+         >    from three other directions, and none of them is duplication. A knob\n\
+         >    defined exactly once, but wherever it was first needed rather than\n\
+         >    somewhere a person tuning this system would look - ask what the set of\n\
+         >    tunables for this scope even is, and whether anything answers that\n\
+         >    question. A value with no injection point, which forces every test that\n\
+         >    touches it to accept whatever it says and to wait out whatever it means.\n\
+         >    And configuration read at the moment of use rather than validated once at\n\
+         >    startup, which turns a typo into a failure hours in, on the path that\n\
+         >    happened to be exercised first, instead of a refusal at boot.\n\
+         >\n\
+         > 3. **One channel, one implementation.** Output and diagnostics written\n\
          >    directly where the project has a channel for them - writes to standard\n\
          >    output or standard error that should go through the logging or output\n\
          >    path, and operator-facing text assembled ad hoc at the site instead of by\n\
@@ -381,13 +390,13 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          >    need to act on it, a line so long nobody reads it, and the places where\n\
          >    something significant happens and nothing is logged at all.\n\
          >\n\
-         > 3. **Errors.** Failures swallowed where they should travel to a caller that\n\
+         > 4. **Errors.** Failures swallowed where they should travel to a caller that\n\
          >    can decide; failures that do travel but shed the context that made them\n\
          >    actionable, so what reaches an operator names no subject; and the mirror\n\
          >    of swallowing - code that aborts the process on input some caller or\n\
          >    operator controls, where a refusal was owed instead.\n\
          >\n\
-         > 4. **Tests that prove nothing.** Two shapes. Tests that depend on the\n\
+         > 5. **Tests that prove nothing.** Two shapes. Tests that depend on the\n\
          >    environment they run in rather than on anything this repository builds -\n\
          >    utilities that happen to be installed, a language runtime, the host's\n\
          >    shell, the network, the wall clock, one developer's directory layout - or\n\
@@ -397,7 +406,7 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          >    test that names a configuration it is not actually running under. A test\n\
          >    that cannot fail is worse than no test, because it reads as coverage.\n\
          >\n\
-         > 5. **Guards and claims that have stopped holding.** Checks that fail open:\n\
+         > 6. **Guards and claims that have stopped holding.** Checks that fail open:\n\
          >    anything keyed on a name - a path, a pattern, an environment variable, an\n\
          >    entry in a list - that becomes a silent no-op when the name stops matching\n\
          >    what it was written for, and reports nothing when it does. And claims\n\
@@ -407,19 +416,33 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          >    are false today. Documentation that restates a list the code generates is\n\
          >    the same finding in another medium.\n\
          >\n\
-         > 6. **Policy invented per call site.** One rule implemented independently\n\
+         > 7. **Policy invented per call site.** One rule implemented independently\n\
          >    wherever it was needed: retry and backoff, timeout budgets, cleanup on the\n\
          >    error path, how a value coming off the wire or out of storage is validated\n\
          >    and what an unrecognised one does. With them the ambient dependencies\n\
          >    reached directly from logic that should have been handed them - the clock,\n\
          >    randomness, identifier generation, the environment, the working directory\n\
-         >    - since that is usually what makes the tests in question 4 need the\n\
-         >    environment in the first place. Also in this group: resources that can\n\
-         >    grow without bound when something upstream misbehaves, secrets or personal\n\
-         >    data that reach logs or diagnostic output, and test-only shortcuts that\n\
-         >    production code can still reach.\n\
+         >    - since that is usually what makes the tests in question 5 need the\n\
+         >    environment in the first place. Shared mutable state belongs here too:\n\
+         >    state whose safety rests on the order calls happen to be made in today\n\
+         >    rather than on anything structural, a lock held across a suspension or a\n\
+         >    blocking call, an invariant maintained by two writers who have never been\n\
+         >    introduced. Also in this group: resources that can grow without bound when\n\
+         >    something upstream misbehaves, secrets or personal data that reach logs or\n\
+         >    diagnostic output, and test-only shortcuts that production code can still\n\
+         >    reach.\n\
+         >\n\
+         > 8. **Code that is no longer load-bearing.** Modules, functions, flags and\n\
+         >    configuration keys that nothing reads; a switch that has had one value\n\
+         >    since it was added; a script or tool superseded by what replaced it and\n\
+         >    still sitting beside it; a compatibility path for a version nobody runs.\n\
+         >    This is a hygiene question rather than a tidiness one, because dead code\n\
+         >    is read as live by everyone who comes after: it gets maintained, ported\n\
+         >    through refactors, cited as precedent, and counted as a site in every\n\
+         >    finding above. Say what tells you it is dead, since the cost of being\n\
+         >    wrong here is the one deletion nobody can undo by reading.\n\
          \n\
-         Three things about how to read all six:\n\
+         Three things about how to read all eight:\n\
          \n\
          - **Smallness is not a filter.** Every finding here is individually minor and\n  \
            that is the point; the aggregate is what costs. Do not drop one because it\n  \
@@ -442,14 +465,15 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
         "HUNT_FILING",
         "Findings are consolidated into two documents, however many hunters ran:\n\
          \n\
-         - `notes/hygiene.md` - everything the six questions asked for, one entry per\n  \
-           value, channel, guard, claim or policy, gathering every site that touches it.\n  \
+         - `notes/hygiene.md` - everything the eight questions asked for, one entry per\n  \
+           value, channel, guard, claim, policy or dead thing, gathering every site that\n  \
+           touches it.\n  \
            Where the entry names an enforcement rule the project could adopt, that goes\n  \
            in the entry rather than in a document of its own: a proposed gate belongs\n  \
            with the finding it mechanises, and separated from it, it becomes a wish\n  \
            list nobody can act on.\n\
-         - `notes/bugs.md` - the defects the hunters turned up on the way. Question 3\n  \
-           and question 4 in particular surface real ones; a swallowed failure that is\n  \
+         - `notes/bugs.md` - the defects the hunters turned up on the way. Question 4\n  \
+           and question 5 in particular surface real ones; a swallowed failure that is\n  \
            losing data right now is a defect, not hygiene, and belongs where the bugs\n  \
            loop will see it.\n\
          \n\
