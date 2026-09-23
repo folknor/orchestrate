@@ -1,4 +1,4 @@
-// Autodetected project context: the codex review tiers from the nearest
+// Autodetected project context: the codex profiles from the nearest
 // `.review.toml`, and the project name from the nearest `brokkr.toml`. Both are
 // found by walking up from the working directory, so the CLI resolves whatever
 // project it is invoked inside.
@@ -6,16 +6,21 @@
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
-/// The two codex tiers the workflow document references, read from the current
-/// host's `[<host>.codex.<profile>]` blocks in the nearest `.review.toml`.
+/// One codex profile that can fill a role: a name the `review --profile` flag
+/// takes, and the model and effort it runs at.
+pub struct Profile {
+    pub name: String,
+    pub model: String,
+    pub effort: String,
+}
+
+/// Every codex profile the current host defines in the nearest `.review.toml`,
+/// split by sandbox. Nothing here is chosen: which profile fills a role is the
+/// user's call, so the emitted document lists them all and asks.
 pub struct ReviewTiers {
     pub host: String,
-    pub critique_profile: String,
-    pub critique_model: String,
-    pub critique_effort: String,
-    pub implement_profile: String,
-    pub implement_model: String,
-    pub implement_effort: String,
+    pub read: Vec<Profile>,
+    pub write: Vec<Profile>,
 }
 
 /// Walk up from `start` (inclusive) looking for a file named `name`. Returns the
@@ -46,9 +51,11 @@ pub fn project_name(start: &Path) -> Result<String> {
     Ok(name.to_string())
 }
 
-/// Detect the critique/implement tiers from the nearest `.review.toml`, keyed on
-/// the current host. Tiers are told apart by sandbox, not by profile name (the
-/// names drift `deep`/`build` vs `read`/`write` across projects).
+/// Read the current host's codex profiles from the nearest `.review.toml`.
+/// Profiles are sorted into tiers by sandbox, not by name (the names drift
+/// `deep`/`build` vs `read`/`write` across projects). A profile that cannot fill
+/// a role - another sandbox, or no `sandbox`/`model`/`effort` - is passed over
+/// rather than fatal: it exists for some other `review` use.
 pub fn review_tiers(start: &Path) -> Result<ReviewTiers> {
     let path = nearest(start, ".review.toml")
         .context("no .review.toml found walking up from the working directory")?;
@@ -72,66 +79,111 @@ pub fn review_tiers(start: &Path) -> Result<ReviewTiers> {
             )
         })?;
 
-    let mut critique: Option<(String, String, String)> = None;
-    let mut implement: Option<(String, String, String)> = None;
-
-    for (profile, value) in codex {
-        let Some(prof) = value.as_table() else {
-            continue;
-        };
-        let field = |key: &str| -> Result<String> {
-            prof.get(key)
-                .and_then(|v| v.as_str())
-                .map(str::to_string)
-                .with_context(|| {
-                    format!(
-                        "[{host}.codex.{profile}] in {} has no `{key}`",
-                        path.display()
-                    )
-                })
-        };
-        let sandbox = field("sandbox")?;
-        let tier = (profile.clone(), field("model")?, field("effort")?);
-        match sandbox.as_str() {
-            "read-only" => set_tier(&mut critique, tier, &host, "read-only")?,
-            "workspace-write" => set_tier(&mut implement, tier, &host, "workspace-write")?,
-            other => bail!(
-                "[{host}.codex.{profile}] has unrecognised sandbox `{other}` (expected read-only or workspace-write)"
-            ),
+    let (read, write) = split_tiers(codex);
+    for (tier, sandbox) in [(&read, "read-only"), (&write, "workspace-write")] {
+        if tier.is_empty() {
+            bail!(
+                "[{host}.codex.*] in {} defines no usable {sandbox} profile \
+                 (needs sandbox = \"{sandbox}\", model and effort)",
+                path.display()
+            );
         }
     }
 
-    let (critique_profile, critique_model, critique_effort) = critique
-        .with_context(|| format!("[{host}.codex.*] defines no read-only (critique) profile"))?;
-    let (implement_profile, implement_model, implement_effort) = implement.with_context(|| {
-        format!("[{host}.codex.*] defines no workspace-write (implement) profile")
-    })?;
-
-    Ok(ReviewTiers {
-        host,
-        critique_profile,
-        critique_model,
-        critique_effort,
-        implement_profile,
-        implement_model,
-        implement_effort,
-    })
+    Ok(ReviewTiers { host, read, write })
 }
 
-/// Assign a tier slot, refusing a second profile of the same sandbox class so an
-/// ambiguous config fails loudly rather than silently picking one.
-fn set_tier(
-    slot: &mut Option<(String, String, String)>,
-    tier: (String, String, String),
-    host: &str,
-    sandbox: &str,
-) -> Result<()> {
-    if let Some((existing, _, _)) = slot {
-        bail!(
-            "[{host}.codex.*] has two {sandbox} profiles (`{existing}` and `{}`); cannot pick one",
-            tier.0
-        );
+/// Sort a host's `codex` table into read-only and workspace-write profiles, in
+/// name order (the table iterates sorted), skipping any that cannot fill a role.
+fn split_tiers(codex: &toml::Table) -> (Vec<Profile>, Vec<Profile>) {
+    let mut read = Vec::new();
+    let mut write = Vec::new();
+    for (name, value) in codex {
+        let Some(prof) = value.as_table() else {
+            continue;
+        };
+        let field = |key: &str| prof.get(key).and_then(|v| v.as_str()).map(str::to_string);
+        let (Some(sandbox), Some(model), Some(effort)) =
+            (field("sandbox"), field("model"), field("effort"))
+        else {
+            continue;
+        };
+        let profile = Profile {
+            name: name.clone(),
+            model,
+            effort,
+        };
+        match sandbox.as_str() {
+            "read-only" => read.push(profile),
+            "workspace-write" => write.push(profile),
+            _ => {}
+        }
     }
-    *slot = Some(tier);
-    Ok(())
+    (read, write)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(tier: &[Profile]) -> Vec<&str> {
+        tier.iter().map(|p| p.name.as_str()).collect()
+    }
+
+    #[test]
+    fn several_profiles_per_sandbox_are_all_kept() {
+        let codex: toml::Table = r#"
+            [deep]
+            model = "sol"
+            effort = "xhigh"
+            sandbox = "read-only"
+
+            [quick]
+            model = "sol"
+            effort = "low"
+            sandbox = "read-only"
+
+            [build]
+            model = "terra"
+            effort = "medium"
+            sandbox = "workspace-write"
+
+            [heavy]
+            model = "sol"
+            effort = "high"
+            sandbox = "workspace-write"
+        "#
+        .parse()
+        .expect("fixture parses");
+        let (read, write) = split_tiers(&codex);
+        assert_eq!(names(&read), ["deep", "quick"]);
+        assert_eq!(names(&write), ["build", "heavy"]);
+    }
+
+    #[test]
+    fn profiles_that_cannot_fill_a_role_are_skipped() {
+        let codex: toml::Table = r#"
+            [deep]
+            model = "sol"
+            effort = "xhigh"
+            sandbox = "read-only"
+
+            [yolo]
+            model = "sol"
+            effort = "low"
+            sandbox = "danger-full-access"
+
+            [unset]
+            model = "sol"
+            effort = "low"
+
+            [envonly]
+            sandbox = "workspace-write"
+        "#
+        .parse()
+        .expect("fixture parses");
+        let (read, write) = split_tiers(&codex);
+        assert_eq!(names(&read), ["deep"]);
+        assert!(write.is_empty());
+    }
 }

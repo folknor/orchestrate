@@ -13,7 +13,7 @@ over disjoint scopes, one review, one green pass, one commit per wave.
 
 {{SHARED_GATE_NOTE}}
 
-{{SHARED_TIERS_RW}}
+{{SHARED_TIERS}}
 
 ## Roles
 
@@ -46,9 +46,9 @@ filled in.
 
 **A role may be filled by codex through `review` rather than by a Claude
 subagent.** Every role in this loop edits the tree, so a codex-filled one takes
-the write tier, `{{IMPLEMENT_PROFILE}}` (codex {{IMPLEMENT_MODEL}},
-{{IMPLEMENT_EFFORT}}); the read tier is for a reviewer the user wants reporting
-rather than fixing, which is a different job from the one step 3 describes.
+a workspace-write profile, named by the user along with the role from the table
+below; a read-only profile is for a reviewer the user wants reporting rather
+than fixing, which is a different job from the one step 3 describes.
 Mixing is normal - codex fixers under a Claude reviewer, or the reverse - and the
 wave's shape does not change either way.
 

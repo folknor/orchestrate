@@ -10,7 +10,7 @@
 // mandatory adversarial review by codex.
 //
 // Project-specific tokens are hardcoded; the
-// codex review tiers and host block are autodetected from the nearest
+// codex profile table and host block are autodetected from the nearest
 // `.review.toml`, and the project name from the nearest `brokkr.toml`.
 //
 // Output is the resolved raw markdown, plain ascii, always. The `flush`
@@ -154,7 +154,7 @@ fn print_help() {
          orchestrate flush [SECS]  Sleep SECS (default 60).\n\n\
          OPTIONS:\n    \
          -h, --help   Print this help.\n\n\
-         Emit reads the nearest .review.toml (codex tiers, by sandbox) and brokkr.toml\n\
+         Emit reads the nearest .review.toml (codex profiles, by sandbox) and brokkr.toml\n\
          (project name), walking up from the working directory."
     );
 }

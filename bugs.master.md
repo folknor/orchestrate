@@ -16,7 +16,7 @@ pass, and the depth moves to the back half, where it buys more.
 | `{{CROSS_REPO_SINK}}` | Where findings that cannot be fixed here are filed | `TODO.md` under a "Cross-repo items" heading |
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
-{{SHARED_TIERS_RW}}
+{{SHARED_TIERS}}
 
 {{SHARED_GATE_NOTE}}
 
@@ -25,8 +25,8 @@ pass, and the depth moves to the back half, where it buys more.
 | Role | Who | Sandbox |
 |---|---|---|
 | Orchestrator | Main session | Full |
-| Fix pass | `review bugs --profile {{IMPLEMENT_PROFILE}}` (codex {{IMPLEMENT_MODEL}}, {{IMPLEMENT_EFFORT}}) | workspace-write |
-| Cold review | `review bugs --profile {{CRITIQUE_PROFILE}}` (codex {{CRITIQUE_MODEL}}, {{CRITIQUE_EFFORT}}) | read-only |
+| Fix pass | `review bugs --profile <fix-profile>` (codex) | workspace-write |
+| Cold review | `review bugs --profile <review-profile>` (codex) | read-only |
 | Fix-and-commit | Claude Opus subagent, background | Full |
 | Close | Claude Fable subagent, background | Full, carte blanche |
 | Adjudicator | Claude Fable subagent, background | Full, carte blanche |
@@ -45,6 +45,9 @@ pass, and the depth moves to the back half, where it buys more.
 The `bugs` archetype primes a bug-hunting persona, which is correct here and
 wrong in the spec loop - that loop uses `bare` precisely so no hidden instruction
 shapes a stage's output. Here the persona IS the instruction.
+
+`<fix-profile>` (workspace-write) and `<review-profile>` (read-only) are the
+profiles the user names for the two codex roles, from the table below.
 
 {{SHARED_PROFILES}}
 `--stagger` is irrelevant at one provider.
@@ -74,7 +77,7 @@ across the codebase inside one round.
 
 {{SHARED_LAUNCH}}
 
-    echo '<brief>' | review bugs --profile {{IMPLEMENT_PROFILE}}
+    echo '<brief>' | review bugs --profile <fix-profile>
 
 The brief contains:
 
@@ -112,7 +115,7 @@ Over the uncommitted diff.
 
 {{SHARED_LAUNCH}}
 
-    echo 'Please read <contract docs>, plus any other reference docs you judge relevant. Then please critically review all unstaged changes.' | review bugs --profile {{CRITIQUE_PROFILE}}
+    echo 'Please read <contract docs>, plus any other reference docs you judge relevant. Then please critically review all unstaged changes.' | review bugs --profile <review-profile>
 
 **Keep it minimal. This prompt is deliberately impoverished and must stay that
 way.** Do not enumerate the findings, do not describe what the fix pass claims it

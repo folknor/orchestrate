@@ -32,7 +32,7 @@ survive a spar with codex before you act on it.
 |---|---|---|
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
-{{SHARED_TIERS_RO}}
+{{SHARED_TIERS}}
 
 ## Standing rules
 
@@ -49,10 +49,11 @@ against yourself.
 
 Your sparring partner is a fresh codex session:
 
-    echo '<prompt>' | review bare --profile {{CRITIQUE_PROFILE}}
+    echo '<prompt>' | review bare --profile <spar-profile>
 
-`bare` prepends no priming, so your prompt is the whole instruction. The profile
-is read-only sandboxed - the partner reads and reasons, it does not edit.
+`bare` prepends no priming, so your prompt is the whole instruction.
+`<spar-profile>` is a read-only profile from the table below - the partner reads
+and reasons, it does not edit.
 
 {{SHARED_PROFILES}}
 

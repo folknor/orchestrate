@@ -208,10 +208,10 @@ Load-bearing parts:
 No new tokens: it reuses `{{CONTRACT_DOCS}}`, `{{HOST_BLOCK}}`, and the
 read-only tier only.
 
-The CLI walks up from the working directory to resolve context: the six
-review-tier tokens plus `HOST_BLOCK` come from the current host's `codex`
-profiles in the nearest `.review.toml` (critique = the `read-only` profile,
-implement = `workspace-write`, told apart by sandbox not name), `PROJECT` from
+The CLI walks up from the working directory to resolve context: `PROFILE_TABLE`
+plus `HOST_BLOCK` come from the current host's `codex` profiles in the nearest
+`.review.toml` (every `read-only` and `workspace-write` profile, told apart by
+sandbox not name, with the user choosing among them per role), `PROJECT` from
 the nearest `brokkr.toml`, and the remaining project tokens are hardcoded in
 `src/template.rs`. Resolution runs in three passes: the authoring-only
 `## Project variables` section is stripped from the emitted document, the
@@ -591,3 +591,25 @@ something to say to a sibling says it in that report.
 It closes by requiring that every brief to a Claude agent state it, which is the
 load-bearing half: an agent holding the tool and lacking the instruction reaches
 for it exactly when doing so seems most reasonable.
+
+## Every usable profile is listed, and the user picks (ruled 2026-09-23)
+
+The CLI used to resolve one read-only and one workspace-write profile into six
+scalar tokens (`CRITIQUE_PROFILE`/`_MODEL`/`_EFFORT` and the `IMPLEMENT_` three),
+and refused to emit at all when a host defined two profiles of one sandbox. That
+contradicted the spec loop's own advice - staff a hard landing by adding a
+stronger workspace-write profile - which, once followed, broke every emit in the
+project. A profile with any other sandbox, or missing a field, was fatal too.
+
+The tool no longer picks. `{{PROFILE_TABLE}}` lists every profile that can fill a
+role (a `read-only` or `workspace-write` sandbox, a model, an effort), and
+profiles that cannot are passed over, since they exist for other `review` uses.
+The masters name each codex role's profile with a placeholder
+(`<critique-profile>`, `<implement-profile>`, `<fix-profile>`,
+`<review-profile>`, `<hunt-profile>`, `<spar-profile>`), and `SHARED_PROFILES`
+carries the table and the rule: the user chooses; ask when a role's sandbox has
+more than one candidate, and do not ask when it has exactly one. An automatic
+ranking (by effort, say) was rejected: the right profile depends on the work,
+which the user sees and the emit does not. `SHARED_TIERS_RW` and
+`SHARED_TIERS_RO` merged into `SHARED_TIERS`, since with no scalar tier tokens
+left there was nothing for them to differ on.

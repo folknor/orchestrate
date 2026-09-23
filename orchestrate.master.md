@@ -18,7 +18,7 @@ after the fact.
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 | `{{USER_ONLY_EX}}` | Examples of a blocker only the user can produce | "TV fieldwork", "a credential, a partner test file, a ruling" |
 
-{{SHARED_TIERS_RW}}
+{{SHARED_TIERS}}
 
 {{SHARED_GATE_NOTE}}
 
@@ -29,17 +29,21 @@ after the fact.
   commit.
 - **Claude agents (Agent tool)** author and repair: they write the spec,
   co-review it, and review-and-fix the implementation.
-- **Codex {{CRITIQUE_EFFORT}}** (`review bare --profile {{CRITIQUE_PROFILE}}`) is the deepest reasoner in the
-  system. That depth is spent where an error is cheapest to catch: critiquing the
-  spec document, before any code exists. The `{{CRITIQUE_PROFILE}}` profile is read-only
-  sandboxed - a spec critic that can edit the tree is a bug.
-- **Codex {{IMPLEMENT_EFFORT}}** (`review goal --profile {{IMPLEMENT_PROFILE}}`) implements. This is not a cost
-  compromise - it is the falsifiability test of
+- **Codex critique** (`review bare --profile <critique-profile>`) is the deepest
+  reasoner in the system. That depth is spent where an error is cheapest to
+  catch: critiquing the spec document, before any code exists. The critique
+  profile is read-only sandboxed - a spec critic that can edit the tree is a bug.
+- **Codex implement** (`review goal --profile <implement-profile>`) implements.
+  This is not a cost compromise - it is the falsifiability test of
   `reference/technical-implementation-spec.md` itself. The contract promises "two
   implementers working from it independently produce the same artifact" and "no
   step is left to discover during implementation." If the spec is real, a
-  {{IMPLEMENT_EFFORT}}-effort implementer just lays bricks. Needing a brilliant implementer
-  means the spec failed, not the implementer.
+  modest implementer just lays bricks. Needing a brilliant implementer means the
+  spec failed, not the implementer.
+
+`<critique-profile>` (read-only) and `<implement-profile>` (workspace-write) are
+the profiles the user names for these two roles, from the table under Codex
+invocation.
 
 ### Codex invocation
 
@@ -48,12 +52,11 @@ profile per role; the config is `.review.toml` at the repo root.
 
 {{SHARED_LAUNCH}}
 
-- Critique: `echo '<prompt>' | review bare --profile {{CRITIQUE_PROFILE}}` ({{CRITIQUE_MODEL}} at {{CRITIQUE_EFFORT}},
-  read-only sandbox; `bare` prepends no priming, so the prompt is the whole
+- Critique: `echo '<prompt>' | review bare --profile <critique-profile>`
+  (read-only sandbox; `bare` prepends no priming, so the prompt is the whole
   instruction).
-- Implement: `echo '<prompt>' | review goal --profile {{IMPLEMENT_PROFILE}}` ({{IMPLEMENT_MODEL}} at
-  {{IMPLEMENT_EFFORT}}, workspace-write sandbox; the `goal` archetype prepends the `/goal`
-  prefix).
+- Implement: `echo '<prompt>' | review goal --profile <implement-profile>`
+  (workspace-write sandbox; the `goal` archetype prepends the `/goal` prefix).
 
 The prompt is one line, no linebreaks, plain ascii, no escapes or quoting tricks,
 single-quoted after `echo`; substitute X and Y with plain paths.
@@ -64,7 +67,7 @@ what this workflow requires - no hidden instruction shapes any stage's output, s
 a persona archetype would break the premise), `goal` primes exactly `/goal ` and
 nothing else. The PROFILE is the tier - model, reasoning effort, sandbox - and
 both are named for what they are, not the job, since any archetype takes any
-profile. `review goal` without `--profile {{IMPLEMENT_PROFILE}}` runs the default model with no
+profile. `review goal` without `--profile <implement-profile>` runs the default model with no
 workspace-write sandbox and cannot edit a file.
 
 {{SHARED_PROFILES}}
@@ -77,9 +80,10 @@ reviewer must be one codex session, not a fan-out.
 `.review.toml` also defines persona archetypes for ad-hoc review (`bugs`,
 `security`, and project-specific others). They prime a persona and have no place
 in this loop. The tiers are read-only-critique and workspace-write-implement BY
-DESIGN: staffing a hard landing at a stronger implementer means ADDING a
-workspace-write profile at a higher effort to `.review.toml` - an
-orchestrator-owned config edit - never pointing `goal` at `{{CRITIQUE_PROFILE}}`.
+DESIGN: staffing a hard landing at a stronger implementer means the user naming a
+stronger workspace-write profile - ADDING one to `.review.toml` if none is
+listed, an orchestrator-owned config edit - never pointing `goal` at a read-only
+profile.
 
 The sandbox is network-isolated: no outbound connections, no git fetch, no cargo
 download. The load-bearing consequence bites the implement run - codex cannot add
@@ -103,7 +107,7 @@ exits, and its exit IS the signal.
 
 We never resume a codex thread whose goal is unmet. A run that ends with its goal
 unmet - a gate honestly reported unpassed, bricks left unbuilt, victory wrongly
-declared - is replaced by a FRESH `review goal --profile {{IMPLEMENT_PROFILE}}` run pointed at
+declared - is replaced by a FRESH `review goal --profile <implement-profile>` run pointed at
 what remains, never a `--session` resume of that thread. The one resume that does
 happen is `review`'s own crash recovery: a codex run that dies WITHOUT ever
 producing a final answer is auto-resumed once, immediately, while the cache is
@@ -224,7 +228,7 @@ addressable. The agent reads the item at the source. Nothing more.
 Launch simultaneously, both background:
 
 - Agent(opus)
-- codex `{{CRITIQUE_MODEL}}` at `{{CRITIQUE_EFFORT}}` (`review bare --profile {{CRITIQUE_PROFILE}}`)
+- codex (`review bare --profile <critique-profile>`)
 
 Both get the same prompt:
 
@@ -232,7 +236,7 @@ Both get the same prompt:
 > sub-agents.
 
 where Y is the spec document from step 1. The Opus reviewer shares the author's
-priors and catches Claude-shaped gaps; the {{CRITIQUE_EFFORT}} codex reviewer brings deeper
+priors and catches Claude-shaped gaps; the codex reviewer brings deeper
 reasoning and foreign priors and catches what both would miss. Neither
 substitutes for the other.
 
@@ -279,7 +283,7 @@ recoverable; it does not license the instruction.
 
 ### 4. Implement
 
-Launch `review goal --profile {{IMPLEMENT_PROFILE}}`, background, with the prompt piped on stdin
+Launch `review goal --profile <implement-profile>`, background, with the prompt piped on stdin
 (the `goal` archetype adds `/goal`):
 
 > Please implement Y from beginning to end. If you hit a gate, please try
@@ -290,7 +294,7 @@ false` or `exit` is nonzero, the run ended without a final report (crashed,
 killed, or yielded out); if `captured: true` but the message says the goal is
 unmet (a gate honestly reported unpassed, bricks left unbuilt, victory wrongly
 declared), it is likewise not done. In either case launch a FRESH `review goal
---profile {{IMPLEMENT_PROFILE}}` run whose prompt names what remains. Never `--session`. Repeat
+--profile <implement-profile>` run whose prompt names what remains. Never `--session`. Repeat
 until the implementation is whole, then go to step 5.
 
 ### 5. Review and fix
@@ -313,7 +317,7 @@ Design notes on this prompt:
   spec missed and honestly overcome it by deviating. A sound deliberate deviation
   is kept and reported, not reverted to match a broken spec.
 - Fix means fix, not rewrite. Surgical repair of findings; wholesale rework would
-  throw away the {{IMPLEMENT_EFFORT}}-implementer test result.
+  throw away the step-4 implementer test result.
 - All severities are fixed, not just reported. There is no human between step 5
   and the commit, so an unfixed nit is not deferred to review - it is landed
   debt. Severity labels survive purely as reporting vocabulary for the

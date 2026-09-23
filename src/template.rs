@@ -23,34 +23,19 @@ const SHARED: &[(&str, &str)] = &[
          does not change between projects; only these values do.",
     ),
     (
-        "SHARED_TIERS_RW",
-        "The tokens above are hardcoded per project. The tokens below are instead\n\
-         **autodetected** from the nearest `.review.toml`: the current host's `codex`\n\
-         profiles are read, the `read-only` one supplying the read tier and the\n\
-         `workspace-write` one the write tier, identified by sandbox rather than by name\n\
-         since names drift (`deep`/`build` vs `read`/`write`).\n\
+        "SHARED_TIERS",
+        "The tokens above are hardcoded per project. The token below is instead\n\
+         **autodetected** from the nearest `.review.toml`: every one of the current\n\
+         host's `codex` profiles that sets a `read-only` or `workspace-write` sandbox, a\n\
+         model and an effort, told apart by sandbox rather than by name since names\n\
+         drift (`deep`/`build` vs `read`/`write`). Nothing is chosen at emit time: a\n\
+         tier may hold several profiles, and which one fills a role is the user's call,\n\
+         asked in the body next to the table. The masters name a role's profile with a\n\
+         placeholder such as `<implement-profile>`.\n\
          \n\
          | Token | Meaning | Example |\n\
          |---|---|---|\n\
-         | `{{CRITIQUE_PROFILE}}` | Profile name of the read-only tier | `deep` |\n\
-         | `{{CRITIQUE_MODEL}}` | Its model | `gpt-5.6-sol` |\n\
-         | `{{CRITIQUE_EFFORT}}` | Its reasoning effort | `xhigh` |\n\
-         | `{{IMPLEMENT_PROFILE}}` | Profile name of the workspace-write tier | `build` |\n\
-         | `{{IMPLEMENT_MODEL}}` | Its model | `gpt-5.6-terra` |\n\
-         | `{{IMPLEMENT_EFFORT}}` | Its reasoning effort | `medium` |",
-    ),
-    (
-        "SHARED_TIERS_RO",
-        "The tokens above are hardcoded per project. The tokens below are instead\n\
-         **autodetected** from the nearest `.review.toml`. Only the `read-only` tier is\n\
-         used, identified by sandbox rather than by name since names drift\n\
-         (`deep`/`build` vs `read`/`write`).\n\
-         \n\
-         | Token | Meaning | Example |\n\
-         |---|---|---|\n\
-         | `{{CRITIQUE_PROFILE}}` | Profile name of the read-only tier | `deep` |\n\
-         | `{{CRITIQUE_MODEL}}` | Its model | `gpt-5.6-sol` |\n\
-         | `{{CRITIQUE_EFFORT}}` | Its reasoning effort | `xhigh` |",
+         | `{{PROFILE_TABLE}}` | Markdown table of the usable profiles: name, sandbox, model, effort | `deep` read-only, `build` workspace-write |",
     ),
     (
         "SHARED_GATE_NOTE",
@@ -60,7 +45,18 @@ const SHARED: &[(&str, &str)] = &[
     ),
     (
         "SHARED_PROFILES",
-        "Profiles resolve per host from `[<host>.<provider>.<profile>]`, and one not\n\
+        "The profiles this host defines in `.review.toml`, as read when this document\n\
+         was emitted:\n\
+         \n\
+         {{PROFILE_TABLE}}\n\
+         \n\
+         A read-only profile can only report; a workspace-write one can edit the tree.\n\
+         Which profile fills each codex role is the user's choice. Each role names the\n\
+         sandbox it needs; where more than one listed profile has it, ask the user\n\
+         which to use before the role's first launch, and carry the answer for the\n\
+         session. Where exactly one does, it is the answer and there is nothing to ask.\n\
+         \n\
+         Profiles resolve per host from `[<host>.<provider>.<profile>]`, and one not\n\
          defined for the host running this procedure silently supplies nothing, so\n\
          confirm `.review.toml` carries `{{HOST_BLOCK}}` for this host before relying on\n\
          it. `--dry-run` prints the assembled prompt without sending.",
@@ -669,13 +665,26 @@ pub fn token_map<'a>(
         .collect();
     map.insert("PROJECT", project.to_string());
     map.insert("HOST_BLOCK", format!("[{}.codex.*]", tiers.host));
-    map.insert("CRITIQUE_PROFILE", tiers.critique_profile.clone());
-    map.insert("CRITIQUE_MODEL", tiers.critique_model.clone());
-    map.insert("CRITIQUE_EFFORT", tiers.critique_effort.clone());
-    map.insert("IMPLEMENT_PROFILE", tiers.implement_profile.clone());
-    map.insert("IMPLEMENT_MODEL", tiers.implement_model.clone());
-    map.insert("IMPLEMENT_EFFORT", tiers.implement_effort.clone());
+    map.insert("PROFILE_TABLE", profile_table(tiers));
     map
+}
+
+/// Render every usable profile as a markdown table, read-only tier first, so the
+/// document shows the user the whole choice rather than a pick made for them.
+fn profile_table(tiers: &crate::config::ReviewTiers) -> String {
+    let mut out = String::from("| Profile | Sandbox | Model | Effort |\n|---|---|---|---|");
+    for (tier, sandbox) in [
+        (&tiers.read, "read-only"),
+        (&tiers.write, "workspace-write"),
+    ] {
+        for p in tier {
+            out.push_str(&format!(
+                "\n| `{}` | {sandbox} | {} | {} |",
+                p.name, p.model, p.effort
+            ));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -702,8 +711,8 @@ mod tests {
     #[test]
     fn substitutes_known_tokens() {
         let mut map = BTreeMap::new();
-        map.insert("CRITIQUE_MODEL", "gpt-x".to_string());
-        let out = substitute("model is {{CRITIQUE_MODEL}}.", &map).expect("known token resolves");
+        map.insert("PROJECT", "gpt-x".to_string());
+        let out = substitute("model is {{PROJECT}}.", &map).expect("known token resolves");
         assert_eq!(out, "model is gpt-x.");
     }
 
@@ -750,6 +759,7 @@ mod tests {
     fn shared_snippet_carrying_a_token_resolves() {
         let mut map = BTreeMap::new();
         map.insert("HOST_BLOCK", "[h.codex.*]".to_string());
+        map.insert("PROFILE_TABLE", "| t |".to_string());
         let expanded = expand_shared("{{SHARED_PROFILES}}");
         assert!(
             expanded.contains("{{HOST_BLOCK}}"),
@@ -806,6 +816,50 @@ mod tests {
         assert_resolves(crate::SPAR);
     }
 
+    /// Two profiles per tier, so the emitted table has to carry a real choice.
+    fn fixture_tiers() -> crate::config::ReviewTiers {
+        let p = |name: &str, model: &str, effort: &str| crate::config::Profile {
+            name: name.into(),
+            model: model.into(),
+            effort: effort.into(),
+        };
+        crate::config::ReviewTiers {
+            host: "h".into(),
+            read: vec![p("deep", "sol", "xhigh"), p("quick", "sol", "low")],
+            write: vec![p("build", "terra", "medium"), p("heavy", "sol", "high")],
+        }
+    }
+
+    /// Every master shows the user every usable profile, since the user is the
+    /// one who picks among them.
+    #[test]
+    fn every_master_lists_every_profile() {
+        let masters = [
+            crate::RESOLVE_SPEC,
+            crate::RESOLVE_FULL,
+            crate::RESOLVE_LIGHT,
+            crate::HUNT,
+            crate::SPAR,
+        ];
+        let tiers = fixture_tiers();
+        for master in masters {
+            let doc = expand_shared(&strip_project_variables(master));
+            let mut map = token_map(&tiers, "orchestrate");
+            for (key, value) in HUNT_DEFECT {
+                map.insert(key, (*value).to_string());
+            }
+            let out = substitute(&doc, &map).expect("master should fully resolve");
+            for row in [
+                "| `deep` | read-only | sol | xhigh |",
+                "| `quick` | read-only | sol | low |",
+                "| `build` | workspace-write | terra | medium |",
+                "| `heavy` | workspace-write | sol | high |",
+            ] {
+                assert!(out.contains(row), "missing profile row {row:?}");
+            }
+        }
+    }
+
     /// An embedded master must carry no token the map does not fill, and must
     /// emit plain ascii.
     fn assert_resolves(master: &str) {
@@ -815,15 +869,7 @@ mod tests {
     fn assert_resolves_with(master: &str, extra: &[(&str, &str)]) {
         let doc = strip_project_variables(master);
         let doc = expand_shared(&doc);
-        let tiers = crate::config::ReviewTiers {
-            host: "h".into(),
-            critique_profile: "deep".into(),
-            critique_model: "sol".into(),
-            critique_effort: "xhigh".into(),
-            implement_profile: "build".into(),
-            implement_model: "terra".into(),
-            implement_effort: "medium".into(),
-        };
+        let tiers = fixture_tiers();
         let mut map = token_map(&tiers, "orchestrate");
         for (key, value) in extra {
             map.insert(key, (*value).to_string());

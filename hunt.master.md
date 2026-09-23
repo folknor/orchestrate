@@ -13,7 +13,7 @@ editing has stopped hunting.
 |---|---|---|
 | `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 
-{{SHARED_TIERS_RO}}
+{{SHARED_TIERS}}
 
 ## The three modes
 
@@ -39,7 +39,7 @@ sounds bigger. Run the one you want.
 |---|---|---|
 | Orchestrator | Main session | Full |
 | Hunter (Claude) | Claude subagent, background | Read-only in practice |
-| Hunter (codex) | `review {{HUNT_ARCHETYPE}} --profile {{CRITIQUE_PROFILE}}` (codex {{CRITIQUE_MODEL}}, {{CRITIQUE_EFFORT}}) | read-only |
+| Hunter (codex) | `review {{HUNT_ARCHETYPE}} --profile <hunt-profile>` (codex) | read-only |
 
 - **Orchestrator.** Maps the codebase, cuts it into scopes, drafts the shared
   prompt template, gets it approved, launches the waves, and files what comes
@@ -67,7 +67,9 @@ boundaries are.
 
 Two questions, both the user's to answer:
 
-- **Which agent** does the hunting - which Claude model, or codex via `review`.
+- **Which agent** does the hunting - which Claude model, or codex via `review`,
+  and then which read-only profile is `<hunt-profile>`, from the table under
+  Roles.
 - **Whether several run per grouping.** Claude and codex over the same scope
   disagree usefully; the cost is roughly double. This is a per-hunt decision, not
   a standing one.
