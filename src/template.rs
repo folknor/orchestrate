@@ -12,9 +12,8 @@ use std::collections::BTreeMap;
 /// position - most of these introduce the command block or table directly
 /// beneath them and cannot be hoisted into one appended block.
 ///
-/// A snippet may itself contain ordinary tokens (SHARED_PROFILES names
-/// `{{HOST_BLOCK}}`), which is why expansion runs as its own pass before
-/// substitution rather than sharing the one map.
+/// A snippet may itself contain ordinary tokens, which is why expansion runs as
+/// its own pass before substitution rather than sharing the one map.
 const SHARED: &[(&str, &str)] = &[
     (
         "SHARED_PREAMBLE",
@@ -23,43 +22,35 @@ const SHARED: &[(&str, &str)] = &[
          does not change between projects; only these values do.",
     ),
     (
-        "SHARED_TIERS",
-        "The tokens above are hardcoded per project. The token below is instead\n\
-         **autodetected** from the nearest `.review.toml`: every one of the current\n\
-         host's `codex` profiles that sets a `read-only` or `workspace-write` sandbox, a\n\
-         model and an effort, told apart by sandbox rather than by name since names\n\
-         drift (`deep`/`build` vs `read`/`write`). Nothing is chosen at emit time: a\n\
-         tier may hold several profiles, and which one fills a role is the user's call,\n\
-         asked in the body next to the table. The masters name a role's profile with a\n\
-         placeholder such as `<implement-profile>`.\n\
-         \n\
-         | Token | Meaning | Example |\n\
-         |---|---|---|\n\
-         | `{{PROFILE_TABLE}}` | Markdown table of the usable profiles: name, sandbox, model, effort | `deep` read-only, `build` workspace-write |",
-    ),
-    (
         "SHARED_GATE_NOTE",
         "The project's **formatter** and **green-tree gate** are named in prose, not as\n\
          tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /\n\
          `brokkr check`, or `pnpm run check` / `pnpm test`).",
     ),
     (
-        "SHARED_PROFILES",
-        "The profiles this host defines in `.review.toml`, as read when this document\n\
-         was emitted:\n\
+        "SHARED_REVIEW",
+        "Before the first `review` launch, run `review config`. It is the authoritative\n\
+         view of what a run in this directory will use - the project's `.review.toml`\n\
+         merged with the global config - so never read `.review.toml` to answer that\n\
+         question; the file alone gives an incomplete and often wrong answer. From its\n\
+         output, confirm that codex is installed and that every archetype this document\n\
+         passes with `-a` is defined. If either is missing, report it to the user rather\n\
+         than working around it.\n\
          \n\
-         {{PROFILE_TABLE}}\n\
+         The codex profiles it lists are the candidates for the codex roles. A\n\
+         read-only profile can only report; a workspace-write one can edit the tree, and\n\
+         a profile that leaves `sandbox` unset is read-only. Which profile fills each\n\
+         role is the user's choice. Each role names the sandbox it needs; where more\n\
+         than one listed profile has it, ask the user which to use before the role's\n\
+         first launch, and carry the answer for the session. Where exactly one does, it\n\
+         is the answer and there is nothing to ask. Where none does, say so and wait:\n\
+         adding a profile is the user's call.\n\
          \n\
-         A read-only profile can only report; a workspace-write one can edit the tree.\n\
-         Which profile fills each codex role is the user's choice. Each role names the\n\
-         sandbox it needs; where more than one listed profile has it, ask the user\n\
-         which to use before the role's first launch, and carry the answer for the\n\
-         session. Where exactly one does, it is the answer and there is nothing to ask.\n\
-         \n\
-         Profiles resolve per host from `[<host>.<provider>.<profile>]`, and one not\n\
-         defined for the host running this procedure silently supplies nothing, so\n\
-         confirm `.review.toml` carries `{{HOST_BLOCK}}` for this host before relying on\n\
-         it. `--dry-run` prints the assembled prompt without sending.",
+         Every codex call here passes `--provider codex`, so it launches exactly one\n\
+         codex session whatever the configured default providers are. What a run\n\
+         prints - the digest fields, the exit status - is explained by `review --help`,\n\
+         and each subcommand's own `--help` covers the rest; read those rather than\n\
+         guessing. `--dry-run` prints the assembled prompt without sending.",
     ),
     (
         "SHARED_LAUNCH",
@@ -220,7 +211,7 @@ const SHARED: &[(&str, &str)] = &[
 /// and a reader under a mixed brief takes the cheaper of the two.
 pub const HUNT_DEFECT: &[(&str, &str)] = &[
     ("HUNT_MODE", "bug-hunt"),
-    ("HUNT_ARCHETYPE", "bugs"),
+    ("HUNT_ARCHETYPE_ARG", "-a bugs "),
     (
         "HUNT_FILING",
         "Findings go into `notes/bugs-*.md`, in the shape `orchestrate bugs` expects: one\n\
@@ -291,7 +282,7 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
 /// The design half of the hunt: shape and placement rather than correctness.
 pub const HUNT_DESIGN: &[(&str, &str)] = &[
     ("HUNT_MODE", "design-hunt"),
-    ("HUNT_ARCHETYPE", "bare"),
+    ("HUNT_ARCHETYPE_ARG", ""),
     (
         "HUNT_FILING",
         "Findings are consolidated into exactly three documents, however many hunters\n\
@@ -313,10 +304,10 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
     ),
     (
         "HUNT_ARCHETYPE_NOTE",
-        "The `bare` archetype is the right one here. The question this hunt asks is in\n\
-         the prompt in full, and a bug-hunting persona laid over it pulls a structural\n\
-         reading back toward defects - which is the failure mode this mode exists to\n\
-         avoid.",
+        "No archetype is the right choice here, so the call carries no `-a` and the\n\
+         prompt goes out unprimed. The question this hunt asks is in the prompt in\n\
+         full, and a bug-hunting persona laid over it pulls a structural reading back\n\
+         toward defects - which is the failure mode this mode exists to avoid.",
     ),
     (
         "HUNT_PURPOSE",
@@ -390,13 +381,13 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
 /// lose every contest with a structural argument when the two share a brief.
 pub const HUNT_HYGIENE: &[(&str, &str)] = &[
     ("HUNT_MODE", "hygiene-hunt"),
-    ("HUNT_ARCHETYPE", "bare"),
+    ("HUNT_ARCHETYPE_ARG", ""),
     (
         "HUNT_ARCHETYPE_NOTE",
-        "The `bare` archetype is the right one here. The question is in the prompt in\n\
-         full, and it is not a defect question: a bug-hunting persona reads a port number\n\
-         spelled in four places as a non-issue, because today all four say the same\n\
-         thing.",
+        "No archetype is the right choice here, so the call carries no `-a` and the\n\
+         prompt goes out unprimed. The question is in the prompt in full, and it is not\n\
+         a defect question: a bug-hunting persona reads a port number spelled in four\n\
+         places as a non-issue, because today all four say the same thing.",
     ),
     (
         "HUNT_PURPOSE",
@@ -549,8 +540,8 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
     ),
 ];
 
-/// Project-specific tokens whose values do not vary at runtime. The review-tier
-/// tokens and `HOST_BLOCK`/`PROJECT` are supplied separately (autodetected).
+/// Project-specific tokens whose values do not vary at runtime. `PROJECT` is
+/// supplied separately (autodetected).
 const HARDCODED: &[(&str, &str)] = &[
     ("ITEM_SOURCE", "TODO.md"),
     ("SPEC_EXTRA_READS", ""),
@@ -654,37 +645,15 @@ pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> 
     Ok(out)
 }
 
-/// Build the full token map from the autodetected context plus the hardcoded set.
-pub fn token_map<'a>(
-    tiers: &'a crate::config::ReviewTiers,
-    project: &'a str,
-) -> BTreeMap<&'a str, String> {
+/// Build the full token map from the autodetected project name plus the
+/// hardcoded set.
+pub fn token_map(project: &str) -> BTreeMap<&str, String> {
     let mut map: BTreeMap<&str, String> = HARDCODED
         .iter()
         .map(|(k, v)| (*k, (*v).to_string()))
         .collect();
     map.insert("PROJECT", project.to_string());
-    map.insert("HOST_BLOCK", format!("[{}.codex.*]", tiers.host));
-    map.insert("PROFILE_TABLE", profile_table(tiers));
     map
-}
-
-/// Render every usable profile as a markdown table, read-only tier first, so the
-/// document shows the user the whole choice rather than a pick made for them.
-fn profile_table(tiers: &crate::config::ReviewTiers) -> String {
-    let mut out = String::from("| Profile | Sandbox | Model | Effort |\n|---|---|---|---|");
-    for (tier, sandbox) in [
-        (&tiers.read, "read-only"),
-        (&tiers.write, "workspace-write"),
-    ] {
-        for p in tier {
-            out.push_str(&format!(
-                "\n| `{}` | {sandbox} | {} | {} |",
-                p.name, p.model, p.effort
-            ));
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -753,22 +722,6 @@ mod tests {
         }
     }
 
-    /// A snippet carrying a token of its own must resolve, which only holds
-    /// because expansion runs as its own pass before substitution.
-    #[test]
-    fn shared_snippet_carrying_a_token_resolves() {
-        let mut map = BTreeMap::new();
-        map.insert("HOST_BLOCK", "[h.codex.*]".to_string());
-        map.insert("PROFILE_TABLE", "| t |".to_string());
-        let expanded = expand_shared("{{SHARED_PROFILES}}");
-        assert!(
-            expanded.contains("{{HOST_BLOCK}}"),
-            "snippet should still carry its own token: {expanded:?}"
-        );
-        let out = substitute(&expanded, &map).expect("snippet token must resolve");
-        assert!(out.contains("[h.codex.*]"), "token unresolved: {out:?}");
-    }
-
     #[test]
     fn unsubstituted_token_is_an_error() {
         let map = BTreeMap::new();
@@ -816,48 +769,69 @@ mod tests {
         assert_resolves(crate::SPAR);
     }
 
-    /// Two profiles per tier, so the emitted table has to carry a real choice.
-    fn fixture_tiers() -> crate::config::ReviewTiers {
-        let p = |name: &str, model: &str, effort: &str| crate::config::Profile {
-            name: name.into(),
-            model: model.into(),
-            effort: effort.into(),
-        };
-        crate::config::ReviewTiers {
-            host: "h".into(),
-            read: vec![p("deep", "sol", "xhigh"), p("quick", "sol", "low")],
-            write: vec![p("build", "terra", "medium"), p("heavy", "sol", "high")],
-        }
-    }
-
-    /// Every master shows the user every usable profile, since the user is the
-    /// one who picks among them.
-    #[test]
-    fn every_master_lists_every_profile() {
-        let masters = [
+    /// Every emitted document, each hunt mode included.
+    fn every_emit() -> Vec<String> {
+        let mut out: Vec<String> = [
             crate::RESOLVE_SPEC,
             crate::RESOLVE_FULL,
             crate::RESOLVE_LIGHT,
-            crate::HUNT,
             crate::SPAR,
-        ];
-        let tiers = fixture_tiers();
-        for master in masters {
-            let doc = expand_shared(&strip_project_variables(master));
-            let mut map = token_map(&tiers, "orchestrate");
-            for (key, value) in HUNT_DEFECT {
-                map.insert(key, (*value).to_string());
-            }
-            let out = substitute(&doc, &map).expect("master should fully resolve");
-            for row in [
-                "| `deep` | read-only | sol | xhigh |",
-                "| `quick` | read-only | sol | low |",
-                "| `build` | workspace-write | terra | medium |",
-                "| `heavy` | workspace-write | sol | high |",
+        ]
+        .into_iter()
+        .map(|m| emit(m, &[]))
+        .collect();
+        for mode in [HUNT_DEFECT, HUNT_DESIGN, HUNT_HYGIENE] {
+            out.push(emit(crate::HUNT, mode));
+        }
+        out
+    }
+
+    /// Every document sends the agent to `review config`, since that is the only
+    /// place the available providers, archetypes and profiles are resolved.
+    #[test]
+    fn every_emit_sends_the_agent_to_review_config() {
+        for doc in every_emit() {
+            assert!(
+                doc.contains("run `review config`"),
+                "missing review config: {doc}"
+            );
+        }
+    }
+
+    /// `review` still accepts its old spellings with a warning, so a master that
+    /// kept one would run and nothing would notice. And every fresh launch pins
+    /// codex, since a configured default may fan out to several providers.
+    #[test]
+    fn every_launch_uses_current_review_syntax() {
+        for doc in every_emit() {
+            for stale in [
+                "--profile",
+                "--session",
+                "review bare",
+                "review bugs",
+                "review goal",
             ] {
-                assert!(out.contains(row), "missing profile row {row:?}");
+                assert!(!doc.contains(stale), "stale review syntax {stale:?}");
+            }
+            for line in doc.lines().filter(|l| l.contains("| review ")) {
+                if line.contains("| review resume") {
+                    continue;
+                }
+                assert!(
+                    line.contains("--provider codex"),
+                    "launch without --provider codex: {line:?}"
+                );
             }
         }
+    }
+
+    fn emit(master: &str, extra: &[(&str, &str)]) -> String {
+        let doc = expand_shared(&strip_project_variables(master));
+        let mut map = token_map("orchestrate");
+        for (key, value) in extra {
+            map.insert(key, (*value).to_string());
+        }
+        substitute(&doc, &map).expect("master should fully resolve")
     }
 
     /// An embedded master must carry no token the map does not fill, and must
@@ -867,14 +841,7 @@ mod tests {
     }
 
     fn assert_resolves_with(master: &str, extra: &[(&str, &str)]) {
-        let doc = strip_project_variables(master);
-        let doc = expand_shared(&doc);
-        let tiers = fixture_tiers();
-        let mut map = token_map(&tiers, "orchestrate");
-        for (key, value) in extra {
-            map.insert(key, (*value).to_string());
-        }
-        let out = substitute(&doc, &map).expect("master should fully resolve");
+        let out = emit(master, extra);
         assert!(!out.contains("Project variables"));
         // Output is pure ascii: no escapes, and no gremlin characters (em-dash,
         // smart quotes) that a hand edit to a master could smuggle in.

@@ -15,10 +15,7 @@ after the fact.
 | `{{ITEM_SOURCE}}` | Where work items live and are addressed | `TODO.md`, `item N in docs/todo.md` |
 | `{{SPEC_EXTRA_READS}}` | Extra docs the step-1 spec author must read | `reference/testing.md`, `investigations/INV###` (may be empty) |
 | `{{EXTRA_GATES}}` | Any project-specific step-7 gates | `brokkr service-test <s>` / `sync-bench`; `pnpm run lint:regression`; TV-parity (may be empty) |
-| `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
 | `{{USER_ONLY_EX}}` | Examples of a blocker only the user can produce | "TV fieldwork", "a credential, a partner test file, a ruling" |
-
-{{SHARED_TIERS}}
 
 {{SHARED_GATE_NOTE}}
 
@@ -29,11 +26,11 @@ after the fact.
   commit.
 - **Claude agents (Agent tool)** author and repair: they write the spec,
   co-review it, and review-and-fix the implementation.
-- **Codex critique** (`review bare --profile <critique-profile>`) is the deepest
+- **Codex critique** (`review -p <critique-profile>`) is the deepest
   reasoner in the system. That depth is spent where an error is cheapest to
   catch: critiquing the spec document, before any code exists. The critique
   profile is read-only sandboxed - a spec critic that can edit the tree is a bug.
-- **Codex implement** (`review goal --profile <implement-profile>`) implements.
+- **Codex implement** (`review -a goal -p <implement-profile>`) implements.
   This is not a cost compromise - it is the falsifiability test of
   `reference/technical-implementation-spec.md` itself. The contract promises "two
   implementers working from it independently produce the same artifact" and "no
@@ -42,47 +39,46 @@ after the fact.
   spec failed, not the implementer.
 
 `<critique-profile>` (read-only) and `<implement-profile>` (workspace-write) are
-the profiles the user names for these two roles, from the table under Codex
-invocation.
+the profiles the user names for these two roles, from what `review config`
+lists (see Codex invocation).
 
 ### Codex invocation
 
-The `review` tool fans a prompt out to a fresh codex session, one archetype and
-profile per role; the config is `.review.toml` at the repo root.
+The `review` tool sends a prompt to a fresh codex session, one archetype and
+profile per role.
+
+{{SHARED_REVIEW}}
 
 {{SHARED_LAUNCH}}
 
-- Critique: `echo '<prompt>' | review bare --profile <critique-profile>`
-  (read-only sandbox; `bare` prepends no priming, so the prompt is the whole
-  instruction).
-- Implement: `echo '<prompt>' | review goal --profile <implement-profile>`
+- Critique: `echo '<prompt>' | review -p <critique-profile> --provider codex`
+  (read-only sandbox; no `-a`, so nothing is prepended and the prompt is the
+  whole instruction).
+- Implement: `echo '<prompt>' | review -a goal -p <implement-profile> --provider codex`
   (workspace-write sandbox; the `goal` archetype prepends the `/goal` prefix).
 
 The prompt is one line, no linebreaks, plain ascii, no escapes or quoting tricks,
 single-quoted after `echo`; substitute X and Y with plain paths.
 
 **Two axes, deliberately orthogonal, and both halves are required.** The
-ARCHETYPE is the role's priming prompt: `bare` primes nothing at all (which is
+ARCHETYPE is the role's priming prompt: the critique takes none at all (which is
 what this workflow requires - no hidden instruction shapes any stage's output, so
-a persona archetype would break the premise), `goal` primes exactly `/goal ` and
-nothing else. The PROFILE is the tier - model, reasoning effort, sandbox - and
-both are named for what they are, not the job, since any archetype takes any
-profile. `review goal` without `--profile <implement-profile>` runs the default model with no
+a persona archetype would break the premise), and `goal` primes exactly `/goal `
+and nothing else. The PROFILE is the tier - model, reasoning effort, sandbox -
+and both are named for what they are, not the job, since any archetype takes any
+profile. `review -a goal` without `-p <implement-profile>` runs with no
 workspace-write sandbox and cannot edit a file.
 
-{{SHARED_PROFILES}}
+`--dry-run` is the cheap way to confirm both halves resolved. The loop depends on
+each call launching exactly one codex session, because step 2's second reviewer
+must be one codex session, not a fan-out; that is what `--provider codex` is for.
 
-`--dry-run` is the cheap way to confirm both halves resolved. The default
-provider is codex (`[_defaults].providers`), so no `--provider` flag is needed;
-the loop depends on that resolving to exactly codex, because step 2's second
-reviewer must be one codex session, not a fan-out.
-
-`.review.toml` also defines persona archetypes for ad-hoc review (`bugs`,
+`review config` may also list persona archetypes for ad-hoc review (`bugs`,
 `security`, and project-specific others). They prime a persona and have no place
 in this loop. The tiers are read-only-critique and workspace-write-implement BY
 DESIGN: staffing a hard landing at a stronger implementer means the user naming a
-stronger workspace-write profile - ADDING one to `.review.toml` if none is
-listed, an orchestrator-owned config edit - never pointing `goal` at a read-only
+stronger workspace-write profile - adding one if none is listed, which is the
+user's edit to their `review` config - never pointing `goal` at a read-only
 profile.
 
 The sandbox is network-isolated: no outbound connections, no git fetch, no cargo
@@ -94,21 +90,18 @@ requires a brand-new external dependency, the orchestrator must add it - via a
 Claude side-step (Sonnet in the main session) - BEFORE the step-4 codex implement
 run.
 
-`review` keeps the raw stream inside its own process and prints a clean digest at
-exit: a provider header, the `session` id, the process `exit` code, `captured`
-(whether the final agent message was retrieved - `true` means it survived even a
-mid-run codex error, `false` means the run ended without one), the `turns` count,
-the token `usage` broken into input / cached / output / reasoning, and then the
-final agent message in full. The full digest for a run (transcript, token usage,
-response) is retrievable afterward with `review sessions <ID>`, and a suspicious
-or dead run also lands a forensic bundle listed by `review incidents`. There is
-nothing to peek at and nothing to flood context mid-run: a run is opaque until it
-exits, and its exit IS the signal.
+`review` keeps the raw stream inside its own process and prints a digest at
+exit, then the final agent message in full; `review --help` says what each
+digest field means. A run's artifacts (transcript, digest, response) are
+retrievable afterward with `review sessions <ID>`, and a suspicious or dead run
+also lands a forensic bundle listed by `review incidents`. There is nothing to
+peek at and nothing to flood context mid-run: a run is opaque until it exits,
+and its exit IS the signal.
 
 We never resume a codex thread whose goal is unmet. A run that ends with its goal
 unmet - a gate honestly reported unpassed, bricks left unbuilt, victory wrongly
-declared - is replaced by a FRESH `review goal --profile <implement-profile>` run pointed at
-what remains, never a `--session` resume of that thread. The one resume that does
+declared - is replaced by a FRESH `review -a goal -p <implement-profile>` run
+pointed at what remains, never a `review resume` of that thread. The one resume that does
 happen is `review`'s own crash recovery: a codex run that dies WITHOUT ever
 producing a final answer is auto-resumed once, immediately, while the cache is
 still warm - a crash recovery, not a goal-unmet continuation. Past that single
@@ -228,7 +221,7 @@ addressable. The agent reads the item at the source. Nothing more.
 Launch simultaneously, both background:
 
 - Agent(opus)
-- codex (`review bare --profile <critique-profile>`)
+- codex (`review -p <critique-profile> --provider codex`)
 
 Both get the same prompt:
 
@@ -283,8 +276,8 @@ recoverable; it does not license the instruction.
 
 ### 4. Implement
 
-Launch `review goal --profile <implement-profile>`, background, with the prompt piped on stdin
-(the `goal` archetype adds `/goal`):
+Launch `review -a goal -p <implement-profile> --provider codex`, background, with
+the prompt piped on stdin (the `goal` archetype adds `/goal`):
 
 > Please implement Y from beginning to end. If you hit a gate, please try
 > honestly to overcome it. Do not commit.
@@ -293,9 +286,10 @@ When the run ends, read the digest - do not take "done" on faith. If `captured:
 false` or `exit` is nonzero, the run ended without a final report (crashed,
 killed, or yielded out); if `captured: true` but the message says the goal is
 unmet (a gate honestly reported unpassed, bricks left unbuilt, victory wrongly
-declared), it is likewise not done. In either case launch a FRESH `review goal
---profile <implement-profile>` run whose prompt names what remains. Never `--session`. Repeat
-until the implementation is whole, then go to step 5.
+declared), it is likewise not done. In either case launch a FRESH
+`review -a goal -p <implement-profile> --provider codex` run whose prompt names
+what remains. Never `review resume`. Repeat until the implementation is whole,
+then go to step 5.
 
 ### 5. Review and fix
 
@@ -476,12 +470,11 @@ Escalation is a report, never an action.
 
 ## Telemetry
 
-`review` prints a digest at exit: the provider header, the `session` id, the
-process `exit` code, `captured`, the `turns` count, the token `usage` (input /
-cached / output / reasoning), and the final agent message in full. The full
-digest for a run is retrievable afterward with `review sessions <ID>`, and dead
-or suspicious runs also land a forensic bundle listed by `review incidents`. Read
-the final message in full when a run ends - never a truncated excerpt. The
+`review` prints a digest at exit and then the final agent message in full;
+`review --help` explains the fields, `usage` among them. A run's artifacts are
+retrievable afterward with `review sessions <ID>`, and dead or suspicious runs
+also land a forensic bundle listed by `review incidents`. Read the final message
+in full when a run ends - never a truncated excerpt. The
 closing report is where deferred work, honest gate failures, and wrongly-declared
 victories surface; a capped read is how they get missed. Each codex call's `usage`
 folds into the per-item cost ledger alongside the Agent calls, so each landed item

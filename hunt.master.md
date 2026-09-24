@@ -7,14 +7,6 @@ editing has stopped hunting.
 
 {{SHARED_PREAMBLE}}
 
-## Project variables
-
-| Token | Meaning | Example |
-|---|---|---|
-| `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
-
-{{SHARED_TIERS}}
-
 ## The three modes
 
 The procedure below is one procedure. What changes between modes is the question
@@ -39,7 +31,7 @@ sounds bigger. Run the one you want.
 |---|---|---|
 | Orchestrator | Main session | Full |
 | Hunter (Claude) | Claude subagent, background | Read-only in practice |
-| Hunter (codex) | `review {{HUNT_ARCHETYPE}} --profile <hunt-profile>` (codex) | read-only |
+| Hunter (codex) | `review {{HUNT_ARCHETYPE_ARG}}-p <hunt-profile> --provider codex` | read-only |
 
 - **Orchestrator.** Maps the codebase, cuts it into scopes, drafts the shared
   prompt template, gets it approved, launches the waves, and files what comes
@@ -48,7 +40,7 @@ sounds bigger. Run the one you want.
 
 {{HUNT_ARCHETYPE_NOTE}}
 
-{{SHARED_PROFILES}}
+{{SHARED_REVIEW}}
 
 ## 1. Map the codebase
 
@@ -68,8 +60,8 @@ boundaries are.
 Two questions, both the user's to answer:
 
 - **Which agent** does the hunting - which Claude model, or codex via `review`,
-  and then which read-only profile is `<hunt-profile>`, from the table under
-  Roles.
+  and then which read-only profile is `<hunt-profile>`, from what `review config`
+  lists.
 - **Whether several run per grouping.** Claude and codex over the same scope
   disagree usefully; the cost is roughly double. This is a per-hunt decision, not
   a standing one.

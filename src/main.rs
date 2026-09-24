@@ -9,9 +9,9 @@
 // handed to a high-capability agent working with full autonomy under one gate,
 // mandatory adversarial review by codex.
 //
-// Project-specific tokens are hardcoded; the
-// codex profile table and host block are autodetected from the nearest
-// `.review.toml`, and the project name from the nearest `brokkr.toml`.
+// Project-specific tokens are hardcoded, and the project name is autodetected
+// from the nearest `brokkr.toml`. What `review` can launch is left out on
+// purpose: the documents send the agent to `review config` instead.
 //
 // Output is the resolved raw markdown, plain ascii, always. The `flush`
 // subcommand is a wall-clock sleep, used by the spec loop as its keepalive: the
@@ -129,9 +129,8 @@ fn flush(args: &[String]) -> Result<()> {
 /// project. `extra` carries per-invocation tokens (the hunt's mode set) and is
 /// merged over the standing map.
 fn resolve(doc: &str, start: &Path, extra: &[(&str, &str)]) -> Result<String> {
-    let tiers = config::review_tiers(start)?;
     let project = config::project_name(start)?;
-    let mut map = template::token_map(&tiers, &project);
+    let mut map = template::token_map(&project);
     for (key, value) in extra {
         map.insert(key, (*value).to_string());
     }
@@ -154,8 +153,9 @@ fn print_help() {
          orchestrate flush [SECS]  Sleep SECS (default 60).\n\n\
          OPTIONS:\n    \
          -h, --help   Print this help.\n\n\
-         Emit reads the nearest .review.toml (codex profiles, by sandbox) and brokkr.toml\n\
-         (project name), walking up from the working directory."
+         Emit reads the project name from the nearest brokkr.toml, walking up from the\n\
+         working directory. The documents send the agent to `review config` for the\n\
+         providers, archetypes and profiles available to `review`."
     );
 }
 

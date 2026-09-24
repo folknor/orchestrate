@@ -13,8 +13,6 @@ over disjoint scopes, one review, one green pass, one commit per wave.
 
 {{SHARED_GATE_NOTE}}
 
-{{SHARED_TIERS}}
-
 ## Roles
 
 | Role | Who | Runs |
@@ -46,9 +44,11 @@ filled in.
 
 **A role may be filled by codex through `review` rather than by a Claude
 subagent.** Every role in this loop edits the tree, so a codex-filled one takes
-a workspace-write profile, named by the user along with the role from the table
-below; a read-only profile is for a reviewer the user wants reporting rather
-than fixing, which is a different job from the one step 3 describes.
+a workspace-write profile, named by the user along with the role from what
+`review config` lists, and launches as
+`echo '<brief>' | review -p <profile> --provider codex`; a read-only profile is
+for a reviewer the user wants reporting rather than fixing, which is a different
+job from the one step 3 describes.
 Mixing is normal - codex fixers under a Claude reviewer, or the reverse - and the
 wave's shape does not change either way.
 
@@ -60,7 +60,7 @@ another agent. What does still apply is everything about the tree, because the
 tree does not care who is writing to it: disjoint footprints, no formatter, no
 full gate, no commits, and a failure outside its own files left alone.
 
-{{SHARED_PROFILES}}
+{{SHARED_REVIEW}}
 
 The one part that is not a preference: whatever fills a role, it is a fresh agent
 and never a fork, per the rule above.

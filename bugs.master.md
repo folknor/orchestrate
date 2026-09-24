@@ -14,9 +14,6 @@ pass, and the depth moves to the back half, where it buys more.
 |---|---|---|
 | `{{BUG_SOURCE}}` | Where bug reports live | `notes/bugs-*.md` |
 | `{{CROSS_REPO_SINK}}` | Where findings that cannot be fixed here are filed | `TODO.md` under a "Cross-repo items" heading |
-| `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
-
-{{SHARED_TIERS}}
 
 {{SHARED_GATE_NOTE}}
 
@@ -25,8 +22,8 @@ pass, and the depth moves to the back half, where it buys more.
 | Role | Who | Sandbox |
 |---|---|---|
 | Orchestrator | Main session | Full |
-| Fix pass | `review bugs --profile <fix-profile>` (codex) | workspace-write |
-| Cold review | `review bugs --profile <review-profile>` (codex) | read-only |
+| Fix pass | `review -a bugs -p <fix-profile>` (codex) | workspace-write |
+| Cold review | `review -a bugs -p <review-profile>` (codex) | read-only |
 | Fix-and-commit | Claude Opus subagent, background | Full |
 | Close | Claude Fable subagent, background | Full, carte blanche |
 | Adjudicator | Claude Fable subagent, background | Full, carte blanche |
@@ -43,13 +40,13 @@ pass, and the depth moves to the back half, where it buys more.
   Never escalates to the human.
 
 The `bugs` archetype primes a bug-hunting persona, which is correct here and
-wrong in the spec loop - that loop uses `bare` precisely so no hidden instruction
-shapes a stage's output. Here the persona IS the instruction.
+wrong in the spec loop - that loop passes no archetype precisely so no hidden
+instruction shapes a stage's output. Here the persona IS the instruction.
 
 `<fix-profile>` (workspace-write) and `<review-profile>` (read-only) are the
-profiles the user names for the two codex roles, from the table below.
+profiles the user names for the two codex roles, from what `review config` lists.
 
-{{SHARED_PROFILES}}
+{{SHARED_REVIEW}}
 `--stagger` is irrelevant at one provider.
 
 ## The unit of work is the document, not the round
@@ -77,7 +74,7 @@ across the codebase inside one round.
 
 {{SHARED_LAUNCH}}
 
-    echo '<brief>' | review bugs --profile <fix-profile>
+    echo '<brief>' | review -a bugs -p <fix-profile> --provider codex
 
 The brief contains:
 
@@ -115,7 +112,7 @@ Over the uncommitted diff.
 
 {{SHARED_LAUNCH}}
 
-    echo 'Please read <contract docs>, plus any other reference docs you judge relevant. Then please critically review all unstaged changes.' | review bugs --profile <review-profile>
+    echo 'Please read <contract docs>, plus any other reference docs you judge relevant. Then please critically review all unstaged changes.' | review -a bugs -p <review-profile> --provider codex
 
 **Keep it minimal. This prompt is deliberately impoverished and must stay that
 way.** Do not enumerate the findings, do not describe what the fix pass claims it

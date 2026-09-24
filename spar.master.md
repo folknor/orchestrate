@@ -26,14 +26,6 @@ survive a spar with codex before you act on it.
 
 {{SHARED_PREAMBLE}}
 
-## Project variables
-
-| Token | Meaning | Example |
-|---|---|---|
-| `{{HOST_BLOCK}}` | The `.review.toml` host block that must define the profiles | `[plantasjen.codex.*]` |
-
-{{SHARED_TIERS}}
-
 ## Standing rules
 
 These govern every judgment call you make. They are not preferences to weigh
@@ -49,25 +41,30 @@ against yourself.
 
 Your sparring partner is a fresh codex session:
 
-    echo '<prompt>' | review bare --profile <spar-profile>
+    echo '<prompt>' | review -p <spar-profile> --provider codex
 
-`bare` prepends no priming, so your prompt is the whole instruction.
-`<spar-profile>` is a read-only profile from the table below - the partner reads
-and reasons, it does not edit.
+There is no `-a`, so nothing is prepended and your prompt is the whole
+instruction. `<spar-profile>` is a read-only profile from what `review config`
+lists - the partner reads and reasons, it does not edit.
 
-{{SHARED_PROFILES}}
+{{SHARED_REVIEW}}
 
 {{SHARED_LAUNCH}}
 
-Resume the same session to continue the argument:
+Resume the same session to continue the argument, with the ID printed above the
+partner's response:
 
-    echo '<reply>' | review bare --session <ID> --provider codex
+    echo '<reply>' | review resume <ID>
 
-Pass `--provider codex` explicitly on every resume even where codex is the only
-configured provider - the resume path does not inherit the config's pin. A
-resumed session keeps its full context and its cache is warm, so the tenth
-exchange costs a fraction of the first. This is the mechanism the whole
-procedure rests on: use it freely.
+A resumed session keeps its full context, its sandbox and its model, and its
+cache is warm, so the tenth exchange costs a fraction of the first. This is the
+mechanism the whole procedure rests on: use it freely. It holds only while the
+cache is warm, though, and `review` refuses to resume a session that has sat
+idle past the cutoff `review resume --help` gives. When that happens the
+argument is not over: start a fresh session and restate where it stands - the
+question, the positions, what has been conceded - so the new partner picks it up
+rather than starting it again. Keep the gap between exchanges short, and the
+refusal will rarely come.
 
 The session starts fresh in the working tree with no conversation context, but
 it explores on its own. Point, do not steer - name the target and the question

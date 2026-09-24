@@ -613,3 +613,45 @@ ranking (by effort, say) was rejected: the right profile depends on the work,
 which the user sees and the emit does not. `SHARED_TIERS_RW` and
 `SHARED_TIERS_RO` merged into `SHARED_TIERS`, since with no scalar tier tokens
 left there was nothing for them to differ on.
+
+## The emit stops reading `.review.toml` (ruled 2026-09-24)
+
+**Superseded above:** the CLI paragraph under End state, the `{{HOST_BLOCK}}`
+row in the variables table, and the table half of the 2026-09-23 ruling. The
+user-picks rule and the role placeholders stand.
+
+`review` now resolves its settings in layers: the command line, the project's
+`.review.toml`, then a global config. Profiles live in the global file by
+preference, and host-scoped tables are legacy. Parsing the nearest project file
+therefore gave the wrong answer on the author's own host, where the global
+`read`/`write` profiles were missing and two legacy host tables were listed as
+if they were the whole set. `review config` prints the merged result, and its
+own help calls itself the authoritative view.
+
+Three rulings:
+
+- **The emit reads nothing of `review`'s.** `PROFILE_TABLE`, `HOST_BLOCK` and
+  `SHARED_TIERS` are gone, along with the parser. `SHARED_REVIEW` replaces
+  `SHARED_PROFILES`: it sends the agent to `review config` before the first
+  launch, to confirm codex and the named archetypes are there, and to choose
+  each role's profile from what it lists. The other option was to shell out to
+  `review config` at emit time and embed the output, and it was rejected. That
+  output is prose meant for reading, not for parsing, and a snapshot taken at
+  emit goes stale over a session, while the agent can run the command itself
+  at any time. The emit also works in a project with no `.review.toml` now.
+- **`review`'s behaviour is documented in `review`.** The digest field lists,
+  the resume rules and the cold-cache cutoffs are no longer restated in the
+  masters. `review`'s help text was extended to cover them, so the masters
+  point at `review --help` and each subcommand's `--help`. A copy kept here
+  would drift the next time `review` changes a number, as the resume cutoff
+  already had (27 minutes for codex, not the 55 the old reading assumed).
+- **Current syntax, and one pinned provider.** Archetypes are `-a NAME`,
+  profiles `-p NAME`. The no-archetype case is plain `review`, which replaces
+  `bare`, and the hunt's mode token is now the flag itself
+  (`{{HUNT_ARCHETYPE_ARG}}`). Resume is `review resume <ID>`, which reads the
+  provider from the session record. Every fresh launch passes
+  `--provider codex`, where before the loops relied on the configured default
+  resolving to exactly codex. `review` still accepts the old spellings with a
+  warning, so a master that kept one would run and nothing would notice. A
+  test fails the build on any of them, and on a launch line that does not pin
+  the provider.
