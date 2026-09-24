@@ -214,9 +214,9 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
     ("HUNT_ARCHETYPE_ARG", "-a bugs "),
     (
         "HUNT_FILING",
-        "Findings go into `notes/bugs-*.md`, in the shape `orchestrate bugs` expects: one\n\
-         document per coherent body of work, `## ` headings per finding, full detail\n\
-         retained.\n\
+        "Findings go into `notes/bugs-*.md`, in the shape `orchestrate resolve full` and\n\
+         `orchestrate resolve light` expect: one document per coherent body of work,\n\
+         `## ` headings per finding, full detail retained.\n\
          \n\
          Deduplicate as you file, so each finding is listed exactly once. Two hunters\n\
          over an overlapping boundary report the same thing twice, and one defect shows\n\
@@ -231,9 +231,10 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
     ),
     (
         "HUNT_PURPOSE",
-        "The standing procedure for producing the reports the bug-hunt loop consumes. It\n\
-         is the phase before `orchestrate bugs`: that loop starts from a document stating\n\
-         what is wrong and where, and this loop is how such a document comes to exist.",
+        "The standing procedure for producing the reports the resolution loops consume.\n\
+         It is the phase before `orchestrate resolve full` and\n\
+         `orchestrate resolve light`: those loops start from a document stating what is\n\
+         wrong and where, and this loop is how such a document comes to exist.",
     ),
     (
         "HUNT_POSTURE_NOTE",
@@ -315,7 +316,8 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
          domain fact travels as a loose primitive, where one decision is answered\n\
          independently in several places, and where code would be better off living\n\
          somewhere else. Like the bug hunt it is a phase before something that lands\n\
-         commits - `orchestrate bugs` for the findings that round down to fixes,\n\
+         commits - `orchestrate resolve full` or `orchestrate resolve light` for the\n\
+         findings that round down to fixes,\n\
          `orchestrate spar` for the ones that are a rewrite - and both of those start\n\
          from a document saying what should change and where.",
     ),
@@ -398,7 +400,7 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          four places, a check that quietly stopped checking - which is why they get a\n\
          hunt of their own rather than a corner of another one. Like the other modes it\n\
          is the phase before something that lands commits, and for these findings that is\n\
-         usually `orchestrate bugs`.",
+         usually `orchestrate resolve light` or `orchestrate resolve full`.",
     ),
     (
         "HUNT_POSTURE_NOTE",
@@ -657,7 +659,7 @@ pub fn token_map(project: &str) -> BTreeMap<&str, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -770,7 +772,7 @@ mod tests {
     }
 
     /// Every emitted document, each hunt mode included.
-    fn every_emit() -> Vec<String> {
+    pub(crate) fn every_emit() -> Vec<String> {
         let mut out: Vec<String> = [
             crate::RESOLVE_SPEC,
             crate::RESOLVE_FULL,

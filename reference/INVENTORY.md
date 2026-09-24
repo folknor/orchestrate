@@ -655,3 +655,12 @@ Three rulings:
   warning, so a master that kept one would run and nothing would notice. A
   test fails the build on any of them, and on a launch line that does not pin
   the provider.
+
+**Every `orchestrate` command a document names must parse.** The `bugs` to
+`resolve` rename left four `orchestrate bugs` references in the hunt's
+mode text, and nothing caught them: the prose around a dead command reads
+fine. Argument parsing is now a pure `parse` that `main` acts on, and a test
+runs every `` `orchestrate ...` `` code span in every emitted document through
+it. A renamed verb or mode fails the build until the documents follow. This is
+a test rather than a textlint rule because a rule could only forbid the one
+spelling already known to be wrong.

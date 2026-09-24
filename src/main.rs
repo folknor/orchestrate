@@ -51,51 +51,77 @@ pub const SPAR: &str = include_str!("../spar.master.md");
 /// Default flush duration, matching the value the workflow document specifies.
 const FLUSH_DEFAULT_SECS: u64 = 60;
 
+/// What one invocation asks for. Parsing is kept apart from acting on it so the
+/// emitted documents can be checked against the same parser: every
+/// `orchestrate ...` command a document tells an agent to run must parse.
+#[derive(Debug)]
+enum Command {
+    Help,
+    /// Sleep this many wall-clock seconds.
+    Flush(u64),
+    /// Emit `doc`, with `extra` merged over the standing token map.
+    Emit {
+        doc: &'static str,
+        extra: &'static [(&'static str, &'static str)],
+    },
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        Some("flush") => flush(&args[1..]),
-        Some("resolve") => emit_resolve(&args[1..]),
-        Some("hunt") => emit_hunt(&args[1..]),
-        Some("spar") => emit(SPAR, &args[1..]),
-        None | Some("-h" | "--help") => {
-            print_help();
-            Ok(())
+    match parse(&args)? {
+        Command::Help => print_help(),
+        Command::Flush(secs) => std::thread::sleep(Duration::from_secs(secs)),
+        Command::Emit { doc, extra } => {
+            let cwd = std::env::current_dir()?;
+            print!("{}", resolve(doc, &cwd, extra)?);
         }
+    }
+    Ok(())
+}
+
+fn parse<S: AsRef<str>>(args: &[S]) -> Result<Command> {
+    let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
+    match args.first().copied() {
+        Some("flush") => parse_flush(&args[1..]),
+        Some("resolve") => parse_resolve(&args[1..]),
+        Some("hunt") => parse_hunt(&args[1..]),
+        Some("spar") => emit(SPAR, &[], &args[1..]),
+        None | Some("-h" | "--help") => Ok(Command::Help),
         Some(other) => bail!("unknown command: {other} (try --help)"),
     }
 }
 
-/// Emit one of the three resolution loops. The mode is required: each document
-/// is a whole procedure, and silently defaulting to one of them would hand the
+/// One of the three resolution loops. The mode is required: each document is a
+/// whole procedure, and silently defaulting to one of them would hand the
 /// caller the wrong several-thousand-word workflow to run a session under.
-fn emit_resolve(args: &[String]) -> Result<()> {
-    let doc = match args.first().map(String::as_str) {
+fn parse_resolve(args: &[&str]) -> Result<Command> {
+    let doc = match args.first().copied() {
         Some("spec") => RESOLVE_SPEC,
         Some("full") => RESOLVE_FULL,
         Some("light") => RESOLVE_LIGHT,
         Some(other) => bail!("unknown resolve mode: {other} (expected spec, full or light)"),
         None => bail!("resolve: which loop? (spec, full or light)"),
     };
-    emit(doc, &args[1..])
+    emit(doc, &[], &args[1..])
 }
 
 /// Emit `doc` resolved for the working directory's project. Takes no options.
-fn emit(doc: &'static str, args: &[String]) -> Result<()> {
-    if let Some(other) = args.first() {
+fn emit(
+    doc: &'static str,
+    extra: &'static [(&'static str, &'static str)],
+    rest: &[&str],
+) -> Result<Command> {
+    if let Some(other) = rest.first() {
         bail!("unknown argument: {other} (try --help)");
     }
-
-    let cwd = std::env::current_dir()?;
-    print!("{}", resolve(doc, &cwd, &[])?);
-    Ok(())
+    Ok(Command::Emit { doc, extra })
 }
 
-/// Emit the hunt master in one of its two modes. The procedure is one
-/// procedure; the mode supplies the brief put to the hunters, the sink their
-/// reports land in, and the codex archetype that suits the reading.
-fn emit_hunt(args: &[String]) -> Result<()> {
-    let mode = match args.first().map(String::as_str) {
+/// The hunt master in one of its three modes. The procedure is one procedure;
+/// the mode supplies the brief put to the hunters, the sink their reports land
+/// in, and the codex archetype that suits the reading.
+fn parse_hunt(args: &[&str]) -> Result<Command> {
+    let mode = match args.first().copied() {
         None | Some("defect") => template::HUNT_DEFECT,
         Some("design") => template::HUNT_DESIGN,
         Some("hygiene") => template::HUNT_HYGIENE,
@@ -106,14 +132,14 @@ fn emit_hunt(args: &[String]) -> Result<()> {
     if args.len() > 1 {
         bail!("hunt: expected at most one argument (MODE)");
     }
-
-    let cwd = std::env::current_dir()?;
-    print!("{}", resolve(HUNT, &cwd, mode)?);
-    Ok(())
+    Ok(Command::Emit {
+        doc: HUNT,
+        extra: mode,
+    })
 }
 
-/// Sleep `[SECS]` wall-clock seconds (default 60).
-fn flush(args: &[String]) -> Result<()> {
+/// `[SECS]` wall-clock seconds to sleep (default 60).
+fn parse_flush(args: &[&str]) -> Result<Command> {
     let secs = match args {
         [] => FLUSH_DEFAULT_SECS,
         [n] => n.parse::<u64>().map_err(|_| {
@@ -121,8 +147,7 @@ fn flush(args: &[String]) -> Result<()> {
         })?,
         _ => bail!("flush: expected at most one argument (SECS)"),
     };
-    std::thread::sleep(Duration::from_secs(secs));
-    Ok(())
+    Ok(Command::Flush(secs))
 }
 
 /// Strip the authoring metadata and substitute every token for `start`'s
@@ -164,20 +189,63 @@ mod tests {
     use super::*;
 
     #[test]
-    fn flush_zero_returns_immediately() {
-        flush(&["0".to_string()]).expect("zero-second flush should succeed");
+    fn flush_parses_its_seconds() {
+        let cmd = parse(&["flush", "0"]).expect("zero-second flush should parse");
+        assert!(matches!(cmd, Command::Flush(0)), "got {cmd:?}");
     }
 
     #[test]
     fn flush_rejects_non_integer() {
-        let err = flush(&["soon".to_string()]).expect_err("non-integer must be rejected");
+        let err = parse(&["flush", "soon"]).expect_err("non-integer must be rejected");
         assert!(err.to_string().contains("soon"), "err: {err}");
     }
 
     #[test]
     fn flush_rejects_extra_args() {
-        let err =
-            flush(&["1".to_string(), "2".to_string()]).expect_err("extra args must be rejected");
+        let err = parse(&["flush", "1", "2"]).expect_err("extra args must be rejected");
         assert!(err.to_string().contains("at most one"), "err: {err}");
+    }
+
+    /// Every `orchestrate ...` code span in an emitted document, as the
+    /// argument list after the program name.
+    fn commands_named_in(doc: &str) -> Vec<Vec<&str>> {
+        const OPEN: &str = "`orchestrate ";
+        let mut out = Vec::new();
+        let mut rest = doc;
+        while let Some(pos) = rest.find(OPEN) {
+            let span = &rest[pos + OPEN.len()..];
+            let end = span.find('`').expect("code span is closed");
+            out.push(span[..end].split_whitespace().collect());
+            rest = &span[end..];
+        }
+        out
+    }
+
+    /// A document that tells an agent to run a command the CLI rejects sends it
+    /// down a dead end, and the prose around it reads fine. Renaming a verb or a
+    /// mode must therefore fail the build until every document follows.
+    #[test]
+    fn every_command_an_emitted_document_names_parses() {
+        let mut seen = Vec::new();
+        for doc in template::tests::every_emit() {
+            for args in commands_named_in(&doc) {
+                if let Err(err) = parse(&args) {
+                    panic!("document names `orchestrate {}`: {err}", args.join(" "));
+                }
+                seen.push(args.join(" "));
+            }
+        }
+        // Guards the scan itself: a scanner that matched nothing would pass.
+        for expected in ["flush 3300", "hunt design", "resolve full"] {
+            assert!(
+                seen.iter().any(|s| s == expected),
+                "scan did not find `orchestrate {expected}`; saw {seen:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_retired_verb_does_not_parse() {
+        parse(&["bugs"]).expect_err("`bugs` was renamed to `resolve full`");
     }
 }
