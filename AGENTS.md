@@ -1,5 +1,29 @@
 # AGENTS.md
 
+## The masters
+
+Five workflow documents live at the repo root. Each is a template: the tool
+strips its `## Project variables` section, expands the `{{SHARED_*}}` snippets
+held in `src/template.rs`, substitutes the tokens, and prints the resolved
+document. The masters are the product; `src/` is only the machinery that
+resolves them.
+
+| Master | Verb | What it is |
+|---|---|---|
+| `orchestrate.master.md` | `orchestrate resolve spec` | The spec loop. Seven steps per item, verbatim prompts, orchestrator owns every commit. |
+| `bugs.master.md` | `orchestrate resolve full` | The findings loop. Rounds a document down to landed commits, reviewing every round cold, then a close pass over the arc. |
+| `resolve-light.master.md` | `orchestrate resolve light` | The same job in waves: parallel fixers over disjoint footprints, one review, one green pass, one commit per wave. No cold review, no close pass. |
+| `hunt.master.md` | `orchestrate hunt [MODE]` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. Three modes: `defect` (default) asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or is claimed rather than enforced. |
+| `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
+
+`hunt` feeds `resolve full` and `resolve light`. `resolve spec` and `spar` stand
+alone. The `resolve` mode is required: each of the three is a whole procedure, so
+defaulting would hand the caller the wrong workflow to run a session under.
+
+Prose that appears in more than one master lives once in `SHARED` in
+`src/template.rs`, never duplicated into the masters. Edit it there, and every
+document carrying the token gets the change.
+
 ## Rules
 
 ### General rules
@@ -12,25 +36,14 @@
 
 ### Bash rules
 
-This is the single source of truth for Bash rules in this project. The project CLAUDE.md imports these via `@AGENTS.md`.
-
-- Never chain commands with `&&`.
-- Never chain commands with `;`.
-- Never chain/pipe commands with `|`. Exception: piping into `review` is allowed.
-- Never capture stdout into env vars (`UUID=$(...)`).
 - Never read or write from `/tmp`. All data lives in the project.
 - Never run raw `cargo`, `curl`, `pkill`. Use `brokkr`.
-- Never use `sed`, `find`, `awk`, `head`, `tail`, or complex bash commands.
-- Never run `find /` (scans the full filesystem).
-- Never run `git` with `-C <path>`.
-- One Bash() invocation === one command.
 
 ## Commands
 
-Use `brokkr` (not `cargo`) for check/test. Output is filtered by default.
+Use `brokkr` (not `cargo`) for check/test.
 
-- `brokkr check` - gremlins + clippy + all tests
-- `brokkr check --all` - show every diagnostic, no cap
+- `brokkr check` - gremlins + clippy + all tests. Output is never capped: every diagnostic prints every time, and errors in files with unstaged changes are listed first.
 - `brokkr test <NAME>` - release-mode focused single-test runner. `<NAME>` is a case-sensitive substring filter. Streams the test's own stdout/stderr live.
   - `-N, --repeat <N>` - run the test N times (flaky-test hunting).
   - `--raw` - bypass output filtering.
