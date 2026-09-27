@@ -18,7 +18,7 @@ over disjoint scopes, one review, one green pass, one commit per wave.
 | Role | Who | Runs |
 |---|---|---|
 | Orchestrator | Main session | The formatter, the commits, and the notes |
-| Fixer | One fresh subagent per scope, background | Narrow scoped tests only |
+| Fixer | One fresh subagent per scope, background | Narrow scoped tests only, or the full gate when it is the wave's only fixer |
 | Reviewer | One fresh subagent per wave, background | Anything except the full gate |
 | Green agent | One fresh subagent per wave, background | The full gate, once per wave |
 | Adjudicator | One fresh subagent per fork, background | Anything, including commits |
@@ -29,6 +29,31 @@ Every agent in a wave is fresh. None of them is a fork, and the reviewer least o
 all: it is reviewing work the orchestrator commissioned, so a reviewer carrying
 the orchestrator's conversation is reviewing its own brief.
 
+## The documents come first
+
+Before anything else, ask the user which findings documents this session works
+- a set such as {{FINDING_DOCS}}, or a glob like `notes/bugs-*.md`. Offer that
+set as a suggestion to confirm, never as an assumption. Then read every named
+document in full, before asking any other question. The questions that follow -
+the roster, the findings per fixer, the fixers per wave - are only answerable
+well by someone who knows what the documents hold, and the user's answers are
+only worth weighing against that same knowledge.
+
+## The wave's size is the user's input
+
+After the documents are read, ask the user to confirm two numbers, and carry the
+answers for the session:
+
+- **Findings per fixer.** How many findings each fixer is assigned in a wave.
+  More than one is legitimate when the findings share a footprint or a theme;
+  the fixer still works each one to its own outcome.
+- **Fixers per wave.** How many fixers a wave launches.
+
+Propose numbers from what the documents hold, and let the user set them. A
+session may change them later only when the user says so. A wave of one fixer
+is still allowed below the confirmed count when a large finding calls for it
+(see Selection rules).
+
 ## The roster is the user's input, not the orchestrator's choice
 
 Which agent fills each role - the fixers, the reviewer, the green agent, the
@@ -37,7 +62,7 @@ wave rather than picking. The four roles are independent: a session may run
 strong fixers under a cheaper reviewer, or the reverse, and the right answer
 changes with what the document holds.
 
-Ask once, at the start, and carry the answer for the session. A roster the user
+Ask once, at the start, after the documents are read, and carry the answer for the session. A roster the user
 set in an earlier session is a starting suggestion to confirm, never a standing
 default the orchestrator may assume - and a role left unnamed is asked about, not
 filled in.
@@ -58,7 +83,7 @@ completion, and `SendMessage` - do not reach it: a codex run is a separate
 operating-system process, its exit is a true signal, and it has no channel to
 another agent. What does still apply is everything about the tree, because the
 tree does not care who is writing to it: disjoint footprints, no formatter, no
-full gate, no commits, and a failure outside its own files left alone.
+full gate outside a single-fixer wave, no commits, and a failure outside its own files left alone.
 
 {{SHARED_REVIEW}}
 
@@ -72,8 +97,9 @@ session's work is a sequence of green commits rather than one long red tree.
 
 ### 1. Launch the fixers
 
-Pick one to ten findings **with disjoint file footprints**, and launch one fixer
-per scope, per the roster, together, in the background. Disjoint is the whole
+Pick findings **with disjoint file footprints**, grouped into scopes at the
+confirmed findings-per-fixer count, and launch the confirmed number of fixers,
+one per scope, per the roster, together, in the background. Disjoint is the whole
 safety argument: the agents share one working tree with no isolation, so two
 fixers in one file silently drop each other's work.
 
@@ -95,6 +121,11 @@ Tell each fixer how to validate, because the default a capable agent reaches for
   work in flight. Leave it alone: do not fix it, do not work around it, and do
   not read it as evidence that its own change is wrong. Mention it in the report
   if it looks real, and carry on.
+
+**The exception is a wave with a single fixer.** With no wave-mates, the tree is
+the fixer's alone, so it may run the project's full unscoped gate as often as it
+needs and should report the gate green. Formatting and commits are still the
+orchestrator's.
 
 {{SHARED_LAUNCH}}
 
@@ -140,8 +171,9 @@ reported and the reviewer has not yet started.
 One fresh green agent, per the roster, which runs the project's full unscoped
 gate **once** and fixes the fallout to green.
 
-This is the only full gate in the wave. The orchestrator does not re-run it to
-confirm the result, the reviewer does not run it, and the fixers do not run it.
+This is the only full gate in the wave, bar a lone fixer's own runs. The
+orchestrator does not re-run it to confirm the result, the reviewer does not run
+it, and the fixers of a multi-fixer wave do not run it.
 A confirming re-run costs minutes and fan noise to learn what the agent just
 reported.
 
@@ -182,7 +214,7 @@ Stated to every fixer and every reviewer:
 
 - Never run the formatter.
 - Never run the full gate. A narrow scoped test run is allowed, and should be
-  rare.
+  rare. The one exception is the fixer of a single-fixer wave, which may run it.
 - Never commit.
 - Never edit the findings documents.
 
