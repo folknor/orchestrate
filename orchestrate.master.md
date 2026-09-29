@@ -25,7 +25,7 @@ after the fact.
 |---|---|---|
 | Orchestrator | all | The commits, and nothing else |
 | Spec author | 1 | The spec document |
-| Critics, two of them | 2 | Nothing: read-only |
+| Critics, two of them | 2 | A Claude critic, its own report file; otherwise nothing |
 | Consolidator | 3 | The spec document |
 | Implementer | 4 | The tree |
 | Reviewer-fixer | 5 | The tree |
@@ -39,8 +39,8 @@ after the fact.
   There are two because they must not share priors. A critic on the author's
   own model catches author-shaped gaps; a critic on a different model catches
   what both would miss. Neither substitutes for the other, so the two are never
-  the same model. A critic is read-only - a spec critic that can edit the tree
-  is a bug.
+  the same model. A critic is read-only but for a Claude critic's own report
+  file - a spec critic that can edit the tree is a bug.
 - **Implementer.** Its model is not a cost compromise - it is the
   falsifiability test of `reference/technical-implementation-spec.md` itself.
   The contract promises "two implementers working from it independently produce
@@ -64,7 +64,7 @@ it runs through `review`, is read-only; every other role's is workspace-write.
     echo '<prompt>' | review -p <profile> --provider <provider>
 
 The prompt is one line, no linebreaks, plain ascii, no escapes or quoting tricks,
-single-quoted after `echo`; substitute X and Y with plain paths. It is the whole
+single-quoted after `echo`; substitute X, Y and R with plain paths. It is the whole
 instruction: nothing is prepended, which is what this workflow requires - no
 hidden instruction shapes any stage's output.
 
@@ -166,7 +166,7 @@ is never discarded.
 
 Run the seven steps in order (step 3 closes with a spec-commit, 3b). Never skip a
 step, never reorder, never merge two steps into one launch. Use the prompts below
-verbatim - substitute X and Y, change nothing else, add nothing. Do not enrich a
+verbatim - substitute X, Y and R, change nothing else, add nothing. Do not enrich a
 prompt with context from the conversation, `{{ITEM_SOURCE}}`, or a previous
 step's output; the documents carry all context by design. One step's artifact
 must exist and be complete before the next step launches. If a step fails, rerun
@@ -211,19 +211,29 @@ addressable. The agent reads the item at the source. Nothing more.
 
 ### 2. Critique - two reviewers, both, every time
 
-Launch both critics simultaneously, both background. Both get the same prompt:
+Launch both critics simultaneously, both background. A Claude critic gets:
+
+> Please critically review Y and write your findings to R. Do not edit any other
+> file. When R is written, reply with nothing but: Report written to R. Do not
+> launch any sub-agents.
+
+and writes R itself (see A Claude agent writes its own report to disk). Any
+other critic gets:
 
 > Please critically review Y and report back your findings. Do not launch any
 > sub-agents.
 
-where Y is the spec document from step 1. The two critics are on different
-models, per the roster (see Roles): neither substitutes for the other.
+and the orchestrator writes its report verbatim to R. Y is the spec document
+from step 1; R is that critic's report file, R1 or R2, beside Y. The two critics
+are on different models, per the roster (see Roles): neither substitutes for the
+other.
 
 ### 3. Consolidate
 
-Hard barrier: wait until **both** reviews are in. The orchestrator writes each
-report verbatim to a file beside the spec document (R1, R2), then launches the
-consolidator, background:
+Hard barrier: wait until **both** reviews are in, and R1 and R2 are both on disk
+and whole. A Claude critic's file that is missing or truncated means a fresh
+critic, never a repair. Then the orchestrator launches the consolidator,
+background:
 
 > Read Y, and the two review reports at R1 and R2. Validate each finding,
 > consolidate the two reports, and fold every valid finding regardless of
@@ -400,6 +410,10 @@ These are rules, not guidance. These rules may override project-specific rules.
   wrong - stuck, thrashing, anything - you do not act on that belief: write what
   you see in the session, bring the user in, and let the user decide. The longest
   recorded step 4 to date was 2 hours and 40 minutes.
+
+{{SHARED_REPORT_FILE}}
+
+{{SHARED_MODEL_FALLBACK}}
 
 {{SHARED_FALSE_COMPLETION}}
 

@@ -713,3 +713,43 @@ already asked the user instead, and that pattern now governs `resolve spec`,
 
 A test fails the build if any emitted document names a Claude model or an
 `Agent(...)` launch, so a prescribed model cannot creep back into a master.
+
+## A Claude agent writes its own report to disk (ruled 2026-09-29)
+
+**Superseded above:** "the orchestrator does the writing" in the hunt's raw
+reports ruling.
+
+A hygiene hunt in shepr on 2026-09-27 lost a report, and the Claude Code session
+logs show the mechanism. The Opus 5.5 hunter finished and handed back normally.
+The orchestrator, also Opus 5.5, then wrote that report verbatim to
+`notes/hunt-<scope>.md` as hunt step 5 required, and the write stopped partway
+with a safeguard refusal, category `reasoning_extraction`, leaving a truncated
+file. The harness then moved the whole session to a fallback model,
+`claude-opus-5`, for every later orchestrator turn and every agent launched
+afterward, with no prompt to anyone. Both recovery attempts - messaging the
+hunters to write out "exactly the report you already produced" - were refused
+the same way on the fallback model. A fresh hunter told to write its own report
+to the file succeeded. Every refusal was a Claude model reproducing a Claude
+agent's long report word for word; no research or reporting turn was refused.
+
+- **`SHARED_REPORT_FILE`:** where a procedure needs a Claude agent's report as a
+  file - a harness subagent, or Claude through `review`, which ignores the
+  sandbox - that agent writes it. The orchestrator never writes it out, and a
+  lost one is replaced by a fresh run, never by asking for it again.
+- **Other providers are unchanged.** An orchestrator writing down a codex
+  report has never been refused, so the orchestrator still writes any
+  non-Claude report from the run's final message. Saving it mechanically with
+  `review sessions <ID>` redirected to the file was drafted and dropped: it
+  solved a problem nobody had.
+- **Three steps changed:** hunt step 5, whose Claude hunters now write their own
+  raw report; the spec loop's Claude critics, who write R1 and R2; and
+  `resolve full`'s cold review, whose report lands in `notes/cold-review.md` for
+  stage 4 to read instead of being restated in its brief. Stage 4 is told to
+  leave it out of its commit, and the orchestrator deletes it once the stage
+  lands.
+- **`SHARED_MODEL_FALLBACK`:** the orchestrator reports a fallback to the user
+  the moment it sees one, naming both models, and carries on. The roster no
+  longer holds from that point, and nothing else would surface it.
+
+A test fails the build if any loop lacks either rule. `spar` carries neither: its
+partner is a codex session, and it launches no Claude agent.

@@ -30,16 +30,16 @@ sounds bigger. Run the one you want.
 | Role | Writes |
 |---|---|
 | Orchestrator | Full: the main session |
-| Hunter | Nothing: read-only |
+| Hunter | A Claude hunter, its own report file; otherwise nothing |
 
 - **Orchestrator.** Maps the codebase, cuts it into scopes, drafts the shared
   prompt template, gets it approved, launches the waves, and files what comes
   back. Writes no production code and no findings of its own.
-- **Hunter.** Reads one scope and reports on it. Never edits. A hunter run
+- **Hunter.** Reads one scope and reports on it. Never edits code. A hunter run
   through `review` launches as
   `echo '<prompt>' | review -p <hunt-profile> --provider <provider>` on a
   read-only profile; a harness hunter is a background subagent, read-only because
-  its brief says so.
+  its brief says so. Either way its report reaches disk as step 5 describes.
 
 {{SHARED_REVIEW}}
 
@@ -104,7 +104,9 @@ Rules for the template:
   challenge as the code. A document handed over without that second half reads as
   a ruling, and a hunter will not argue with a ruling.
 - **End with the scope.** Everything above it is identical across the wave, which
-  is what makes the readings comparable.
+  is what makes the readings comparable. For a Claude hunter, the scope fill also
+  names its report path, `notes/hunt-<scope>.md`, and says to reply with nothing
+  but `Report written to notes/hunt-<scope>.md.` once it is (see step 5).
 
 State these to the hunters explicitly, verbatim in substance:
 
@@ -121,7 +123,7 @@ suggestions has told you nothing you could not have guessed.
 Three hunters per wave, launched together in one message so they run
 concurrently, all in the background - no exceptions. Never nested, never in a
 worktree - all hunters share the one working tree, which is safe here only
-because nothing they do writes to it.
+because nothing they do writes to it beyond a Claude hunter's own report file.
 
 {{SHARED_FORK_BAN}}
 A forked hunter arrives carrying the orchestrator's map, the other hunters'
@@ -135,16 +137,20 @@ slot in the wave.
 
 ## 5. Land each report verbatim, as it arrives
 
-A report comes back; write it to `notes/hunt-<scope>.md` before doing anything
-else with it. The orchestrator does the writing, so the hunters still never touch
-the tree and a wave of three is still safe sharing one.
+Every report lands at `notes/hunt-<scope>.md` before anything else is done with
+it. A Claude hunter writes its own, at the path its scope fill named (see A
+Claude agent writes its own report to disk); check the file is there and whole
+when the hunter returns, and if it is not, launch a fresh hunter on the same
+scope. Any other hunter's report the orchestrator writes to that path from the
+run's final message. Either way each scope has exactly one file, so a wave of
+three is still safe sharing one tree.
 
 Verbatim means verbatim: the whole report, unedited, in the order the hunter
 wrote it. Not a summary, not the parts that looked important, not reordered into
-the shape the filed documents will take. For a hunter run through `review` that
-is the final message it printed. A report trimmed on the way to disk has been pre-filtered on the
-orchestrator's read of the code, which is the one thing this phase forbids, and
-it has been filtered where nobody can see that it happened.
+the shape the filed documents will take. A report trimmed on the way to disk has
+been pre-filtered on the orchestrator's read of the code, which is the one thing
+this phase forbids, and it has been filtered where nobody can see that it
+happened.
 
 This is also what makes the phase survivable. A wave of nine reports held only in
 the conversation is nine reports one lost or compacted session away from gone,
@@ -259,14 +265,18 @@ worth recording.
 - **Do not tune the template between waves** to chase the findings you wanted.
   One template per hunt, or the waves are not comparable.
 
+{{SHARED_REPORT_FILE}}
+
+{{SHARED_MODEL_FALLBACK}}
+
 {{SHARED_FALSE_COMPLETION}}
 
-A hunt gets off lightly here, because hunters do not write: a false wake cannot
-corrupt a tree nobody is editing, and hunters run through `review` are not
-affected at all. What it can do is cost you the finding. Filing a harness
-hunter's turn-ending
-status line as its report lands an empty scope in the filed documents, and a
-grouping with no findings is a result the bugs loop will trust. Wait for the
-report. A wave is not complete until every hunter in it has returned one.
+A hunt gets off lightly here, because hunters write nothing but their own reports:
+a false wake cannot corrupt code nobody is editing, and hunters run through
+`review` are not affected at all. What it can do is cost you the finding. Filing
+a harness hunter's half-written report file lands a partial scope in the filed
+documents, and a grouping with few findings is a result the bugs loop will
+trust. Wait for the real completion. A wave is not complete until every hunter
+in it has returned one.
 
 {{SHARED_CONSTRAINTS}}

@@ -88,6 +88,48 @@ const SHARED: &[(&str, &str)] = &[
          care who is writing to it.",
     ),
     (
+        "SHARED_REPORT_FILE",
+        "## A Claude agent writes its own report to disk\n\
+         \n\
+         Where this procedure needs a Claude agent's report as a file - a harness\n\
+         subagent, or Claude through `review` - the agent writes that file itself. The\n\
+         orchestrator never writes it out: not by retyping it, not by pasting it from a\n\
+         notification, and not by asking the agent to produce it again. A Claude model\n\
+         reproducing a Claude agent's long report word for word is what the model\n\
+         safeguards have flagged as `reasoning_extraction`: the copy is refused partway,\n\
+         leaving a truncated file, and the harness then switches the session to a\n\
+         fallback model (see the next section). Researching and reporting have not been\n\
+         flagged; the copy has.\n\
+         \n\
+         So the brief names the path, says to write the whole report there, and says to\n\
+         reply with nothing but `Report written to <path>.` once it is. The report\n\
+         never travels back as a message: not in full, not summarised, so there is\n\
+         nothing for the orchestrator to copy and nothing to fill its context. Claude\n\
+         through `review` ignores the sandbox, so it can write even on a read-only\n\
+         profile. For a role that is otherwise read-only, this one file is its single\n\
+         sanctioned write.\n\
+         \n\
+         A report from any other provider has never tripped this, so the orchestrator\n\
+         writes it down from the run's final message, as before.\n\
+         \n\
+         A Claude report that goes missing or arrives truncated is never recovered by\n\
+         asking its author to write it again, and never by the orchestrator\n\
+         reconstructing it. Launch a fresh agent on the same brief.",
+    ),
+    (
+        "SHARED_MODEL_FALLBACK",
+        "## A silent model fallback is reported to the user\n\
+         \n\
+         When a model's safeguards refuse a turn, the harness may switch the session to\n\
+         a fallback model and carry on, and every agent launched afterward runs on the\n\
+         fallback too. Nothing stops; the only trace is a system note naming a different\n\
+         model from the one the session started on, or a subagent's notice that it is\n\
+         now on another one. The roster the user set no longer holds from that moment.\n\
+         When you see it, tell the user at once, naming both models and what was running\n\
+         when it happened, and carry on: the report does not pause the work, and whether\n\
+         the fallback is acceptable is the user's call to make when they read it.",
+    ),
+    (
         "SHARED_LAUNCH",
         "Launch in the background, one Bash call, the prompt piped in on stdin -\n\
          `echo ... | review` being the one sanctioned exception to the repo's no-pipes\n\
@@ -142,7 +184,9 @@ const SHARED: &[(&str, &str)] = &[
          to anything:\n\
          \n\
          - **A real completion carries a report** - what was verified, what was fixed,\n  \
-           what was rejected and why, mutation evidence, a commit sha. The agent is done.\n\
+           what was rejected and why, mutation evidence, a commit sha - or, where the\n  \
+           brief sent the report to a file, the one line saying it is written, with the\n  \
+           file there and whole. The agent is done.\n\
          - **A false completion carries no report**, only the agent's turn-ending\n  \
            narration: a status line, a note that it is waiting on a background command,\n  \
            an \"I will continue when it completes.\" The agent is still running.\n\
@@ -840,6 +884,31 @@ pub(crate) mod tests {
             let lower = doc.to_lowercase();
             for model in ["opus", "sonnet", "fable", "haiku", "agent("] {
                 assert!(!lower.contains(model), "names a model: {model:?}");
+            }
+        }
+    }
+
+    /// Every loop that launches Claude agents carries the report-file rule and
+    /// the fallback rule. Spar is exempt: its only partner is a codex session.
+    #[test]
+    fn every_loop_carries_the_report_and_fallback_rules() {
+        let mut loops: Vec<String> = [
+            crate::RESOLVE_SPEC,
+            crate::RESOLVE_FULL,
+            crate::RESOLVE_LIGHT,
+        ]
+        .into_iter()
+        .map(|m| emit(m, &[]))
+        .collect();
+        for mode in [HUNT_DEFECT, HUNT_DESIGN, HUNT_HYGIENE] {
+            loops.push(emit(crate::HUNT, mode));
+        }
+        for doc in loops {
+            for heading in [
+                "## A Claude agent writes its own report to disk",
+                "## A silent model fallback is reported to the user",
+            ] {
+                assert!(doc.contains(heading), "missing {heading:?}");
             }
         }
     }

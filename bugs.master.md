@@ -23,7 +23,7 @@ pass, and the depth moves to the back half, where it buys more.
 |---|---|
 | Orchestrator | Full: the main session |
 | Fix pass | The tree, never commits |
-| Cold review | Nothing: read-only |
+| Cold review | A Claude reviewer, its own report file; otherwise nothing |
 | Fix-and-commit | Full, commits |
 | Close | Full, carte blanche |
 | Adjudicator | Full, carte blanche |
@@ -32,7 +32,8 @@ pass, and the depth moves to the back half, where it buys more.
   between stages. Does not write production code. Validates on a trigger, not on
   a schedule (see Orchestrator discipline).
 - **Fix pass.** Verifies and fixes findings. Never commits.
-- **Cold review.** Reviews the unstaged result cold. Never edits.
+- **Cold review.** Reviews the unstaged result cold. Never edits anything but a
+  Claude reviewer's own report file.
 - **Fix-and-commit.** Fixes what the cold review found, then commits.
 - **Close.** Reviews the document's whole commit arc and fixes what it finds.
   Commits its own work.
@@ -112,8 +113,20 @@ loop catches breakage the fix pass structurally could not see. It stays.
 
 ### 3. Cold review
 
-Over the uncommitted diff. A harness cold reviewer is a background subagent
-handed the same one-line prompt. One run through `review`:
+Over the uncommitted diff. Its report lands at `notes/cold-review.md`, where
+stage 4 reads it.
+
+A Claude cold reviewer - a harness subagent, or Claude through `review` - writes
+that file itself (see A Claude agent writes its own report to disk), and is a
+background agent handed this one-line prompt:
+
+> Please read <contract docs>, plus any other reference docs you judge relevant.
+> Then please critically review all unstaged changes. Write your findings to
+> notes/cold-review.md and edit nothing else. When it is written, reply with
+> nothing but: Report written to notes/cold-review.md.
+
+Any other cold reviewer runs read-only through `review`, and the orchestrator
+writes its report verbatim to `notes/cold-review.md` when it exits:
 
 {{SHARED_LAUNCH}}
 
@@ -133,8 +146,10 @@ The fix-and-commit role, launched in the background. The brief contains:
 
 - Which document and round, and what landed before it.
 - What the fix pass claims it did, **flagged as a claim**.
-- Every cold-review finding restated in full, including worked examples and file
-  paths - the agent cannot see the review.
+- The cold review's report, by path: `notes/cold-review.md`. Point at it and say
+  every finding in it is in scope, rather than restating it. Say also to leave
+  that file out of the commit: it is a working file, and the orchestrator deletes
+  it once this stage has landed.
 - Which fix-pass refusals look sound and should not be overturned without a
   reason.
 - Any observation of the orchestrator's own (for example, a test count that did
@@ -257,6 +272,10 @@ described is really absent, which a feature request passes.
   This is about the prompt only - it does not touch the fix-and-commit agent's
   sanction to edit the settled-decisions text in `AGENTS.md`.
 - **Markdown never commits alone.** It rides with the code change it describes.
+
+{{SHARED_REPORT_FILE}}
+
+{{SHARED_MODEL_FALLBACK}}
 
 {{SHARED_FALSE_COMPLETION}}
 
