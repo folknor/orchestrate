@@ -27,18 +27,19 @@ sounds bigger. Run the one you want.
 
 ## Roles
 
-| Role | Who | Sandbox |
-|---|---|---|
-| Orchestrator | Main session | Full |
-| Hunter (Claude) | Claude subagent, background | Read-only in practice |
-| Hunter (codex) | `review {{HUNT_ARCHETYPE_ARG}}-p <hunt-profile> --provider codex` | read-only |
+| Role | Writes |
+|---|---|
+| Orchestrator | Full: the main session |
+| Hunter | Nothing: read-only |
 
 - **Orchestrator.** Maps the codebase, cuts it into scopes, drafts the shared
   prompt template, gets it approved, launches the waves, and files what comes
   back. Writes no production code and no findings of its own.
-- **Hunter.** Reads one scope and reports on it. Never edits.
-
-{{HUNT_ARCHETYPE_NOTE}}
+- **Hunter.** Reads one scope and reports on it. Never edits. A hunter run
+  through `review` launches as
+  `echo '<prompt>' | review -p <hunt-profile> --provider <provider>` on a
+  read-only profile; a harness hunter is a background subagent, read-only because
+  its brief says so.
 
 {{SHARED_REVIEW}}
 
@@ -57,14 +58,11 @@ boundaries are.
 
 ## 2. Ask the user who hunts
 
-Two questions, both the user's to answer:
+{{SHARED_ROSTER}}
 
-- **Which agent** does the hunting - which Claude model, or codex via `review`,
-  and then which read-only profile is `<hunt-profile>`, from what `review config`
-  lists.
-- **Whether several run per grouping.** Claude and codex over the same scope
-  disagree usefully; the cost is roughly double. This is a per-hunt decision, not
-  a standing one.
+For a hunt, the roster question has a second half: **whether several hunters
+run per grouping.** Two different models over the same scope disagree usefully;
+the cost is roughly double. This is a per-hunt decision, not a standing one.
 
 Ask before drafting, not after: the answer changes nothing about the template,
 but launching the wrong roster is the expensive mistake.
@@ -130,8 +128,8 @@ A forked hunter arrives carrying the orchestrator's map, the other hunters'
 scopes, and whatever the orchestrator already thinks about the code. The value
 of a wave is N independent readings, and a fork is not an independent reading.
 
-If a grouping is drawing both a Claude and a codex hunter, the codex side goes
-out as a `review` call rather than occupying a slot in the wave.
+A hunter run through `review` goes out as its own call rather than occupying a
+slot in the wave.
 
 {{SHARED_LAUNCH}}
 
@@ -143,8 +141,8 @@ the tree and a wave of three is still safe sharing one.
 
 Verbatim means verbatim: the whole report, unedited, in the order the hunter
 wrote it. Not a summary, not the parts that looked important, not reordered into
-the shape the filed documents will take. For a codex hunter that is the digest's
-final message. A report trimmed on the way to disk has been pre-filtered on the
+the shape the filed documents will take. For a hunter run through `review` that
+is the final message it printed. A report trimmed on the way to disk has been pre-filtered on the
 orchestrator's read of the code, which is the one thing this phase forbids, and
 it has been filtered where nobody can see that it happened.
 
@@ -261,13 +259,12 @@ worth recording.
 - **Do not tune the template between waves** to chase the findings you wanted.
   One template per hunt, or the waves are not comparable.
 
-{{SHARED_NO_AGENT_MESSAGING}}
-
 {{SHARED_FALSE_COMPLETION}}
 
 A hunt gets off lightly here, because hunters do not write: a false wake cannot
-corrupt a tree nobody is editing, and the codex hunters are not affected at all.
-What it can do is cost you the finding. Filing a Claude hunter's turn-ending
+corrupt a tree nobody is editing, and hunters run through `review` are not
+affected at all. What it can do is cost you the finding. Filing a harness
+hunter's turn-ending
 status line as its report lands an empty scope in the filed documents, and a
 grouping with no findings is a result the bugs loop will trust. Wait for the
 report. A wave is not complete until every hunter in it has returned one.

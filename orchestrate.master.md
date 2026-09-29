@@ -21,114 +21,105 @@ after the fact.
 
 ## Roles
 
+| Role | Step | Writes |
+|---|---|---|
+| Orchestrator | all | The commits, and nothing else |
+| Spec author | 1 | The spec document |
+| Critics, two of them | 2 | Nothing: read-only |
+| Consolidator | 3 | The spec document |
+| Implementer | 4 | The tree |
+| Reviewer-fixer | 5 | The tree |
+| Doc reconciler | 6 | Documents |
+
 - **Orchestrator: You, the main session.** Owns the budget ledger, the
   spec documents, the git history, and all validation. Never delegates the
   commit.
-- **Claude agents (Agent tool)** author and repair: they write the spec,
-  co-review it, and review-and-fix the implementation.
-- **Codex critique** (`review -p <critique-profile>`) is the deepest
-  reasoner in the system. That depth is spent where an error is cheapest to
-  catch: critiquing the spec document, before any code exists. The critique
-  profile is read-only sandboxed - a spec critic that can edit the tree is a bug.
-- **Codex implement** (`review -a goal -p <implement-profile>`) implements.
-  This is not a cost compromise - it is the falsifiability test of
-  `reference/technical-implementation-spec.md` itself. The contract promises "two
-  implementers working from it independently produce the same artifact" and "no
-  step is left to discover during implementation." If the spec is real, a
-  modest implementer just lays bricks. Needing a brilliant implementer means the
-  spec failed, not the implementer.
+- **Critics.** The deepest reasoning in the loop is spent here, where an error
+  is cheapest to catch: critiquing the spec document, before any code exists.
+  There are two because they must not share priors. A critic on the author's
+  own model catches author-shaped gaps; a critic on a different model catches
+  what both would miss. Neither substitutes for the other, so the two are never
+  the same model. A critic is read-only - a spec critic that can edit the tree
+  is a bug.
+- **Implementer.** Its model is not a cost compromise - it is the
+  falsifiability test of `reference/technical-implementation-spec.md` itself.
+  The contract promises "two implementers working from it independently produce
+  the same artifact" and "no step is left to discover during implementation." If
+  the spec is real, a modest implementer just lays bricks. Needing a brilliant
+  implementer means the spec failed, not the implementer.
 
-`<critique-profile>` (read-only) and `<implement-profile>` (workspace-write) are
-the profiles the user names for these two roles, from what `review config`
-lists (see Codex invocation).
+### The roster
 
-### Codex invocation
+{{SHARED_ROSTER}}
 
-The `review` tool sends a prompt to a fresh codex session, one archetype and
-profile per role.
+Settle it once the goal is confirmed (see Input). Every critic's profile, where
+it runs through `review`, is read-only; every other role's is workspace-write.
+
+### Launching through `review`
 
 {{SHARED_REVIEW}}
 
 {{SHARED_LAUNCH}}
 
-- Critique: `echo '<prompt>' | review -p <critique-profile> --provider codex`
-  (read-only sandbox; no `-a`, so nothing is prepended and the prompt is the
-  whole instruction).
-- Implement: `echo '<prompt>' | review -a goal -p <implement-profile> --provider codex`
-  (workspace-write sandbox; the `goal` archetype prepends the `/goal` prefix).
+    echo '<prompt>' | review -p <profile> --provider <provider>
 
 The prompt is one line, no linebreaks, plain ascii, no escapes or quoting tricks,
-single-quoted after `echo`; substitute X and Y with plain paths.
+single-quoted after `echo`; substitute X and Y with plain paths. It is the whole
+instruction: nothing is prepended, which is what this workflow requires - no
+hidden instruction shapes any stage's output.
 
-**Two axes, deliberately orthogonal, and both halves are required.** The
-ARCHETYPE is the role's priming prompt: the critique takes none at all (which is
-what this workflow requires - no hidden instruction shapes any stage's output, so
-a persona archetype would break the premise), and `goal` primes exactly `/goal `
-and nothing else. The PROFILE is the tier - model, reasoning effort, sandbox -
-and both are named for what they are, not the job, since any archetype takes any
-profile. `review -a goal` without `-p <implement-profile>` runs with no
-workspace-write sandbox and cannot edit a file.
+The profile is the tier - model, reasoning effort, sandbox. The critics are
+read-only and the implementer is workspace-write BY DESIGN: staffing a hard
+landing at a stronger implementer means the user naming a stronger
+workspace-write profile - adding one if none is listed, which is the user's edit
+to their `review` config - never pointing the implementer at a read-only
+profile, which cannot edit a file.
 
-`--dry-run` is the cheap way to confirm both halves resolved. The loop depends on
-each call launching exactly one codex session, because step 2's second reviewer
-must be one codex session, not a fan-out; that is what `--provider codex` is for.
+A codex sandbox is network-isolated: no outbound connections, no git fetch, no
+cargo download. The load-bearing consequence bites a codex implementer - it
+cannot add a crate that is not already present in `Cargo.lock` and the local
+cargo registry cache, cannot fetch it offline, so the build fails. The same
+applies to any other network operation (remote fetch, git push, external API
+call). If a spec brick requires a brand-new external dependency, the orchestrator
+adds it itself, in the main session, BEFORE the step-4 run.
 
-`review config` may also list persona archetypes for ad-hoc review (`bugs`,
-`security`, and project-specific others). They prime a persona and have no place
-in this loop. The tiers are read-only-critique and workspace-write-implement BY
-DESIGN: staffing a hard landing at a stronger implementer means the user naming a
-stronger workspace-write profile - adding one if none is listed, which is the
-user's edit to their `review` config - never pointing `goal` at a read-only
-profile.
-
-The sandbox is network-isolated: no outbound connections, no git fetch, no cargo
-download. The load-bearing consequence bites the implement run - codex cannot add
-a crate that is not already present in `Cargo.lock` and the local cargo registry
-cache, cannot fetch it offline, so the build fails. The same applies to any other
-network operation (remote fetch, git push, external API call). If a spec brick
-requires a brand-new external dependency, the orchestrator must add it - via a
-Claude side-step (Sonnet in the main session) - BEFORE the step-4 codex implement
-run.
-
-`review` keeps the raw stream inside its own process and prints a digest at
-exit, then the final agent message in full; `review --help` says what each
-digest field means. A run's artifacts (transcript, digest, response) are
+`review` keeps the raw stream inside its own process and prints its output at
+exit, ending with the final agent message in full; `review --help` says what
+each field means. A run's artifacts (transcript, digest, response) are
 retrievable afterward with `review sessions <ID>`, and a suspicious or dead run
 also lands a forensic bundle listed by `review incidents`. There is nothing to
 peek at and nothing to flood context mid-run: a run is opaque until it exits,
 and its exit IS the signal.
 
-We never resume a codex thread whose goal is unmet. A run that ends with its goal
-unmet - a gate honestly reported unpassed, bricks left unbuilt, victory wrongly
-declared - is replaced by a FRESH `review -a goal -p <implement-profile>` run
-pointed at what remains, never a `review resume` of that thread. The one resume that does
-happen is `review`'s own crash recovery: a codex run that dies WITHOUT ever
-producing a final answer is auto-resumed once, immediately, while the cache is
-still warm - a crash recovery, not a goal-unmet continuation. Past that single
-resume, fresh-from-spec is the methodology: the spec is the only communication
-channel, so a second implementer reads it exactly as the first did. A resumed
-session has the first implementer's dead ends in context, which is precisely the
-state the method excludes.
+### The implementer runs unattended
 
-The `/goal ` prefix (added by the `goal` archetype) is mechanical, not
-motivational: whenever the agent yields - a status report, a question, a
-premature wrap-up - the harness auto-replies "that is not what the user said,
-continue work" and the agent resumes. It structurally cannot hand back control
-until it declares the goal achieved. Consequences the orchestrator must hold:
+Every step-4 run is non-interactive, whoever fills the role. Consequences the
+orchestrator must hold:
 
 - A question asked mid-run is answered by nobody. Every ambiguity in Y is
   resolved by the implementer alone, from the spec. An underspecified spec does
   not draw a clarifying question; it draws hours of confidently building the
   wrong thing. This is why steps 2-3 exist.
-- The run ends when the agent declares the goal done, and not before. Long is
-  normal, hours are normal, "still going" is the expected state and never by
-  itself evidence of a problem. The orchestrator NEVER kills a run - not for
-  slowness, not for apparent thrash, not for budget. (Orchestrators reliably talk
-  themselves into "this one is clearly stuck"; that judgment is not available to
-  you.) A run six hours in is indistinguishable from one about to finish, so
-  never judge a stall by elapsed time.
-- A `/goal ` run burns whatever budget it takes, without asking. That is the deal
-  made at launch.
+- A run ends when the agent ends its turn, and that is not the same as the goal
+  being met. It may stop early - a status report, a question, a premature
+  wrap-up. Step 4 therefore re-fires until the implementation is whole.
+- Long is normal, hours are normal, "still going" is the expected state and
+  never by itself evidence of a problem. The orchestrator NEVER kills a run -
+  not for slowness, not for apparent thrash, not for budget. (Orchestrators
+  reliably talk themselves into "this one is clearly stuck"; that judgment is not
+  available to you.) A run six hours in is indistinguishable from one about to
+  finish, so never judge a stall by elapsed time.
+
+We never continue an implementer whose goal is unmet. Its replacement is a FRESH
+run pointed at what remains - never `review message` to that session, never a
+message to a running or finished Agent. The one continuation that does happen is
+`review`'s own crash recovery: a codex run that dies WITHOUT ever producing a
+final answer is auto-resumed once, immediately, while the cache is still warm - a
+crash recovery, not a goal-unmet continuation. Past that, fresh-from-spec is the
+methodology: the spec is the only communication channel, so a second implementer
+reads it exactly as the first did. A continued session has the first
+implementer's dead ends in context, which is precisely the state the method
+excludes.
 
 ## Preparation
 
@@ -151,6 +142,8 @@ by default - a document the user called "the end goal" is; a file given "because
 it has relevant information in it" is not. Misalignment here is the most expensive
 mistake available to the orchestrator: every step after it builds the wrong thing
 with full discipline.
+
+With the goal confirmed, settle the roster (see Roles), still before step 1.
 
 From the confirmed goal the orchestrator derives the work items - what the goal
 still lacks - processed serially, one commit each, tree green at every boundary
@@ -185,19 +178,19 @@ spec commit and the step-7 landing, and no other - so an agent that commits its
 own work lands it before review-and-fix (step 5) has run and outside the
 orchestrator's git control. The failure mode is model-shaped - a codex agent does
 not commit unless asked, but a Claude agent will commit, push, and touch git at
-the first opportunity - and step 4 (like 1, 3, 5 and 6) may be run by either, so
-every file-touching prompt carries the guard to stay model-agnostic. Keep it
+the first opportunity - and every step may be run by any model, so every
+file-touching prompt carries the guard to stay model-agnostic. Keep it
 verbatim. If an agent commits anyway it has skipped steps 5 through 7: soft-reset
 the tree back to uncommitted with a mixed `git reset HEAD~1` before the loop
 resumes, then continue from step 5.
 
-Every prompt to a Claude Agent (any type) also ends with `Do not launch any
-sub-agents.` This guard is load-bearing too: the loop runs exactly one Agent at a
-time. An Agent that spawns its own sub-agents puts a second Agent in flight,
-which the orchestrator neither launched nor tracks - its work lands in the tree
-outside the step that was supposed to produce it. Codex prompts omit this guard
-(codex is a separate process, not a Claude Agent); step 2's prompt is the one
-Claude-Agent prompt also handed to codex, which harmlessly ignores it.
+Every prompt below also ends with `Do not launch any sub-agents.` This guard is
+load-bearing too: a step's work is exactly the agents the orchestrator launched
+for it. A Claude agent that spawns its own sub-agents puts another agent in
+flight, which the orchestrator neither launched nor tracks - its work lands in
+the tree outside the step that was supposed to produce it. The guard is there
+for Claude agents, and since any step may be filled by one, every prompt carries
+it; a model with no sub-agents to launch harmlessly ignores it.
 
 {{SHARED_INSTRUCTION_FILES}}
 For the spec loop that means `reference/technical-implementation-spec.md` and
@@ -206,7 +199,7 @@ free.
 
 ### 1. Spec
 
-Launch one Agent(opus), background:
+Launch the spec author, background:
 
 > Read X and reference/technical-implementation-spec.md{{SPEC_EXTRA_READS}} and
 > write a new implementation spec document. Do not commit. Do not launch any
@@ -218,26 +211,19 @@ addressable. The agent reads the item at the source. Nothing more.
 
 ### 2. Critique - two reviewers, both, every time
 
-Launch simultaneously, both background:
-
-- Agent(opus)
-- codex (`review -p <critique-profile> --provider codex`)
-
-Both get the same prompt:
+Launch both critics simultaneously, both background. Both get the same prompt:
 
 > Please critically review Y and report back your findings. Do not launch any
 > sub-agents.
 
-where Y is the spec document from step 1. The Opus reviewer shares the author's
-priors and catches Claude-shaped gaps; the codex reviewer brings deeper
-reasoning and foreign priors and catches what both would miss. Neither
-substitutes for the other.
+where Y is the spec document from step 1. The two critics are on different
+models, per the roster (see Roles): neither substitutes for the other.
 
 ### 3. Consolidate
 
 Hard barrier: wait until **both** reviews are in. The orchestrator writes each
-report verbatim to a file beside the spec document (R1, R2), then launches one
-Agent(opus), background:
+report verbatim to a file beside the spec document (R1, R2), then launches the
+consolidator, background:
 
 > Read Y, and the two review reports at R1 and R2. Validate each finding,
 > consolidate the two reports, and fold every valid finding regardless of
@@ -276,24 +262,24 @@ recoverable; it does not license the instruction.
 
 ### 4. Implement
 
-Launch `review -a goal -p <implement-profile> --provider codex`, background, with
-the prompt piped on stdin (the `goal` archetype adds `/goal`):
+Launch the implementer, background:
 
 > Please implement Y from beginning to end. If you hit a gate, please try
-> honestly to overcome it. Do not commit.
+> honestly to overcome it. Do not commit. Do not launch any sub-agents.
 
-When the run ends, read the digest - do not take "done" on faith. If `captured:
-false` or `exit` is nonzero, the run ended without a final report (crashed,
-killed, or yielded out); if `captured: true` but the message says the goal is
-unmet (a gate honestly reported unpassed, bricks left unbuilt, victory wrongly
-declared), it is likewise not done. In either case launch a FRESH
-`review -a goal -p <implement-profile> --provider codex` run whose prompt names
-what remains. Never `review resume`. Repeat until the implementation is whole,
-then go to step 5.
+When the run ends, do not take "done" on faith. Where `review` printed a digest,
+read it: if `captured: false` or `exit` is nonzero, the run ended without a final
+report (crashed, killed, or stopped mid-turn). Whatever filled the role, if the
+report says the goal is unmet (a gate honestly reported unpassed, bricks left
+unbuilt, victory wrongly declared), or reads as a status update rather than a
+finish, it is likewise not done. In any of these cases launch a FRESH
+implementer run whose prompt names what remains - never a continuation (see The
+implementer runs unattended). Repeat until the implementation is whole, then go
+to step 5.
 
 ### 5. Review and fix
 
-Launch one Agent(opus), background:
+Launch the reviewer-fixer, background:
 
 > Read Y. The uncommitted changes in this tree are an implementation of it.
 > Critically review the implementation against the spec and fix what you find -
@@ -320,14 +306,14 @@ Design notes on this prompt:
 - Reviewers defer anyway ("left as-is", "latent smell", "scope creep", "fold in
   later"). The orchestrator's triage read of the step-5 report exists to catch
   exactly this: any finding reported but not fixed, other than a sound deliberate
-  deviation, gets a follow-up Agent(opus, background) launched with the deferred
+  deviation, gets a fresh reviewer-fixer run, background, launched with the deferred
   findings quoted verbatim and the instruction to fix them. Repeat until a step-5
   report defers nothing. A reviewer's "low severity, no consumer relies on it" is
   a severity label, and severity labels never gate action.
 
 ### 6. Update relevant documents
 
-Launch one Agent(sonnet), background:
+Launch the doc reconciler, background:
 
 > Read Y. The uncommitted changes in this tree are its landed implementation.
 > Update every document the landing makes stale: close or remove the originating
@@ -367,7 +353,8 @@ Then loop from step 1 on the next item.
 
 These are rules, not guidance. These rules may override project-specific rules.
 
-- Launch every Agent call and every codex call in the background. No exceptions.
+- Launch every Agent call and every `review` call in the background. No
+  exceptions.
 
 - {{SHARED_FORK_BAN}}
   That is what "the spec is the only communication channel" means here. A forked
@@ -380,25 +367,26 @@ These are rules, not guidance. These rules may override project-specific rules.
 
 - Never block waiting on a launched task, and never poll one. Launch it, end the
   turn, and let its completion reach you: a harness-tracked Agent auto-notifies
-  the instant it finishes, and a background codex run re-invokes you when its
+  the instant it finishes, and a background `review` run re-invokes you when its
   process exits. Completion always arrives on its own. There is nothing to check
   on and nothing to watch. What arrives is not always a completion, though - see
   the section below on false notifications, which governs every Agent wake.
 
 - {{SHARED_STALE_DIAGNOSTICS}}
 
-- "Returned" means exactly one thing - the background process exited (for codex,
-  `review` then printed its digest). A codex run is opaque until then: there is
-  no live stream to read and no mid-run completion claim to misjudge. Process
-  running = step running. Never kill a run (see Codex invocation).
+- For a `review` run, "returned" means exactly one thing - the background
+  process exited and `review` printed its output. The run is opaque until then:
+  there is no live stream to read and no mid-run completion claim to misjudge.
+  Process running = step running. Never kill a run (see The implementer runs
+  unattended).
 
 - Step 4 routinely runs for hours, and a conversation left untouched that long
   goes cold - the prompt cache lapses and the next turn pays a full-context
   re-read, which is real money. So for the whole of step 4, keep a rolling
-  `orchestrate flush 3300` in flight beside the codex run: launch it as a
-  background task when the codex run launches, and relaunch it every time it
-  exits, until the codex run itself returns. Its exit re-invokes you inside the
-  cache window, which is its entire job. It is NOT a check on the codex run -
+  `orchestrate flush 3300` in flight beside the implementer: launch it as a
+  background task when the implementer launches, and relaunch it every time it
+  exits, until the implementer itself returns. Its exit re-invokes you inside the
+  cache window, which is its entire job. It is NOT a check on the implementer -
   that run notifies you on its own - so a flush exit never licenses a judgment
   about the run's health.
 
@@ -413,19 +401,18 @@ These are rules, not guidance. These rules may override project-specific rules.
   you see in the session, bring the user in, and let the user decide. The longest
   recorded step 4 to date was 2 hours and 40 minutes.
 
-{{SHARED_NO_AGENT_MESSAGING}}
-
 {{SHARED_FALSE_COMPLETION}}
 
-Every Agent launch in this loop is exposed: steps 1, 2, 3, 5 and 6. It binds
-hardest at 5 and 6, where the agent is editing the tree the orchestrator is
-about to gate, and at 3, where a false wake invites the orchestrator to read a
-spec still being consolidated. Step 4 is the one step the rule does not reach.
+Exposure follows the roster: every step a harness subagent fills is exposed, and
+no step a `review` run fills is. It binds hardest at 4, 5 and 6, where the agent is
+editing the tree the orchestrator is about to gate, and at 3, where a false wake
+invites the orchestrator to read a spec still being consolidated.
 
 ## Codex gotchas
 
-Fair warning: While the Claude harness allows a Claude agent to run a command and
-then simply wait for it to complete, Codex behaves differently in its harness.
+This applies whenever codex fills a role. While the Claude harness allows a
+Claude agent to run a command and then simply wait for it to complete, Codex
+behaves differently in its harness.
 
 Codex starts commands and then checks their state and output every 1-2 seconds.
 
@@ -470,15 +457,16 @@ Escalation is a report, never an action.
 
 ## Telemetry
 
-`review` prints a digest at exit and then the final agent message in full;
-`review --help` explains the fields, `usage` among them. A run's artifacts are
+`review` prints its output at exit, ending with the final agent message in full;
+for the providers that print a digest, `review --help` explains its fields,
+`usage` among them. A run's artifacts are
 retrievable afterward with `review sessions <ID>`, and dead or suspicious runs
 also land a forensic bundle listed by `review incidents`. Read the final message
 in full when a run ends - never a truncated excerpt. The
 closing report is where deferred work, honest gate failures, and wrongly-declared
-victories surface; a capped read is how they get missed. Each codex call's `usage`
-folds into the per-item cost ledger alongside the Agent calls, so each landed item
-gets a true cost figure - `review` does not itself sum tokens across calls, so
+victories surface; a capped read is how they get missed. Each `review` call's
+`usage` folds into the per-item cost ledger alongside the Agent calls, so each
+landed item gets a true cost figure - `review` does not itself sum tokens across calls, so
 take the figure from the run's own report.
 
 {{SHARED_CONSTRAINTS}}

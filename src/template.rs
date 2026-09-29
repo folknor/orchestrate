@@ -40,24 +40,52 @@ const SHARED: &[(&str, &str)] = &[
          view of what a run in this directory will use - the project's `.review.toml`\n\
          merged with the global config - so never read `.review.toml` to answer that\n\
          question; the file alone gives an incomplete and often wrong answer. From its\n\
-         output, confirm that codex is installed and that every archetype this document\n\
-         passes with `-a` is defined. If either is missing, report it to the user rather\n\
-         than working around it.\n\
+         output, confirm that every provider a role will run on is installed. If one is\n\
+         missing, report it to the user rather than working around it.\n\
          \n\
-         The codex profiles it lists are the candidates for the codex roles. A\n\
-         read-only profile can only report; a workspace-write one can edit the tree, and\n\
-         a profile that leaves `sandbox` unset is read-only. Which profile fills each\n\
-         role is the user's choice. Each role names the sandbox it needs; where more\n\
-         than one listed profile has it, ask the user which to use before the role's\n\
-         first launch, and carry the answer for the session. Where exactly one does, it\n\
-         is the answer and there is nothing to ask. Where none does, say so and wait:\n\
-         adding a profile is the user's call.\n\
+         The profiles it lists are the candidates for the roles run through `review`.\n\
+         A read-only profile can only report; a workspace-write one can edit the tree,\n\
+         and a profile that leaves `sandbox` unset is read-only. Which profile fills\n\
+         each role is the user's choice. Each role names the sandbox it needs; where\n\
+         more than one listed profile has it, ask the user which to use before the\n\
+         role's first launch, and carry the answer for the session. Where exactly one\n\
+         does, it is the answer and there is nothing to ask. Where none does, say so\n\
+         and wait: adding a profile is the user's call.\n\
          \n\
-         Every codex call here passes `--provider codex`, so it launches exactly one\n\
-         codex session whatever the configured default providers are. What a run\n\
+         Every call here passes `--provider` naming exactly one provider, so it launches\n\
+         exactly one session whatever the configured default providers are. What a run\n\
          prints - the digest fields, the exit status - is explained by `review --help`,\n\
          and each subcommand's own `--help` covers the rest; read those rather than\n\
          guessing. `--dry-run` prints the assembled prompt without sending.",
+    ),
+    (
+        "SHARED_ROSTER",
+        "Which agent fills each role in the roles table is the user's to name. The\n\
+         orchestrator asks rather than picking: once, before the role's first launch,\n\
+         and carries the answers for the session. A roster the user set in an earlier\n\
+         session is a suggestion to confirm, never a standing default, and a role left\n\
+         unnamed is asked about, not filled in. The roles are independent - a strong\n\
+         model in one and a cheaper one in the next, or the reverse - and the right\n\
+         answer changes with the work in hand. Propose a roster if you have a view,\n\
+         with the reasons, and let the user set it.\n\
+         \n\
+         A role is filled one of two ways, and mixing them is normal:\n\
+         \n\
+         - **A harness subagent**, launched with the Agent tool on the Claude model the\n  \
+           user names.\n\
+         - **A `review` session**, on any provider and profile `review config` lists -\n  \
+           Claude, codex, or whatever else is installed. The profile carries the model\n  \
+           and the sandbox the role needs: workspace-write for a role that edits the\n  \
+           tree, read-only for one that only reports. Claude ignores `sandbox`, so a\n  \
+           read-only role run on Claude through `review` is read-only because its\n  \
+           brief says so, not because anything enforces it.\n\
+         \n\
+         The procedure's shape is the same either way, and so is the brief: it is the\n\
+         whole instruction, whoever receives it. One thing differs. The false\n\
+         completion below afflicts only harness subagents: a `review` run is a separate\n\
+         operating-system process, whatever model it runs, and its exit is a true\n\
+         signal. Everything about the tree applies to both, because the tree does not\n\
+         care who is writing to it.",
     ),
     (
         "SHARED_LAUNCH",
@@ -94,20 +122,21 @@ const SHARED: &[(&str, &str)] = &[
     ),
     (
         "SHARED_FALSE_COMPLETION",
-        "## A Claude agent's completion notification is not proof of completion\n\
+        "## A harness subagent's completion notification is not proof of completion\n\
          \n\
-         The Claude harness fires completion notifications for Claude agents that are\n\
+         The Claude harness fires completion notifications for subagents that are\n\
          still working. They arrive carrying `status: completed` and the usual note\n\
          about re-notification, and both of those fields read identically whether the\n\
          agent finished or not. Neither is a signal. This is not rare: one agent has\n\
          produced four of them in a single run.\n\
          \n\
          This is a defect in one harness, not a general property of asynchronous work,\n\
-         and the scope matters because it decides what you may trust. It afflicts Claude\n\
-         agents launched with the Agent tool, and nothing else. A codex run launched\n\
-         through `review` is a separate operating-system process, and the signal that it\n\
-         ended is that process exiting; a process does not exit while it is still\n\
-         running. Codex exits are true. Only Claude agent notifications lie.\n\
+         and the scope matters because it decides what you may trust. It afflicts\n\
+         subagents launched with the Agent tool, and nothing else. A run launched\n\
+         through `review` is a separate operating-system process, whatever model it\n\
+         runs - Claude included - and the signal that it ended is that process exiting;\n\
+         a process does not exit while it is still running. `review` exits are true.\n\
+         Only Agent-tool notifications lie.\n\
          \n\
          The `result` field is the only discriminator, and you read it before you react\n\
          to anything:\n\
@@ -134,21 +163,6 @@ const SHARED: &[(&str, &str)] = &[
          migration, a change that appeared and then vanished, an agent verifying the\n\
          same thing twice. It presents as agent incompetence. It is not. You cannot\n\
          diagnose it after the fact, so you avoid causing it.",
-    ),
-    (
-        "SHARED_NO_AGENT_MESSAGING",
-        "## No Claude agent uses `SendMessage`\n\
-         \n\
-         The Claude harness gives an agent a `SendMessage` tool that reaches other\n\
-         agents. Nothing in this procedure may use it: not a subagent messaging a\n\
-         sibling in its own wave or round, not a subagent messaging whatever launched\n\
-         it mid-run, and not an agent messaging a session in another project or on\n\
-         another machine. The channel is hierarchical and has exactly two directions. A\n\
-         brief goes down at launch, a report comes up at the end. A subagent with\n\
-         something to say to a sibling says it in that final report, and the\n\
-         orchestrator decides what to do with it. Say so in every brief to any Claude\n\
-         agent: one that has the tool and has not been told will reach for it exactly\n\
-         when it seems most reasonable to.",
     ),
     (
         "SHARED_STALE_DIAGNOSTICS",
@@ -208,17 +222,15 @@ const SHARED: &[(&str, &str)] = &[
 
 /// The mode-specific half of `hunt.master.md`. One hunt procedure serves two
 /// questions - what is wrong, and what is in the wrong shape or place - and the
-/// only differences are the brief put to the hunters, how their findings are
-/// consolidated and where they land, and which codex archetype suits the
-/// reading. Selected by
-/// `orchestrate hunt [MODE]` and merged over the ordinary token map.
+/// only differences are the brief put to the hunters, and how their findings
+/// are consolidated and where they land. Selected by `orchestrate hunt [MODE]`
+/// and merged over the ordinary token map.
 ///
 /// The two are never run as one hunt with both briefs. A hunter given both
 /// returns defects: a defect is concrete and a structural claim is an argument,
 /// and a reader under a mixed brief takes the cheaper of the two.
 pub const HUNT_DEFECT: &[(&str, &str)] = &[
     ("HUNT_MODE", "bug-hunt"),
-    ("HUNT_ARCHETYPE_ARG", "-a bugs "),
     (
         "HUNT_FILING",
         "Findings go into `notes/bugs-*.md`, in the shape `orchestrate resolve full` and\n\
@@ -230,11 +242,6 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
          up under three scopes; each is one entry, keeping the fuller writeup and naming\n\
          the other scopes it surfaced in. A finding listed twice is a finding fixed\n\
          twice - or, worse, fixed once and then hunted again from the copy.",
-    ),
-    (
-        "HUNT_ARCHETYPE_NOTE",
-        "The `bugs` archetype primes a bug-hunting persona, which is what this phase\n\
-         wants.",
     ),
     (
         "HUNT_PURPOSE",
@@ -290,7 +297,6 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
 /// The design half of the hunt: shape and placement rather than correctness.
 pub const HUNT_DESIGN: &[(&str, &str)] = &[
     ("HUNT_MODE", "design-hunt"),
-    ("HUNT_ARCHETYPE_ARG", ""),
     (
         "HUNT_FILING",
         "Findings are consolidated into exactly three documents, however many hunters\n\
@@ -309,13 +315,6 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
          reading was divided up, and it is not how the work divides. A consolidation\n\
          spanning four scopes is one entry, and four hunters each reporting one end of it\n\
          are still one entry. Deduplicate across the whole hunt, not within a wave.",
-    ),
-    (
-        "HUNT_ARCHETYPE_NOTE",
-        "No archetype is the right choice here, so the call carries no `-a` and the\n\
-         prompt goes out unprimed. The question this hunt asks is in the prompt in\n\
-         full, and a bug-hunting persona laid over it pulls a structural reading back\n\
-         toward defects - which is the failure mode this mode exists to avoid.",
     ),
     (
         "HUNT_PURPOSE",
@@ -390,14 +389,6 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
 /// lose every contest with a structural argument when the two share a brief.
 pub const HUNT_HYGIENE: &[(&str, &str)] = &[
     ("HUNT_MODE", "hygiene-hunt"),
-    ("HUNT_ARCHETYPE_ARG", ""),
-    (
-        "HUNT_ARCHETYPE_NOTE",
-        "No archetype is the right choice here, so the call carries no `-a` and the\n\
-         prompt goes out unprimed. The question is in the prompt in full, and it is not\n\
-         a defect question: a bug-hunting persona reads a port number spelled in four\n\
-         places as a non-issue, because today all four say the same thing.",
-    ),
     (
         "HUNT_PURPOSE",
         "The standing procedure for producing a hygiene reading of a codebase: the values\n\
@@ -796,7 +787,7 @@ pub(crate) mod tests {
     }
 
     /// Every document sends the agent to `review config`, since that is the only
-    /// place the available providers, archetypes and profiles are resolved.
+    /// place the available providers and profiles are resolved.
     #[test]
     fn every_emit_sends_the_agent_to_review_config() {
         for doc in every_emit() {
@@ -808,8 +799,10 @@ pub(crate) mod tests {
     }
 
     /// `review` still accepts its old spellings with a warning, so a master that
-    /// kept one would run and nothing would notice. And every fresh launch pins
-    /// codex, since a configured default may fan out to several providers.
+    /// kept one would run and nothing would notice. Every fresh launch pins a
+    /// provider, since a configured default may fan out to several. And no launch
+    /// passes an archetype: the brief is the whole instruction, so a persona
+    /// configured elsewhere would be a hidden one.
     #[test]
     fn every_launch_uses_current_review_syntax() {
         for doc in every_emit() {
@@ -823,13 +816,30 @@ pub(crate) mod tests {
                 assert!(!doc.contains(stale), "stale review syntax {stale:?}");
             }
             for line in doc.lines().filter(|l| l.contains("| review ")) {
+                assert!(
+                    !line.contains(" -a ") && !line.contains("--archetype"),
+                    "launch with an archetype: {line:?}"
+                );
                 if line.contains("| review resume") {
                     continue;
                 }
                 assert!(
-                    line.contains("--provider codex"),
-                    "launch without --provider codex: {line:?}"
+                    line.contains("--provider "),
+                    "launch without --provider: {line:?}"
                 );
+            }
+        }
+    }
+
+    /// The user names the model for every role, so no document may name one
+    /// itself. Spar's partner is a codex session by design, which is a provider
+    /// and not a Claude model, so spar passes too.
+    #[test]
+    fn no_emit_names_a_claude_model() {
+        for doc in every_emit() {
+            let lower = doc.to_lowercase();
+            for model in ["opus", "sonnet", "fable", "haiku", "agent("] {
+                assert!(!lower.contains(model), "names a model: {model:?}");
             }
         }
     }

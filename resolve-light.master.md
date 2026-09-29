@@ -18,10 +18,10 @@ over disjoint scopes, one review, one green pass, one commit per wave.
 | Role | Who | Runs |
 |---|---|---|
 | Orchestrator | Main session | The formatter, the commits, and the notes |
-| Fixer | One fresh subagent per scope, background | Narrow scoped tests only, or the full gate when it is the wave's only fixer |
-| Reviewer | One fresh subagent per wave, background | Anything except the full gate |
-| Green agent | One fresh subagent per wave, background | The full gate, once per wave |
-| Adjudicator | One fresh subagent per fork, background | Anything, including commits |
+| Fixer | One fresh agent per scope, background | Narrow scoped tests only, or the full gate when it is the wave's only fixer |
+| Reviewer | One fresh agent per wave, background | Anything except the full gate |
+| Green agent | One fresh agent per wave, background | The full gate, once per wave |
+| Adjudicator | One fresh agent per fork, background | Anything, including commits |
 
 {{SHARED_FORK_BAN}}
 
@@ -56,34 +56,18 @@ is still allowed below the confirmed count when a large finding calls for it
 
 ## The roster is the user's input, not the orchestrator's choice
 
-Which agent fills each role - the fixers, the reviewer, the green agent, the
-adjudicator - is named by the user, and the orchestrator asks before the first
-wave rather than picking. The four roles are independent: a session may run
-strong fixers under a cheaper reviewer, or the reverse, and the right answer
-changes with what the document holds.
+{{SHARED_ROSTER}}
 
-Ask once, at the start, after the documents are read, and carry the answer for the session. A roster the user
-set in an earlier session is a starting suggestion to confirm, never a standing
-default the orchestrator may assume - and a role left unnamed is asked about, not
-filled in.
+Ask once, at the start, after the documents are read, and before the first wave.
 
-**A role may be filled by codex through `review` rather than by a Claude
-subagent.** Every role in this loop edits the tree, so a codex-filled one takes
-a workspace-write profile, named by the user along with the role from what
-`review config` lists, and launches as
-`echo '<brief>' | review -p <profile> --provider codex`; a read-only profile is
-for a reviewer the user wants reporting rather than fixing, which is a different
-job from the one step 3 describes.
-Mixing is normal - codex fixers under a Claude reviewer, or the reverse - and the
-wave's shape does not change either way.
-
-Two things follow from a codex-filled role, and both are about what stops
-applying rather than what starts. The Claude-specific rules below - the false
-completion, and `SendMessage` - do not reach it: a codex run is a separate
-operating-system process, its exit is a true signal, and it has no channel to
-another agent. What does still apply is everything about the tree, because the
-tree does not care who is writing to it: disjoint footprints, no formatter, no
-full gate outside a single-fixer wave, no commits, and a failure outside its own files left alone.
+Every role in this loop edits the tree, so one run through `review` takes a
+workspace-write profile and launches as
+`echo '<brief>' | review -p <profile> --provider <provider>`; a read-only profile
+is for a reviewer the user wants reporting rather than fixing, which is a
+different job from the one step 3 describes. The tree rules every role carries,
+however it is launched, are this loop's: disjoint footprints, no formatter, no
+full gate outside a single-fixer wave, no commits, and a failure outside its own
+files left alone.
 
 {{SHARED_REVIEW}}
 
@@ -295,12 +279,11 @@ it is a decision someone can actually take.
 - **Keep a rolling `orchestrate flush 3300` in the background** to hold the
   prompt cache alive across a long session, and restart it when it exits.
 
-{{SHARED_NO_AGENT_MESSAGING}}
-
 {{SHARED_FALSE_COMPLETION}}
 
 In this loop a false completion is expensive rather than merely wasteful, because
-every wave has agents editing the tree. Acting on one means messaging an agent
+every wave has agents editing the tree, and every role a harness subagent fills
+is exposed. Acting on one means messaging an agent
 mid-turn, or reading a half-applied change and filing it as a fixer's result.
 Wait for the report.
 

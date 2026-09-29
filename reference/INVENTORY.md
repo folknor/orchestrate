@@ -664,3 +664,52 @@ runs every `` `orchestrate ...` `` code span in every emitted document through
 it. A renamed verb or mode fails the build until the documents follow. This is
 a test rather than a textlint rule because a rule could only forbid the one
 spelling already known to be wrong.
+
+## The user names every role's model, and archetypes are gone (ruled 2026-09-29)
+
+**Superseded above:** the Step-6 agent row in the variables table; the
+per-master exposure list under the false-completion ruling; the `bare`-not-`bugs`
+ruling and the `{{HUNT_ARCHETYPE}}` tokens under the design mode; the whole
+`SendMessage` ruling; and, in the 2026-09-24 ruling, the archetype check and the
+pinning of every launch to codex.
+
+The masters used to staff their own roles: the spec loop ran Opus agents at
+steps 1, 2, 3 and 5, Sonnet at step 6, and codex at the second critic and the
+implementer; the bugs loop ran codex for the fix pass and cold review, Opus for
+fix-and-commit, and Fable for the close pass and adjudicator. `resolve light`
+already asked the user instead, and that pattern now governs `resolve spec`,
+`resolve full` and `hunt` too.
+
+- **The roster rule lives once, in `SHARED_ROSTER`.** Each master keeps only a
+  roles table saying what each role writes, and the snippet says the rest: the
+  user names the agent for every role, asked once before its first launch and
+  carried for the session. A role is either a harness subagent (the Agent tool,
+  Claude models only) or a `review` session on any provider `review config`
+  lists - Claude, codex, or whatever else is installed.
+- **The line that matters is how a role is launched, not which vendor fills it.**
+  The false-completion defect belongs to the Agent tool's notifications; a
+  `review` run is an OS process whose exit is true whatever model it runs,
+  Claude included. Claude ignores a `review` profile's `sandbox`, so a read-only
+  role on Claude through `review` is read-only by its brief alone.
+- **No archetypes.** `review` no longer requires one, and the orchestrator
+  always writes the full prompt, so a persona configured in `.review.toml` adds
+  nothing but a hidden instruction. The `bugs` persona and the hunt's per-mode
+  archetype tokens are gone, and a test fails the build on a launch line that
+  passes one.
+- **No `/goal`.** The `goal` archetype existed to prepend it, on the belief that
+  it made an implementer auto-continue until done. It does that only in
+  interactive sessions and never did in the spec loop, where the step-4 re-fire
+  rule was always what finished the work. That rule is now the stated mechanism
+  for every implementer.
+- **No `SendMessage` ban in the masters.** The user blocks the tool through
+  harness settings where it must not be used, which is deterministic where a
+  prose rule is not.
+- **What a role needs survives as a property, not a model.** The spec loop's two
+  critics must be on different models, because their value is that they do not
+  share priors. The implementer is still the falsifiability test of the spec.
+- **`spar` is excluded.** Its partner is codex by design: the procedure exists to
+  put a different model against the one doing the work, and the user reaches
+  every model through the Claude harness.
+
+A test fails the build if any emitted document names a Claude model or an
+`Agent(...)` launch, so a prescribed model cannot creep back into a master.

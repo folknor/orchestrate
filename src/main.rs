@@ -118,8 +118,8 @@ fn emit(
 }
 
 /// The hunt master in one of its three modes. The procedure is one procedure;
-/// the mode supplies the brief put to the hunters, the sink their reports land
-/// in, and the codex archetype that suits the reading.
+/// the mode supplies the brief put to the hunters and the sink their reports
+/// land in.
 fn parse_hunt(args: &[&str]) -> Result<Command> {
     let mode = match args.first().copied() {
         None | Some("defect") => template::HUNT_DEFECT,
@@ -180,7 +180,7 @@ fn print_help() {
          -h, --help   Print this help.\n\n\
          Emit reads the project name from the nearest brokkr.toml, walking up from the\n\
          working directory. The documents send the agent to `review config` for the\n\
-         providers, archetypes and profiles available to `review`."
+         providers and profiles available to `review`."
     );
 }
 

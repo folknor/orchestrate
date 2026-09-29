@@ -19,18 +19,18 @@ pass, and the depth moves to the back half, where it buys more.
 
 ## Roles
 
-| Role | Who | Sandbox |
-|---|---|---|
-| Orchestrator | Main session | Full |
-| Fix pass | `review -a bugs -p <fix-profile>` (codex) | workspace-write |
-| Cold review | `review -a bugs -p <review-profile>` (codex) | read-only |
-| Fix-and-commit | Claude Opus subagent, background | Full |
-| Close | Claude Fable subagent, background | Full, carte blanche |
-| Adjudicator | Claude Fable subagent, background | Full, carte blanche |
+| Role | Writes |
+|---|---|
+| Orchestrator | Full: the main session |
+| Fix pass | The tree, never commits |
+| Cold review | Nothing: read-only |
+| Fix-and-commit | Full, commits |
+| Close | Full, carte blanche |
+| Adjudicator | Full, carte blanche |
 
-- **Orchestrator.** Scopes rounds, writes briefs, passes work between stages.
-  Does not write production code. Validates on a trigger, not on a schedule (see
-  Orchestrator discipline).
+- **Orchestrator.** The main session. Scopes rounds, writes briefs, passes work
+  between stages. Does not write production code. Validates on a trigger, not on
+  a schedule (see Orchestrator discipline).
 - **Fix pass.** Verifies and fixes findings. Never commits.
 - **Cold review.** Reviews the unstaged result cold. Never edits.
 - **Fix-and-commit.** Fixes what the cold review found, then commits.
@@ -39,12 +39,14 @@ pass, and the depth moves to the back half, where it buys more.
 - **Adjudicator.** Rules on forks the orchestrator cannot settle mechanically.
   Never escalates to the human.
 
-The `bugs` archetype primes a bug-hunting persona, which is correct here and
-wrong in the spec loop - that loop passes no archetype precisely so no hidden
-instruction shapes a stage's output. Here the persona IS the instruction.
+### The roster
 
-`<fix-profile>` (workspace-write) and `<review-profile>` (read-only) are the
-profiles the user names for the two codex roles, from what `review config` lists.
+{{SHARED_ROSTER}}
+
+Settle it once the document is picked and its shape read, before the first
+round. Where the fix pass runs through `review`, `<fix-profile>` is its
+workspace-write profile; where the cold review does, `<review-profile>` is its
+read-only one.
 
 {{SHARED_REVIEW}}
 `--stagger` is irrelevant at one provider.
@@ -72,11 +74,13 @@ across the codebase inside one round.
 
 ### 1. Fix pass
 
+A harness fix pass is a background subagent. One run through `review`:
+
 {{SHARED_LAUNCH}}
 
-    echo '<brief>' | review -a bugs -p <fix-profile> --provider codex
+    echo '<brief>' | review -p <fix-profile> --provider <provider>
 
-The brief contains:
+Either way, the brief contains:
 
 - Which document, and which findings this round (or "every finding").
 - **Verify before you fix.** The report states its own confidence and can be
@@ -108,11 +112,12 @@ loop catches breakage the fix pass structurally could not see. It stays.
 
 ### 3. Cold review
 
-Over the uncommitted diff.
+Over the uncommitted diff. A harness cold reviewer is a background subagent
+handed the same one-line prompt. One run through `review`:
 
 {{SHARED_LAUNCH}}
 
-    echo 'Please read <contract docs>, plus any other reference docs you judge relevant. Then please critically review all unstaged changes.' | review -a bugs -p <review-profile> --provider codex
+    echo 'Please read <contract docs>, plus any other reference docs you judge relevant. Then please critically review all unstaged changes. Do not edit anything.' | review -p <review-profile> --provider <provider>
 
 **Keep it minimal. This prompt is deliberately impoverished and must stay that
 way.** Do not enumerate the findings, do not describe what the fix pass claims it
@@ -124,7 +129,7 @@ changed code rides on.
 
 ### 4. Fix-and-commit
 
-Background Opus subagent. The brief contains:
+The fix-and-commit role, launched in the background. The brief contains:
 
 - Which document and round, and what landed before it.
 - What the fix pass claims it did, **flagged as a claim**.
@@ -153,9 +158,9 @@ to the close pass.
 
 ## The close pass
 
-When a document is exhausted, one Fable subagent reviews the whole commit arc for
-that document, with carte blanche to run anything, edit anything, and commit
-anything.
+When a document is exhausted, the close role reviews the whole commit arc for
+that document, launched in the background, with carte blanche to run anything,
+edit anything, and commit anything.
 
 Give it a floor: if part of the document's history was already reviewed, scope to
 `<sha>..HEAD`. Never re-review reviewed work.
@@ -164,9 +169,9 @@ The brief contains:
 
 - The commits in scope, one line each on what they did.
 - **How the work was produced**, so it knows where to look hardest: fix pass,
-  then cold review, then Opus fix. Name the per-round finding counts and the
-  recurring pattern. Say explicitly that the second half of each Opus commit was
-  never cold-reviewed, and that is where to look.
+  then cold review, then fix-and-commit. Name the per-round finding counts and
+  the recurring pattern. Say explicitly that the second half of each
+  fix-and-commit commit was never cold-reviewed, and that is where to look.
 - Known residuals, deliberately left, which it may accept, close, or overrule.
 - The contracts this arc rides on first, then the documents it edited, with a
   note on which have had many hands in them and should be checked for
@@ -183,8 +188,8 @@ The brief contains:
 
 ## Forks
 
-When the loop hits a decision it cannot resolve mechanically, a Fable adjudicator
-rules on it - **never the user.**
+When the loop hits a decision it cannot resolve mechanically, the adjudicator
+rules on it, launched in the background - **never the user.**
 
 The brief contains:
 
@@ -253,15 +258,14 @@ described is really absent, which a feature request passes.
   sanction to edit the settled-decisions text in `AGENTS.md`.
 - **Markdown never commits alone.** It rides with the code change it describes.
 
-{{SHARED_NO_AGENT_MESSAGING}}
-
 {{SHARED_FALSE_COMPLETION}}
 
-Stage 4, the close pass, and the adjudicator are the exposed ones: all three are
-Claude subagents that edit and commit, so a false wake lands the orchestrator
-inside a live turn that is rewriting the tree and about to write git history. A
-stage-2 gate run against that tree measures a half-applied state and reports
-breakage that does not exist. Stages 1 and 3 are codex and are not affected.
+Exposure follows the roster: every role a harness subagent fills is exposed, and
+no role a `review` run fills is. It binds hardest on the roles that edit. A false
+wake from a harness fix pass sends the orchestrator into a stage-2 gate against a
+half-applied tree, which reports breakage that does not exist. One from stage 4,
+the close pass, or the adjudicator lands it inside a live turn that is rewriting
+the tree and about to write git history.
 
 This section precedes Orchestrator discipline deliberately: everything below
 turns on trusting an agent's report, and a report you have not yet confirmed is
