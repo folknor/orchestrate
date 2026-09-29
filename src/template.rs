@@ -856,6 +856,7 @@ pub(crate) mod tests {
                 "review bare",
                 "review bugs",
                 "review goal",
+                "review resume",
             ] {
                 assert!(!doc.contains(stale), "stale review syntax {stale:?}");
             }
@@ -864,7 +865,7 @@ pub(crate) mod tests {
                     !line.contains(" -a ") && !line.contains("--archetype"),
                     "launch with an archetype: {line:?}"
                 );
-                if line.contains("| review resume") {
+                if line.contains("| review message") {
                     continue;
                 }
                 assert!(

@@ -670,8 +670,10 @@ spelling already known to be wrong.
 **Superseded above:** the Step-6 agent row in the variables table; the
 per-master exposure list under the false-completion ruling; the `bare`-not-`bugs`
 ruling and the `{{HUNT_ARCHETYPE}}` tokens under the design mode; the whole
-`SendMessage` ruling; and, in the 2026-09-24 ruling, the archetype check and the
-pinning of every launch to codex.
+`SendMessage` ruling; and, in the 2026-09-24 ruling, the archetype check, the
+pinning of every launch to codex, and `review resume <ID>`, which `review` has
+since renamed to `review message <ID>` - accepted under the old name with a
+warning, so a test now fails the build on it.
 
 The masters used to staff their own roles: the spec loop ran Opus agents at
 steps 1, 2, 3 and 5, Sonnet at step 6, and codex at the second critic and the

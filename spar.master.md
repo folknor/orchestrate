@@ -51,16 +51,20 @@ lists - the partner reads and reasons, it does not edit.
 
 {{SHARED_LAUNCH}}
 
-Resume the same session to continue the argument, with the ID printed above the
-partner's response:
+Continue the same session to carry on the argument, with the ID printed above
+the partner's response:
 
-    echo '<reply>' | review resume <ID>
+    echo '<reply>' | review message <ID>
 
-A resumed session keeps its full context, its sandbox and its model, and its
+Send it only once the partner's run has exited: a message to a codex session
+with a turn still in flight interrupts that turn, and whatever it had not
+finished is lost.
+
+A continued session keeps its full context, its sandbox and its model, and its
 cache is warm, so the tenth exchange costs a fraction of the first. This is the
 mechanism the whole procedure rests on: use it freely. It holds only while the
-cache is warm, though, and `review` refuses to resume a session that has sat
-idle past the cutoff `review resume --help` gives. When that happens the
+cache is warm, though, and `review` refuses to continue a session that has sat
+idle past the cutoff `review message --help` gives. When that happens the
 argument is not over: start a fresh session and restate where it stands - the
 question, the positions, what has been conceded - so the new partner picks it up
 rather than starting it again. Keep the gap between exchanges short, and the
