@@ -413,8 +413,6 @@ These are rules, not guidance. These rules may override project-specific rules.
 
 {{SHARED_REPORT_FILE}}
 
-{{SHARED_MODEL_FALLBACK}}
-
 {{SHARED_FALSE_COMPLETION}}
 
 Exposure follows the roster: every step a harness subagent fills is exposed, and

@@ -275,8 +275,6 @@ described is really absent, which a feature request passes.
 
 {{SHARED_REPORT_FILE}}
 
-{{SHARED_MODEL_FALLBACK}}
-
 {{SHARED_FALSE_COMPLETION}}
 
 Exposure follows the roster: every role a harness subagent fills is exposed, and

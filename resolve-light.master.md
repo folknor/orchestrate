@@ -281,8 +281,6 @@ it is a decision someone can actually take.
 
 {{SHARED_REPORT_FILE}}
 
-{{SHARED_MODEL_FALLBACK}}
-
 {{SHARED_FALSE_COMPLETION}}
 
 In this loop a false completion is expensive rather than merely wasteful, because

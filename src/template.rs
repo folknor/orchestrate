@@ -98,8 +98,8 @@ const SHARED: &[(&str, &str)] = &[
          reproducing a Claude agent's long report word for word is what the model\n\
          safeguards have flagged as `reasoning_extraction`: the copy is refused partway,\n\
          leaving a truncated file, and the harness then switches the session to a\n\
-         fallback model (see the next section). Researching and reporting have not been\n\
-         flagged; the copy has.\n\
+         fallback model. Researching and reporting have not been flagged; the copy\n\
+         has.\n\
          \n\
          So the brief names the path, says to write the whole report there, and says to\n\
          reply with nothing but `Report written to <path>.` once it is. The report\n\
@@ -115,19 +115,6 @@ const SHARED: &[(&str, &str)] = &[
          A Claude report that goes missing or arrives truncated is never recovered by\n\
          asking its author to write it again, and never by the orchestrator\n\
          reconstructing it. Launch a fresh agent on the same brief.",
-    ),
-    (
-        "SHARED_MODEL_FALLBACK",
-        "## A silent model fallback is reported to the user\n\
-         \n\
-         When a model's safeguards refuse a turn, the harness may switch the session to\n\
-         a fallback model and carry on, and every agent launched afterward runs on the\n\
-         fallback too. Nothing stops; the only trace is a system note naming a different\n\
-         model from the one the session started on, or a subagent's notice that it is\n\
-         now on another one. The roster the user set no longer holds from that moment.\n\
-         When you see it, tell the user at once, naming both models and what was running\n\
-         when it happened, and carry on: the report does not pause the work, and whether\n\
-         the fallback is acceptable is the user's call to make when they read it.",
     ),
     (
         "SHARED_LAUNCH",
@@ -889,10 +876,10 @@ pub(crate) mod tests {
         }
     }
 
-    /// Every loop that launches Claude agents carries the report-file rule and
-    /// the fallback rule. Spar is exempt: its only partner is a codex session.
+    /// Every loop that launches Claude agents carries the report-file rule.
+    /// Spar is exempt: its only partner is a codex session.
     #[test]
-    fn every_loop_carries_the_report_and_fallback_rules() {
+    fn every_loop_carries_the_report_file_rule() {
         let mut loops: Vec<String> = [
             crate::RESOLVE_SPEC,
             crate::RESOLVE_FULL,
@@ -905,12 +892,10 @@ pub(crate) mod tests {
             loops.push(emit(crate::HUNT, mode));
         }
         for doc in loops {
-            for heading in [
-                "## A Claude agent writes its own report to disk",
-                "## A silent model fallback is reported to the user",
-            ] {
-                assert!(doc.contains(heading), "missing {heading:?}");
-            }
+            assert!(
+                doc.contains("## A Claude agent writes its own report to disk"),
+                "missing the report-file rule"
+            );
         }
     }
 

@@ -267,8 +267,6 @@ worth recording.
 
 {{SHARED_REPORT_FILE}}
 
-{{SHARED_MODEL_FALLBACK}}
-
 {{SHARED_FALSE_COMPLETION}}
 
 A hunt gets off lightly here, because hunters write nothing but their own reports:

@@ -749,9 +749,6 @@ agent's long report word for word; no research or reporting turn was refused.
   stage 4 to read instead of being restated in its brief. Stage 4 is told to
   leave it out of its commit, and the orchestrator deletes it once the stage
   lands.
-- **`SHARED_MODEL_FALLBACK`:** the orchestrator reports a fallback to the user
-  the moment it sees one, naming both models, and carries on. The roster no
-  longer holds from that point, and nothing else would surface it.
 
-A test fails the build if any loop lacks either rule. `spar` carries neither: its
+A test fails the build if any loop lacks the rule. `spar` does not carry it: its
 partner is a codex session, and it launches no Claude agent.
