@@ -132,9 +132,9 @@ const SHARED: &[(&str, &str)] = &[
          `run_in_background: true` and `timeout: 18000000`, which is five hours in\n\
          milliseconds. Both parameters, on every such call, with no exceptions.\n\
          \n\
-         This works around the Claude harness. It stops a background command once\n\
+         This works around the Claude harness. It kills a background command once\n\
          that command's timeout runs out, and a call that leaves `timeout` unset gets\n\
-         a default that a `review` run or a `flush 3300` can outlive. A run stopped\n\
+         a default that a `review` run or a `flush 3300` can outlive. A run killed\n\
          that way has not finished and has not failed; its work is cut off partway.\n\
          Five hours is not a budget for the run. It is a ceiling set high enough that\n\
          the harness never reaches it. The harness caps `timeout` at two hours unless\n\

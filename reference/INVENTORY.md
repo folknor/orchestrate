@@ -755,7 +755,7 @@ partner is a codex session, and it launches no Claude agent.
 
 ## `review` and `orchestrate flush` calls set a five-hour timeout (ruled 2026-09-30)
 
-The Claude harness stops a background Bash command once its timeout runs out,
+The Claude harness kills a background Bash command once its timeout runs out,
 and a call that leaves `timeout` unset gets a default that a long `review` run
 or a `flush 3300` can outlive. Its tool description also misstates the ceiling:
 the real cap is two hours unless the user raises it with an environment
