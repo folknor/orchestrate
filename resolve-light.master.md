@@ -279,6 +279,8 @@ it is a decision someone can actually take.
 - **Keep a rolling `orchestrate flush 3300` in the background** to hold the
   prompt cache alive across a long session, and restart it when it exits.
 
+{{SHARED_BASH_TIMEOUT}}
+
 {{SHARED_REPORT_FILE}}
 
 {{SHARED_FALSE_COMPLETION}}

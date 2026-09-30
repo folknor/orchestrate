@@ -273,6 +273,8 @@ described is really absent, which a feature request passes.
   sanction to edit the settled-decisions text in `AGENTS.md`.
 - **Markdown never commits alone.** It rides with the code change it describes.
 
+{{SHARED_BASH_TIMEOUT}}
+
 {{SHARED_REPORT_FILE}}
 
 {{SHARED_FALSE_COMPLETION}}

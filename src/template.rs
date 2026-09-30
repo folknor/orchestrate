@@ -118,9 +118,31 @@ const SHARED: &[(&str, &str)] = &[
     ),
     (
         "SHARED_LAUNCH",
-        "Launch in the background, one Bash call, the prompt piped in on stdin -\n\
-         `echo ... | review` being the one sanctioned exception to the repo's no-pipes\n\
-         rule - and nothing before or after it.",
+        "Launch in the background with the five-hour timeout (see below), one Bash\n\
+         call, the prompt piped in on stdin - `echo ... | review` being the one\n\
+         sanctioned exception to the repo's no-pipes rule - and nothing before or after\n\
+         it.",
+    ),
+    (
+        "SHARED_BASH_TIMEOUT",
+        "## Every `review` and `orchestrate flush` call sets a five-hour timeout\n\
+         \n\
+         Every Bash call that runs `review` - a fresh launch or a `review message` -\n\
+         and every Bash call that runs `orchestrate flush` sets both\n\
+         `run_in_background: true` and `timeout: 18000000`, which is five hours in\n\
+         milliseconds. Both parameters, on every such call, with no exceptions.\n\
+         \n\
+         This works around the Claude harness. It stops a background command once\n\
+         that command's timeout runs out, and a call that leaves `timeout` unset gets\n\
+         a default that a `review` run or a `flush 3300` can outlive. A run stopped\n\
+         that way has not finished and has not failed; its work is cut off partway.\n\
+         Five hours is not a budget for the run. It is a ceiling set high enough that\n\
+         the harness never reaches it. The harness caps `timeout` at two hours unless\n\
+         the user raises that cap with an environment variable, and five hours relies\n\
+         on the cap having been raised.\n\
+         \n\
+         This is the only timeout the procedure sets. No other command gets one, an\n\
+         Agent-tool launch takes none, and no run is ever killed for being slow.",
     ),
     (
         "SHARED_INSTRUCTION_FILES",
@@ -825,6 +847,22 @@ pub(crate) mod tests {
             assert!(
                 doc.contains("run `review config`"),
                 "missing review config: {doc}"
+            );
+        }
+    }
+
+    /// Every document launches `review`, so every one carries the harness
+    /// timeout workaround, and none keeps a blanket ban that contradicts it.
+    #[test]
+    fn every_emit_carries_the_bash_timeout_rule() {
+        for doc in every_emit() {
+            assert!(
+                doc.contains("`timeout: 18000000`"),
+                "missing the bash timeout rule"
+            );
+            assert!(
+                !doc.contains("Never set a timeout on anything."),
+                "blanket timeout ban contradicts the rule"
             );
         }
     }

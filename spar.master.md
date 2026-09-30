@@ -173,6 +173,8 @@ reasoning governs your partner: its worth is that it arrives cold, and anything
 that hands it your context instead of the problem spends the gate without
 passing through it.
 
+{{SHARED_BASH_TIMEOUT}}
+
 {{SHARED_CONSTRAINTS}}
 
 They hold regardless of what the work turns out to need, and no finding, no

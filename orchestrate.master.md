@@ -373,7 +373,8 @@ These are rules, not guidance. These rules may override project-specific rules.
   its own priors. Forking also copies the orchestrator's context wholesale, which
   is precisely what step 3 is arranged to avoid.
 
-- Never set a timeout on anything. Never kill a run for being slow.
+- Never set a timeout on anything except the five-hour one below. Never kill a
+  run for being slow.
 
 - Never block waiting on a launched task, and never poll one. Launch it, end the
   turn, and let its completion reach you: a harness-tracked Agent auto-notifies
@@ -410,6 +411,8 @@ These are rules, not guidance. These rules may override project-specific rules.
   wrong - stuck, thrashing, anything - you do not act on that belief: write what
   you see in the session, bring the user in, and let the user decide. The longest
   recorded step 4 to date was 2 hours and 40 minutes.
+
+{{SHARED_BASH_TIMEOUT}}
 
 {{SHARED_REPORT_FILE}}
 

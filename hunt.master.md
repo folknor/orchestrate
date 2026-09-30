@@ -265,6 +265,8 @@ worth recording.
 - **Do not tune the template between waves** to chase the findings you wanted.
   One template per hunt, or the waves are not comparable.
 
+{{SHARED_BASH_TIMEOUT}}
+
 {{SHARED_REPORT_FILE}}
 
 {{SHARED_FALSE_COMPLETION}}

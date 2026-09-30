@@ -752,3 +752,28 @@ agent's long report word for word; no research or reporting turn was refused.
 
 A test fails the build if any loop lacks the rule. `spar` does not carry it: its
 partner is a codex session, and it launches no Claude agent.
+
+## `review` and `orchestrate flush` calls set a five-hour timeout (ruled 2026-09-30)
+
+The Claude harness stops a background Bash command once its timeout runs out,
+and a call that leaves `timeout` unset gets a default that a long `review` run
+or a `flush 3300` can outlive. Its tool description also misstates the ceiling:
+the real cap is two hours unless the user raises it with an environment
+variable. The user has raised it to six. The automatic backgrounding of a
+foreground command after two minutes is a separate behaviour and is not what
+this addresses.
+
+- **`SHARED_BASH_TIMEOUT`:** every Bash call running `review`, a fresh launch
+  or a `review message`, and every Bash call running `orchestrate flush`, sets
+  `run_in_background: true` and `timeout: 18000000`. Five hours sits under the
+  raised cap and well above the longest recorded step. It is a ceiling set high
+  enough that the harness never reaches it, not a budget for the run.
+- **All five masters carry it**, `spar` included, since every procedure
+  launches `review`. `SHARED_LAUNCH` points at it, so each launch site names
+  the timeout.
+- **The spec loop's blanket "never set a timeout on anything" now makes an
+  exception for it.** Nothing else gets a timeout, and no run is killed for
+  being slow.
+
+A test fails the build if any emitted document lacks the rule or keeps the
+blanket ban.
