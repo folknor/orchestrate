@@ -18,9 +18,9 @@ over disjoint scopes, one review, one green pass, one commit per wave.
 | Role | Who | Runs |
 |---|---|---|
 | Orchestrator | Main session | The formatter, the commits, and the notes |
-| Fixer | One fresh agent per scope, background | Narrow scoped tests only, or the full gate when it is the wave's only fixer |
-| Reviewer | One fresh agent per wave, background | Anything except the full gate |
-| Green agent | One fresh agent per wave, background | The full gate, once per wave |
+| Fixer | One fresh agent per scope, background | Nothing, or the full gate when it is the wave's only fixer |
+| Reviewer | One fresh agent per wave, background | Nothing. Reads the diff and edits |
+| Green agent | One fresh agent per wave, background | The full gate, repeatedly, until green |
 | Adjudicator | One fresh agent per fork, background | Anything, including commits |
 
 {{SHARED_FORK_BAN}}
@@ -66,8 +66,8 @@ workspace-write profile and launches as
 is for a reviewer the user wants reporting rather than fixing, which is a
 different job from the one step 3 describes. The tree rules every role carries,
 however it is launched, are this loop's: disjoint footprints, no formatter, no
-full gate outside a single-fixer wave, no commits, and a failure outside its own
-files left alone.
+test or build run outside the green agent and a single-fixer wave, no commits,
+and a failure outside its own files left alone.
 
 {{SHARED_REVIEW}}
 
@@ -98,9 +98,9 @@ brief - pass only what the agent cannot see for itself:
 Tell each fixer how to validate, because the default a capable agent reaches for
 - run the suite, get it green - is the wrong move in a wave and an expensive one:
 
-- **Narrow, scoped commands, and rarely.** A single module- or package-scoped
-  test run is the ceiling, and most changes do not need even that. The full gate
-  belongs to the green agent at step 5.
+- **No tests and no builds.** The tree is red from wave-mates, so a run proves
+  nothing about the fixer's own change, and it contends with every other fixer
+  for the machine. The green agent's gate at step 5 is the wave's only test run.
 - **A failure outside its own files is not its failure.** It is a wave-mate's
   work in flight. Leave it alone: do not fix it, do not work around it, and do
   not read it as evidence that its own change is wrong. Mention it in the report
@@ -108,8 +108,8 @@ Tell each fixer how to validate, because the default a capable agent reaches for
 
 **The exception is a wave with a single fixer.** With no wave-mates, the tree is
 the fixer's alone, so it may run the project's full unscoped gate as often as it
-needs and should report the gate green. Formatting and commits are still the
-orchestrator's.
+needs, and nothing narrower, and should report the gate green. Formatting and
+commits are still the orchestrator's.
 
 {{SHARED_LAUNCH}}
 
@@ -134,6 +134,10 @@ One fresh reviewer, per the roster, over the whole changeset the wave produced.
 It reviews critically and fixes what it finds, and it adjudicates any enumerated
 fork the fixers surfaced (see Adjudication).
 
+The reviewer does not build or test. A suspected compile break or failing test
+goes in its report for the green agent. Reviewing means reading; re-verifying is
+the gate's job, and the gate runs next.
+
 ### 4. Format
 
 The orchestrator runs the project's formatter. Not an agent, and not as part of
@@ -152,12 +156,16 @@ reported and the reviewer has not yet started.
 
 ### 5. Launch the green agent
 
-One fresh green agent, per the roster, which runs the project's full unscoped
-gate **once** and fixes the fallout to green.
+One fresh green agent, per the roster. Its brief carries whatever the reviewer
+reported as a suspected break.
 
-This is the only full gate in the wave, bar a lone fixer's own runs. The
-orchestrator does not re-run it to confirm the result, the reviewer does not run
-it, and the fixers of a multi-fixer wave do not run it.
+The green agent loops: run the project's full unscoped gate, fix everything it
+reports, and run the full gate again, until green. It never runs a scoped or
+filtered test command. Between gate runs it only reads and edits.
+
+These are the only test runs in the wave, bar a lone fixer's own gates. The
+orchestrator does not re-run the gate to confirm the result, the reviewer does
+not run it, and the fixers of a multi-fixer wave do not run it.
 A confirming re-run costs minutes and fan noise to learn what the agent just
 reported.
 
@@ -197,10 +205,14 @@ verifies.
 Stated to every fixer and every reviewer:
 
 - Never run the formatter.
-- Never run the full gate. A narrow scoped test run is allowed, and should be
-  rare. The one exception is the fixer of a single-fixer wave, which may run it.
+- Never run a test or a build. The one exception is the fixer of a single-fixer
+  wave, which may run the full gate.
 - Never commit.
-- Never edit the findings documents.
+- Never add, close or reword a finding in the findings documents. That is the
+  orchestrator's. The green agent, and the fixer of a single-fixer wave, may make
+  whatever edit the gate demands in any file, findings documents included - a
+  lint hit, a header, a typo. Where the project's formatter does not cover
+  them, a lint failure there is only ever cleared by hand.
 
 {{SHARED_STALE_DIAGNOSTICS}}
 
