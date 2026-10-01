@@ -179,13 +179,14 @@ material, never alongside the durable documents that other work cites as true.
 The heading is `## <PREFIX>-<NNN> - <title>`, the number zero-padded to three
 digits and the prefix naming the document rather than the hunt - `## BUG-014 -
 Retry loop drops the last error`. Every document a hunt files gets a prefix of
-its own, so no two IDs in the project ever collide.
+its own, so no two IDs filed by one hunt ever collide.
 
-An ID is how a fix pass, a commit message, a code comment and a later hunt refer
-to the same finding without quoting its title, which will be paraphrased the
-first time anyone retypes it.
+An ID is how the fix pass and its commit messages refer to the same finding
+without quoting its title, which will be paraphrased the first time anyone
+retypes it. It lives only as long as its document: the next hunt numbers its own
+findings from scratch, so the same ID will name a different finding later.
 
-### Every document opens with these four rules, verbatim
+### Every document opens with these rules, verbatim
 
 ```
 1. An entry is removed entirely when completely resolved. No historical record
@@ -196,6 +197,10 @@ first time anyone retypes it.
    claim touches a documented contract, the relevant `reference/` or `docs/`
    page - before the entry is removed, so the finding is not hunted again.
 4. Once all findings are resolved, the file gets deleted.
+5. Finding IDs are never written into the code or other documents. They are
+   stable only until this document is drained; the next hunt writes new ones,
+   and they are never deduplicated through git history. Carry the context
+   inline instead.
 ```
 
 They are the document's own operating rules, addressed to whoever works it down,
@@ -203,7 +208,9 @@ so they are copied into the file rather than left in this procedure where that
 reader will never see them. Rule 3 is the load-bearing one: a finding that was
 looked at and rejected leaves no trace unless something is written at the site,
 so the next hunt over that scope reports it again, and the pass after that pays
-to adjudicate it again. The comment at the site is what ends the cycle.
+to adjudicate it again. The comment at the site is what ends the cycle. Rule 5
+keeps that comment readable: an ID in it points at an entry that is gone, and
+after the next hunt at a different finding wearing the same number.
 
 The orchestrator's discipline at this stage is almost entirely negative:
 

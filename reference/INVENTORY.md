@@ -408,11 +408,12 @@ and landed with the mode split:
   readings.
 - **Every finding carries a stable ID**, `## <PREFIX>-<NNN> - <title>`, the
   prefix naming the document rather than the mode so IDs cannot collide across a
-  project's documents. Each document opens with four operating rules copied in
+  hunt's documents. Each document opens with its operating rules copied in
   verbatim: resolved entries are removed entirely, IDs are never reused and
   removal leaves a gap, an entry rejected or adjudicated against owes comments at
-  the code sites it names before removal, and the file is deleted once it is
-  empty. The rules live in the file rather than in this procedure because they
+  the code sites it names before removal, the file is deleted once it is empty,
+  and IDs are never written into code or other documents, because the next hunt
+  numbers from scratch and nothing deduplicates IDs through git history. The rules live in the file rather than in this procedure because they
   address whoever works the document down, who will never read the procedure.
   The third is the load-bearing one: without a comment at the site, a rejected
   finding is re-reported by the next hunt and re-adjudicated by the pass after.
