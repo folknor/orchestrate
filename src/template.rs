@@ -289,9 +289,9 @@ const SHARED: &[(&str, &str)] = &[
     ),
     (
         "SHARED_HUNT_READING",
-        "- **Smallness is not a filter.** Every finding here is individually minor and\n  \
-         that is the point; the aggregate is what costs. Do not drop one because it\n  \
-         looks too small to write down, and do not rank them for us.\n\
+        "- **Smallness is not a filter.** Many findings here are minor one at a time,\n  \
+         and the aggregate is what costs. Do not drop one because it looks too small\n  \
+         to write down, and do not rank them for us.\n\
          - **Say whether the fixed version can be enforced, and by what.** A one-off\n  \
          tidy-up of scattered values decays back to scattered; a rule that the build\n  \
          runs does not. So for each finding, say whether the consolidated version\n  \
@@ -503,7 +503,7 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
         "One line of it has to be read in this mode's terms, and say so when you state\n\
          the block. Preferring structural opportunities over micro-optimisations means\n\
          do not spend the hunt making a loop faster. It does not mean passing over a\n\
-         small finding, because every finding this mode asks for is small on its own -\n\
+         small finding, because much of what this mode asks for is small on its own -\n\
          the aggregate is the structural problem, and a hunter that filters for\n\
          significance one finding at a time returns an empty report from a scope full of\n\
          them.",
@@ -553,19 +553,26 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          > 5. **Policy invented per call site.** One rule implemented independently\n\
          >    wherever it was needed: retry and backoff, timeout budgets, cleanup on the\n\
          >    error path, how a value coming off the wire or out of storage is validated\n\
-         >    and what an unrecognised one does. With them the ambient dependencies\n\
-         >    reached directly from production logic that should have been handed them -\n\
-         >    the clock, randomness, identifier generation, the environment, the working\n\
-         >    directory - since that is usually what makes tests need the environment in\n\
-         >    the first place. Shared mutable state in production code belongs here too:\n\
-         >    state whose safety rests on the order calls happen to be made in today\n\
-         >    rather than on anything structural, a lock held across a suspension or a\n\
-         >    blocking call, an invariant maintained by two writers who have never been\n\
-         >    introduced. Also in this group: resources that can grow without bound when\n\
-         >    something upstream misbehaves, and secrets or personal data that reach logs\n\
-         >    or diagnostic output.\n\
+         >    and what an unrecognised one does.\n\
          >\n\
-         > 6. **Code that is no longer load-bearing.** Modules, functions, flags and\n\
+         > 6. **Ambient dependencies production logic should have been handed.** The\n\
+         >    clock, randomness, identifier generation, the environment, the working\n\
+         >    directory, reached directly from production logic, since that is usually\n\
+         >    what makes tests need the environment in the first place.\n\
+         >\n\
+         > 7. **Shared state and locking whose safety is not structural.** Shared\n\
+         >    mutable state in production code whose safety rests on the order calls\n\
+         >    happen to be made in today rather than on anything structural, a lock held\n\
+         >    across a suspension or a blocking call, an invariant maintained by two\n\
+         >    writers who have never been introduced.\n\
+         >\n\
+         > 8. **Unbounded growth.** Resources that can grow without bound when\n\
+         >    something upstream misbehaves.\n\
+         >\n\
+         > 9. **Secrets or personal data in diagnostic output.** Secrets or personal\n\
+         >    data that reach logs or diagnostic output.\n\
+         >\n\
+         > 10. **Code that is no longer load-bearing.** Modules, functions, flags and\n\
          >    configuration keys that nothing reads; a switch that has had one value\n\
          >    since it was added; a script or tool superseded by what replaced it and\n\
          >    still sitting beside it; a compatibility path for a version nobody runs.\n\
@@ -575,7 +582,7 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          >    finding above. Say what tells you it is dead, since the cost of being\n\
          >    wrong here is the one deletion nobody can undo by reading.\n\
          >\n\
-         > 7. **Where production code assumes it runs, and what it assumes it may\n\
+         > 11. **Where production code assumes it runs, and what it assumes it may\n\
          >    touch.** Production code, including code that tests share with it.\n\
          >    {{SHARED_HOST_FOOTPRINT}}\n\
          \n\
