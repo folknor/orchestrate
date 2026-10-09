@@ -42,7 +42,7 @@ pub const RESOLVE_FULL: &str = include_str!("../bugs.master.md");
 pub const RESOLVE_LIGHT: &str = include_str!("../resolve-light.master.md");
 
 /// The authoring master for the reconnaissance phase that feeds the bug-hunt
-/// loop. Emitted in one of two modes; see `template::HUNT_DEFECT`.
+/// loop. Emitted in one of the modes in `template::HUNT_MODES`.
 pub const HUNT: &str = include_str!("../hunt.master.md");
 
 /// The authoring master for the design spar that settles a fix shape before code.
@@ -117,25 +117,28 @@ fn emit(
     Ok(Command::Emit { doc, extra })
 }
 
-/// The hunt master in one of its three modes. The procedure is one procedure;
-/// the mode supplies the brief put to the hunters and the sink their reports
-/// land in.
+/// The hunt master in one of its modes. The procedure is one procedure; the
+/// mode supplies the brief put to the hunters and the sink their reports land
+/// in. The mode is required, as `resolve`'s is: no one question is what a bare
+/// hunt obviously means.
 fn parse_hunt(args: &[&str]) -> Result<Command> {
-    let mode = match args.first().copied() {
-        None | Some("defect") => template::HUNT_DEFECT,
-        Some("design") => template::HUNT_DESIGN,
-        Some("hygiene") => template::HUNT_HYGIENE,
-        Some(other) => {
-            bail!("unknown hunt mode: {other} (expected defect, design or hygiene)")
-        }
+    let Some(name) = args.first().copied() else {
+        bail!("hunt: which mode? ({})", hunt_mode_names());
     };
-    if args.len() > 1 {
-        bail!("hunt: expected at most one argument (MODE)");
+    let Some((_, mode)) = template::HUNT_MODES.iter().find(|(n, _)| *n == name) else {
+        bail!("unknown hunt mode: {name} (expected {})", hunt_mode_names());
+    };
+    emit(HUNT, mode, &args[1..])
+}
+
+/// The hunt mode names, as `defect, design or hygiene` prose.
+fn hunt_mode_names() -> String {
+    let names: Vec<&str> = template::HUNT_MODES.iter().map(|(n, _)| *n).collect();
+    match names.split_last() {
+        Some((last, [])) => (*last).to_string(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
     }
-    Ok(Command::Emit {
-        doc: HUNT,
-        extra: mode,
-    })
 }
 
 /// `[SECS]` wall-clock seconds to sleep (default 60).
@@ -155,13 +158,7 @@ fn parse_flush(args: &[&str]) -> Result<Command> {
 /// merged over the standing map.
 fn resolve(doc: &str, start: &Path, extra: &[(&str, &str)]) -> Result<String> {
     let project = config::project_name(start)?;
-    let mut map = template::token_map(&project);
-    for (key, value) in extra {
-        map.insert(key, (*value).to_string());
-    }
-    let doc = template::strip_project_variables(doc);
-    let doc = template::expand_shared(&doc);
-    template::substitute(&doc, &map)
+    template::resolve(doc, &project, extra)
 }
 
 fn print_help() {
@@ -172,15 +169,16 @@ fn print_help() {
          \x20                         MODE is `spec` (an item, spec written first),\n\
          \x20                         `full` (findings, cold review every round plus a\n\
          \x20                         close pass) or `light` (findings, in waves).\n    \
-         orchestrate hunt [MODE]   Emit the reconnaissance loop that feeds `resolve`.\n\
-         \x20                         MODE is `defect` (default), `design` or `hygiene`.\n    \
+         orchestrate hunt MODE     Emit the reconnaissance loop that feeds `resolve`.\n\
+         \x20                         MODE is {}.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
          orchestrate flush [SECS]  Sleep SECS (default 60).\n\n\
          OPTIONS:\n    \
          -h, --help   Print this help.\n\n\
          Emit reads the project name from the nearest brokkr.toml, walking up from the\n\
          working directory. The documents send the agent to `review config` for the\n\
-         providers and profiles available to `review`."
+         providers and profiles available to `review`.",
+        hunt_mode_names()
     );
 }
 
@@ -241,6 +239,19 @@ mod tests {
                 seen.iter().any(|s| s == expected),
                 "scan did not find `orchestrate {expected}`; saw {seen:?}"
             );
+        }
+    }
+
+    #[test]
+    fn hunt_requires_a_mode() {
+        let err = parse(&["hunt"]).expect_err("a bare hunt must be refused");
+        assert!(err.to_string().contains("verification"), "err: {err}");
+    }
+
+    #[test]
+    fn every_hunt_mode_parses() {
+        for (name, _) in template::HUNT_MODES {
+            parse(&["hunt", name]).expect("a listed mode parses");
         }
     }
 

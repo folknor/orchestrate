@@ -485,6 +485,47 @@ defects the error and test questions turn up on the way - a failure being
 swallowed right now is a defect, not hygiene, and belongs where the bugs loop
 sees it.
 
+## A fourth hunt mode, verification (ruled 2026-10-09)
+
+`orchestrate hunt verification` asks: where do the tests, checks and the
+machinery that runs them give a misleading account of what the code does, get
+in each other's way, or cost more every run than they need to. It took hygiene's
+questions on tests that prove nothing and on guards and claims, and it carries
+problems met in more than one project that hygiene had no words for. Those are
+process-wide state shared by tests merged into one binary, sleeping out real
+timeouts, a harness layout that starts every test binary for one focused run,
+test files nothing compiles, fixtures leaking into the next test, a generated
+file rewritten with identical bytes, tests invoking the build tool for a sibling
+binary under another profile, and tests writing into `target/` or another tool's
+ignored directory.
+
+It was sparred against folding each problem into the hygiene question whose
+thesis it fits: a write into another tool's directory is a location with two
+owners, a test building its own binary is a second implementation of the
+channel that produces binaries. **The fold connects the explanations without
+connecting the search.** A hunter under "one value, one owner" follows
+definitions, and never traces a directory's lifecycle or which artifact a test
+actually ran. The verification hunter follows one trail: does this test run,
+under the configuration it names, against the intended artifact, with
+controlled inputs and isolated state, and at what cost.
+
+Rulings:
+
+- **Every problem stays named.** Each line of a brief exists because the problem
+  it names recurred, and hunters are not trusted to infer one from a broader
+  heading. The move relocated items; it did not reword any into a category.
+- **Split by subject where a question covers both.** Ambient dependencies,
+  order-dependent shared state and host assumptions stay in hygiene for
+  production code and appear in verification for tests, fixtures, harnesses and
+  the build. The host-and-footprint list is held once, as
+  `SHARED_HOST_FOOTPRINT`, and each brief states its own subject in front of it
+  so the two copies cannot drift.
+- **One mechanism, one entry, across documents.** Two modes can now find the
+  same helper from either side, so the hunt master tells the filer to check
+  every standing findings document before adding an entry.
+- **The hunt mode is required**, as `resolve`'s is. With four modes, no one of
+  them is the obvious thing a bare `orchestrate hunt` means.
+
 ## The loops become `resolve`, in three modes (ruled 2026-09-20)
 
 `bugs` is gone as a verb, the spec loop is no longer a nameless default, and both

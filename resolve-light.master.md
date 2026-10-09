@@ -9,7 +9,7 @@ over disjoint scopes, one review, one green pass, one commit per wave.
 
 | Token | Meaning | Example |
 |---|---|---|
-| `{{FINDING_DOCS}}` | The documents this loop consumes, which a hunt filed | `notes/consolidations.md`, `notes/structural.md`, `notes/hygiene.md`, `notes/bugs.md` |
+| `{{FINDING_DOCS}}` | The documents this loop consumes, which a hunt filed | `notes/consolidations.md`, `notes/structural.md`, `notes/hygiene.md`, `notes/verification.md`, `notes/bugs.md` |
 
 {{SHARED_GATE_NOTE}}
 

@@ -271,15 +271,58 @@ const SHARED: &[(&str, &str)] = &[
          procedure is meant to arrive with exactly what its document gives it and\n\
          nothing else, and a fork arrives already holding the launcher's conclusions.",
     ),
+    (
+        "SHARED_HOST_FOOTPRINT",
+        "Host configuration taken for granted rather than detected or handed in: core\n\
+         count and cache or NUMA topology, a home or install layout, absolute paths, a\n\
+         sibling checkout beside this one, the running user and its permissions, kernel\n\
+         features and versions, locale, timezone, and filesystem behaviour such as mtime\n\
+         resolution or case sensitivity. Say what happens on a host that differs - a\n\
+         refusal, a wrong answer, or a silent degradation nobody notices. And writes\n\
+         outside the locations it owns: files dropped into the build output directory,\n\
+         another tool's cache or state directory, or any other ignored folder because\n\
+         version control will not show them there. An ignored directory is not a\n\
+         scratch area. It belongs to whatever tool created it, and writes into it\n\
+         collide with that tool, survive its cleanup or are destroyed by it, and leave\n\
+         state no review ever sees. Name the location each write should use instead and\n\
+         who owns it.",
+    ),
+    (
+        "SHARED_HUNT_READING",
+        "- **Smallness is not a filter.** Every finding here is individually minor and\n  \
+         that is the point; the aggregate is what costs. Do not drop one because it\n  \
+         looks too small to write down, and do not rank them for us.\n\
+         - **Say whether the fixed version can be enforced, and by what.** A one-off\n  \
+         tidy-up of scattered values decays back to scattered; a rule that the build\n  \
+         runs does not. So for each finding, say whether the consolidated version\n  \
+         could be held mechanically - by a lint or text rule, a structural or\n  \
+         dependency rule, a check wired into the build, a type or signature that\n  \
+         makes the bad spelling unrepresentable, or a test - and if it cannot be,\n  \
+         say that too. This project's existing enforcement rules are worth reading\n  \
+         first: each one is a finding of this kind that somebody already paid for,\n  \
+         and they show what this build is able to enforce.",
+    ),
 ];
 
-/// The mode-specific half of `hunt.master.md`. One hunt procedure serves two
-/// questions - what is wrong, and what is in the wrong shape or place - and the
+/// Every hunt mode, by the name `orchestrate hunt MODE` takes. The one list the
+/// parser, the help text and the tests read, so a mode cannot be added to one
+/// of them and missed by another.
+pub const HUNT_MODES: &[(&str, &[(&str, &str)])] = &[
+    ("defect", HUNT_DEFECT),
+    ("design", HUNT_DESIGN),
+    ("hygiene", HUNT_HYGIENE),
+    ("verification", HUNT_VERIFICATION),
+];
+
+/// The mode-specific half of `hunt.master.md`. One hunt procedure serves
+/// several questions - what is wrong, what is in the wrong shape or place, what
+/// has more than one owner, what makes the evidence untrustworthy - and the
 /// only differences are the brief put to the hunters, and how their findings
-/// are consolidated and where they land. Selected by `orchestrate hunt [MODE]`
-/// and merged over the ordinary token map.
+/// are consolidated and where they land. Selected by `orchestrate hunt MODE`
+/// and merged over the ordinary token map. A mode's values may carry
+/// `{{SHARED_*}}` tokens, expanded like the master's own.
 ///
-/// The two are never run as one hunt with both briefs. A hunter given both
+/// The modes are never run as one hunt with two briefs. A hunter given both
 /// returns defects: a defect is concrete and a structural claim is an argument,
 /// and a reader under a mixed brief takes the cheaper of the two.
 pub const HUNT_DEFECT: &[(&str, &str)] = &[
@@ -437,21 +480,23 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
 ];
 
 /// The hygiene half: values with more than one owner, channels with more than
-/// one implementation, and rules the repository states but does not enforce.
-/// Kept apart from `HUNT_DESIGN` because its findings are individually small and
-/// lose every contest with a structural argument when the two share a brief.
+/// one implementation, policy reinvented per call site, and what production code
+/// assumes about its host. Kept apart from `HUNT_DESIGN` because its findings
+/// are individually small and lose every contest with a structural argument
+/// when the two share a brief.
 pub const HUNT_HYGIENE: &[(&str, &str)] = &[
     ("HUNT_MODE", "hygiene-hunt"),
     (
         "HUNT_PURPOSE",
         "The standing procedure for producing a hygiene reading of a codebase: the values\n\
          that have more than one owner, the channels that have more than one\n\
-         implementation, and the rules the repository states but does not enforce. Its\n\
-         findings are small one at a time and heavy in aggregate - an endpoint spelled in\n\
-         four places, a check that quietly stopped checking - which is why they get a\n\
-         hunt of their own rather than a corner of another one. Like the other modes it\n\
-         is the phase before something that lands commits, and for these findings that is\n\
-         usually `orchestrate resolve light` or `orchestrate resolve full`.",
+         implementation, the policy reinvented wherever it was needed, and what the code\n\
+         assumes about the host it runs on. Its findings are small one at a time and\n\
+         heavy in aggregate - an endpoint spelled in four places, a retry loop written\n\
+         three ways - which is why they get a hunt of their own rather than a corner of\n\
+         another one. Like the other modes it is the phase before something that lands\n\
+         commits, and for these findings that is usually `orchestrate resolve light` or\n\
+         `orchestrate resolve full`.",
     ),
     (
         "HUNT_POSTURE_NOTE",
@@ -465,7 +510,7 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
     ),
     (
         "HUNT_BRIEF",
-        "> Eight things, per scope:\n\
+        "> Per scope:\n\
          >\n\
          > 1. **One value, one owner.** Values that are spelled at more than one site\n\
          >    instead of being defined once and read: environment variables, tunable\n\
@@ -505,43 +550,22 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          >    of swallowing - code that aborts the process on input some caller or\n\
          >    operator controls, where a refusal was owed instead.\n\
          >\n\
-         > 5. **Tests that prove nothing.** Two shapes. Tests that depend on the\n\
-         >    environment they run in rather than on anything this repository builds -\n\
-         >    utilities that happen to be installed, a language runtime, the host's\n\
-         >    shell, the network, the wall clock, one developer's directory layout - or\n\
-         >    that assert something about a development environment which production\n\
-         >    does not share. And tests that cannot fail: an assertion both of whose\n\
-         >    sides come from the same place, a setup step that silently does nothing, a\n\
-         >    test that names a configuration it is not actually running under. A test\n\
-         >    that cannot fail is worse than no test, because it reads as coverage.\n\
-         >\n\
-         > 6. **Guards and claims that have stopped holding.** Checks that fail open:\n\
-         >    anything keyed on a name - a path, a pattern, an environment variable, an\n\
-         >    entry in a list - that becomes a silent no-op when the name stops matching\n\
-         >    what it was written for, and reports nothing when it does. And claims\n\
-         >    nothing enforces: invariants asserted in comments, in durable\n\
-         >    documentation, or in a commit message, where nothing in the build would\n\
-         >    notice them becoming false. Say which of those are checkable, and which\n\
-         >    are false today. Documentation that restates a list the code generates is\n\
-         >    the same finding in another medium.\n\
-         >\n\
-         > 7. **Policy invented per call site.** One rule implemented independently\n\
+         > 5. **Policy invented per call site.** One rule implemented independently\n\
          >    wherever it was needed: retry and backoff, timeout budgets, cleanup on the\n\
          >    error path, how a value coming off the wire or out of storage is validated\n\
          >    and what an unrecognised one does. With them the ambient dependencies\n\
-         >    reached directly from logic that should have been handed them - the clock,\n\
-         >    randomness, identifier generation, the environment, the working directory\n\
-         >    - since that is usually what makes the tests in question 5 need the\n\
-         >    environment in the first place. Shared mutable state belongs here too:\n\
+         >    reached directly from production logic that should have been handed them -\n\
+         >    the clock, randomness, identifier generation, the environment, the working\n\
+         >    directory - since that is usually what makes tests need the environment in\n\
+         >    the first place. Shared mutable state in production code belongs here too:\n\
          >    state whose safety rests on the order calls happen to be made in today\n\
          >    rather than on anything structural, a lock held across a suspension or a\n\
          >    blocking call, an invariant maintained by two writers who have never been\n\
          >    introduced. Also in this group: resources that can grow without bound when\n\
-         >    something upstream misbehaves, secrets or personal data that reach logs or\n\
-         >    diagnostic output, and test-only shortcuts that production code can still\n\
-         >    reach.\n\
+         >    something upstream misbehaves, and secrets or personal data that reach logs\n\
+         >    or diagnostic output.\n\
          >\n\
-         > 8. **Code that is no longer load-bearing.** Modules, functions, flags and\n\
+         > 6. **Code that is no longer load-bearing.** Modules, functions, flags and\n\
          >    configuration keys that nothing reads; a switch that has had one value\n\
          >    since it was added; a script or tool superseded by what replaced it and\n\
          >    still sitting beside it; a compatibility path for a version nobody runs.\n\
@@ -550,21 +574,14 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          >    through refactors, cited as precedent, and counted as a site in every\n\
          >    finding above. Say what tells you it is dead, since the cost of being\n\
          >    wrong here is the one deletion nobody can undo by reading.\n\
+         >\n\
+         > 7. **Where production code assumes it runs, and what it assumes it may\n\
+         >    touch.** Production code, including code that tests share with it.\n\
+         >    {{SHARED_HOST_FOOTPRINT}}\n\
          \n\
-         Three things about how to read all eight:\n\
+         Three things about how to read all of them:\n\
          \n\
-         - **Smallness is not a filter.** Every finding here is individually minor and\n  \
-           that is the point; the aggregate is what costs. Do not drop one because it\n  \
-           looks too small to write down, and do not rank them for us.\n\
-         - **Say whether the fixed version can be enforced, and by what.** A one-off\n  \
-           tidy-up of scattered values decays back to scattered; a rule that the build\n  \
-           runs does not. So for each finding, say whether the consolidated version\n  \
-           could be held mechanically - by a lint or text rule, a structural or\n  \
-           dependency rule, a check wired into the build, a type or signature that\n  \
-           makes the bad spelling unrepresentable, or a test - and if it cannot be,\n  \
-           say that too. This project's existing enforcement rules are worth reading\n  \
-           first: each one is a finding of this kind that somebody already paid for,\n  \
-           and they show what this build is able to enforce.\n\
+         {{SHARED_HUNT_READING}}\n\
          - **A value that must be duplicated is a finding with an answer, not a\n  \
            non-finding.** Where a cycle, a boundary or a deployment constraint forces a\n  \
            second copy, report it with that reason, and say what keeps the copies in\n  \
@@ -574,22 +591,146 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
         "HUNT_FILING",
         "Findings are consolidated into two documents, however many hunters ran:\n\
          \n\
-         - `notes/hygiene.md` - everything the eight questions asked for, one entry per\n  \
-           value, channel, guard, claim, policy or dead thing, gathering every site that\n  \
-           touches it.\n  \
+         - `notes/hygiene.md` - everything the questions asked for, one entry per\n  \
+           value, channel, policy, dead thing or host assumption, gathering every site\n  \
+           that touches it.\n  \
            Where the entry names an enforcement rule the project could adopt, that goes\n  \
            in the entry rather than in a document of its own: a proposed gate belongs\n  \
            with the finding it mechanises, and separated from it, it becomes a wish\n  \
            list nobody can act on.\n\
          - `notes/bugs.md` - the defects the hunters turned up on the way. Question 4\n  \
-           and question 5 in particular surface real ones; a swallowed failure that is\n  \
-           losing data right now is a defect, not hygiene, and belongs where the bugs\n  \
-           loop will see it.\n\
+           in particular surfaces real ones; a swallowed failure that is losing data\n  \
+           right now is a defect, not hygiene, and belongs where the bugs loop will see\n  \
+           it.\n\
          \n\
          Two documents, not one per hunter and not one per scope. A scope is how the\n\
          reading was divided up, and it is not how the work divides - a value spelled in\n\
          four packages is one entry reported by four hunters, and filing it four times is\n\
          how it gets consolidated four ways. Deduplicate across the whole hunt.",
+    ),
+];
+
+/// The verification half: whether the tests, the checks and the machinery that
+/// runs them give a true account of the code, and what they cost per run. Kept
+/// apart from `HUNT_HYGIENE` so one hunter follows the whole trail from a test
+/// file to the artifact it ran against, rather than meeting its pieces under
+/// questions that each send it down a different path.
+pub const HUNT_VERIFICATION: &[(&str, &str)] = &[
+    ("HUNT_MODE", "verification-hunt"),
+    (
+        "HUNT_PURPOSE",
+        "The standing procedure for producing a verification reading of a codebase:\n\
+         where the tests, the checks and the machinery that runs them give a misleading\n\
+         account of what the code does, get in each other's way, or cost more every run\n\
+         than they need to. Its findings are small one at a time and heavy in aggregate -\n\
+         a test file nothing compiles, a check that quietly stopped checking, a fixture\n\
+         that sleeps out a real timeout - which is why they get a hunt of their own\n\
+         rather than a corner of another one. Like the other modes it is the phase before\n\
+         something that lands commits, and for these findings that is usually\n\
+         `orchestrate resolve light` or `orchestrate resolve full`.",
+    ),
+    (
+        "HUNT_POSTURE_NOTE",
+        "One line of it has to be read in this mode's terms, and say so when you state\n\
+         the block. Preferring structural opportunities over micro-optimisations means\n\
+         do not spend the hunt making a loop faster. It does not mean passing over a\n\
+         small finding: a never-compiled test file or a generated file rewritten for\n\
+         nothing is small on its own, and a hunter that filters for significance one\n\
+         finding at a time returns an empty report from a scope full of them. Nor does\n\
+         it mean passing over a recurring cost because it is only seconds - the check\n\
+         pays it on every run.",
+    ),
+    (
+        "HUNT_BRIEF",
+        "> Per scope:\n\
+         >\n\
+         > 1. **Tests that prove nothing.** Two shapes. Tests that depend on the\n\
+         >    environment they run in rather than on anything this repository builds -\n\
+         >    utilities that happen to be installed, a language runtime, the host's\n\
+         >    shell, the network, the wall clock, one developer's directory layout - or\n\
+         >    that assert something about a development environment which production\n\
+         >    does not share. And tests that cannot fail: an assertion both of whose\n\
+         >    sides come from the same place, a setup step that silently does nothing, a\n\
+         >    test that names a configuration it is not actually running under. A test\n\
+         >    that cannot fail is worse than no test, because it reads as coverage.\n\
+         >\n\
+         > 2. **Guards and claims that have stopped holding.** Checks that fail open:\n\
+         >    anything keyed on a name - a path, a pattern, an environment variable, an\n\
+         >    entry in a list - that becomes a silent no-op when the name stops matching\n\
+         >    what it was written for, and reports nothing when it does. And claims\n\
+         >    nothing enforces: invariants asserted in comments, in durable\n\
+         >    documentation, or in a commit message, where nothing in the build would\n\
+         >    notice them becoming false. Say which of those are checkable, and which\n\
+         >    are false today. Documentation that restates a list the code generates is\n\
+         >    the same finding in another medium.\n\
+         >\n\
+         > 3. **The test suite as a system.** Question 1 asks whether one test proves\n\
+         >    anything; this one asks what the tests do to each other and to the time\n\
+         >    it takes to run them. State that is process-wide and shared by every test\n\
+         >    in the binary: environment variable writes, global loggers and runtimes\n\
+         >    that the first caller configures for everyone after it, singletons a\n\
+         >    later test cannot reset. That kind of state is sound while each test owns\n\
+         >    its process and stops being sound the day the tests are merged. Tests\n\
+         >    that sleep out real timeouts, leases and poll intervals where a paused or\n\
+         >    injected clock would step past them. Harness and binary layout that makes\n\
+         >    a focused run start every test binary in the package. Test files that\n\
+         >    the build never compiles, because discovery is off and nothing declares\n\
+         >    them, which no coverage report notices. Fixtures that leak a handle, a\n\
+         >    subscription or a child process into the next test. And anything that\n\
+         >    makes the build itself redo work for nothing, such as a generated file\n\
+         >    rewritten with identical bytes and a new mtime, or a check whose cost\n\
+         >    grows faster than the tree. With it, tests that need another binary this\n\
+         >    project builds and get it by invoking the build tool themselves, often\n\
+         >    under a different profile, configuration or feature set from the one\n\
+         >    the standard check builds in. That means a second full build per run, a\n\
+         >    test exercising an artifact other than the one the check produced, and\n\
+         >    contention over the build directory with the run that started it. Say\n\
+         >    how the test should find the binary the standard build already made.\n\
+         >    Say what each one costs per run where you can, since the cost is what\n\
+         >    the fix gets weighed against.\n\
+         >\n\
+         > 4. **What the tests reach that they should have been handed.** The ambient\n\
+         >    dependencies that tests, fixtures and harnesses reach directly - the\n\
+         >    clock, randomness, identifier generation, the environment, the working\n\
+         >    directory. The same dependencies reached directly from production logic\n\
+         >    that should have been handed them, which forces every test of that logic\n\
+         >    to depend on its surroundings. And production values with no injection\n\
+         >    point, which force every test that touches them to accept whatever they\n\
+         >    say and to wait out whatever they mean. Shared mutable state in the test\n\
+         >    machinery: state whose safety rests on the order calls happen to be made\n\
+         >    in today rather than on anything structural, a lock held across a\n\
+         >    suspension or a blocking call, an invariant maintained by two writers who\n\
+         >    have never been introduced. And test-only shortcuts that production code\n\
+         >    can still reach.\n\
+         >\n\
+         > 5. **Where the tests assume they run, and what they assume they may\n\
+         >    touch.** Tests, fixtures, harnesses and the build and check machinery,\n\
+         >    including production code whose behaviour their results depend on.\n\
+         >    {{SHARED_HOST_FOOTPRINT}}\n\
+         \n\
+         Two things about how to read all of them:\n\
+         \n\
+         {{SHARED_HUNT_READING}}",
+    ),
+    (
+        "HUNT_FILING",
+        "Findings are consolidated into two documents, however many hunters ran:\n\
+         \n\
+         - `notes/verification.md` - everything the questions asked for, one entry per\n  \
+           test, guard, claim, fixture, harness or build mechanism, gathering every site\n  \
+           that touches it.\n  \
+           Where the entry names an enforcement rule the project could adopt, that goes\n  \
+           in the entry rather than in a document of its own: a proposed gate belongs\n  \
+           with the finding it mechanises, and separated from it, it becomes a wish\n  \
+           list nobody can act on.\n\
+         - `notes/bugs.md` - the defects the hunters turned up on the way. A test that\n  \
+           cannot fail often stands in front of one: the behaviour it claims to cover\n  \
+           is wrong, and nothing noticed.\n\
+         \n\
+         Two documents, not one per hunter and not one per scope. A scope is how the\n\
+         reading was divided up, and it is not how the work divides - a harness helper\n\
+         used by four packages is one entry reported by four hunters, and filing it four\n\
+         times is how it gets fixed four ways. Deduplicate across the whole hunt.",
     ),
 ];
 
@@ -606,7 +747,8 @@ const HARDCODED: &[(&str, &str)] = &[
     ("BUG_SOURCE", "notes/bugs-*.md"),
     (
         "FINDING_DOCS",
-        "notes/consolidations.md, notes/structural.md, notes/hygiene.md and notes/bugs.md",
+        "notes/consolidations.md, notes/structural.md, notes/hygiene.md, \
+         notes/verification.md and notes/bugs.md",
     ),
     ("CROSS_REPO_SINK", "TODO.md"),
 ];
@@ -638,7 +780,9 @@ pub fn strip_project_variables(doc: &str) -> String {
 /// the same text can be a standalone paragraph in one master and a list item in
 /// another. A token that follows a `- ` bullet marker indents its continuation
 /// lines two further columns, to sit under the bullet's text rather than under
-/// its dash.
+/// its dash. A token inside a blockquote, as in a hunt brief, carries the whole
+/// `>    ` prefix onto every continuation line, blank ones included, so the
+/// snippet stays inside the quote.
 pub fn expand_shared(doc: &str) -> String {
     let mut out = doc.to_string();
     for (token, text) in SHARED {
@@ -649,7 +793,10 @@ pub fn expand_shared(doc: &str) -> String {
             let indent = if prefix.trim_start().starts_with("- ") {
                 format!("{}  ", &prefix[..prefix.len() - prefix.trim_start().len()])
             } else {
-                prefix.chars().take_while(|c| c.is_whitespace()).collect()
+                prefix
+                    .chars()
+                    .take_while(|c| c.is_whitespace() || *c == '>')
+                    .collect()
             };
             let body = if indent.is_empty() {
                 (*text).to_string()
@@ -657,8 +804,10 @@ pub fn expand_shared(doc: &str) -> String {
                 text.lines()
                     .enumerate()
                     .map(|(i, l)| {
-                        if i == 0 || l.is_empty() {
+                        if i == 0 {
                             l.to_string()
+                        } else if l.is_empty() {
+                            indent.trim_end().to_string()
                         } else {
                             format!("{indent}{l}")
                         }
@@ -696,6 +845,18 @@ pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> 
         bail!("unsubstituted token: {}", &out[pos..end]);
     }
     Ok(out)
+}
+
+/// The whole pipeline for one master: strip the authoring section, expand the
+/// shared snippets in the master and in every `extra` value, merge `extra` over
+/// the standing map for `project`, and substitute.
+pub fn resolve(master: &str, project: &str, extra: &[(&str, &str)]) -> Result<String> {
+    let mut map = token_map(project);
+    for (key, value) in extra {
+        map.insert(key, expand_shared(value));
+    }
+    let doc = expand_shared(&strip_project_variables(master));
+    substitute(&doc, &map)
 }
 
 /// Build the full token map from the autodetected project name plus the
@@ -799,8 +960,29 @@ pub(crate) mod tests {
 
     #[test]
     fn embedded_hunt_master_resolves_in_every_mode() {
-        for mode in [HUNT_DEFECT, HUNT_DESIGN, HUNT_HYGIENE] {
+        for (_, mode) in HUNT_MODES {
             assert_resolves_with(crate::HUNT, mode);
+        }
+    }
+
+    /// A snippet embedded in a brief must stay inside the brief's blockquote,
+    /// or the hunter reads the rest of the question as the orchestrator's prose.
+    #[test]
+    fn a_snippet_in_a_brief_stays_quoted() {
+        let out = expand_shared(">    lead\n>    {{SHARED_HOST_FOOTPRINT}}\n\nafter");
+        let quoted: Vec<&str> = out.lines().take_while(|l| !l.is_empty()).collect();
+        assert!(quoted.len() > 2, "snippet did not expand: {out:?}");
+        for line in &quoted {
+            assert!(line.starts_with(">    "), "line left the quote: {line:?}");
+        }
+    }
+
+    /// The host-and-footprint list is the one item both hygiene and
+    /// verification carry, each for its own subject.
+    #[test]
+    fn hygiene_and_verification_both_carry_the_host_footprint() {
+        for mode in [HUNT_HYGIENE, HUNT_VERIFICATION] {
+            assert!(emit(crate::HUNT, mode).contains("NUMA topology"));
         }
     }
 
@@ -813,8 +995,9 @@ pub(crate) mod tests {
             k.sort();
             k
         };
-        assert_eq!(keys(HUNT_DEFECT), keys(HUNT_DESIGN));
-        assert_eq!(keys(HUNT_DEFECT), keys(HUNT_HYGIENE));
+        for (name, mode) in HUNT_MODES {
+            assert_eq!(keys(HUNT_DEFECT), keys(mode), "mode {name}");
+        }
     }
 
     #[test]
@@ -833,7 +1016,7 @@ pub(crate) mod tests {
         .into_iter()
         .map(|m| emit(m, &[]))
         .collect();
-        for mode in [HUNT_DEFECT, HUNT_DESIGN, HUNT_HYGIENE] {
+        for (_, mode) in HUNT_MODES {
             out.push(emit(crate::HUNT, mode));
         }
         out
@@ -926,7 +1109,7 @@ pub(crate) mod tests {
         .into_iter()
         .map(|m| emit(m, &[]))
         .collect();
-        for mode in [HUNT_DEFECT, HUNT_DESIGN, HUNT_HYGIENE] {
+        for (_, mode) in HUNT_MODES {
             loops.push(emit(crate::HUNT, mode));
         }
         for doc in loops {
@@ -938,12 +1121,7 @@ pub(crate) mod tests {
     }
 
     fn emit(master: &str, extra: &[(&str, &str)]) -> String {
-        let doc = expand_shared(&strip_project_variables(master));
-        let mut map = token_map("orchestrate");
-        for (key, value) in extra {
-            map.insert(key, (*value).to_string());
-        }
-        substitute(&doc, &map).expect("master should fully resolve")
+        resolve(master, "orchestrate", extra).expect("master should fully resolve")
     }
 
     /// An embedded master must carry no token the map does not fill, and must

@@ -7,23 +7,24 @@ editing has stopped hunting.
 
 {{SHARED_PREAMBLE}}
 
-## The three modes
+## The modes
 
 The procedure below is one procedure. What changes between modes is the question
 put to the hunters, and how their findings are consolidated and where they land.
 
 | Mode | Command | The question |
 |---|---|---|
-| Defect | `orchestrate hunt` | What in this scope is wrong? |
+| Defect | `orchestrate hunt defect` | What in this scope is wrong? |
 | Design | `orchestrate hunt design` | What in this scope is in the wrong shape, or in the wrong place? |
-| Hygiene | `orchestrate hunt hygiene` | What in this scope has more than one owner, or is claimed rather than enforced? |
+| Hygiene | `orchestrate hunt hygiene` | What in this scope has more than one owner, or rests on an assumption about its host? |
+| Verification | `orchestrate hunt verification` | What makes this scope's tests and checks misleading, entangled, or more expensive than they need to be? |
 
 They are separate hunts, never one hunt carrying two briefs. A hunter asked for
 both a defect question and a structural one returns defects, because a defect is
 concrete and a structural claim is an argument, and a reader under a mixed brief
-takes the cheaper of the two. Hygiene loses the same way from the other end: its
-findings are individually small, so they lose every contest with a finding that
-sounds bigger. Run the one you want.
+takes the cheaper of the two. Hygiene and verification lose the same way from
+the other end: their findings are individually small, so they lose every contest
+with a finding that sounds bigger. Run the one you want.
 
 ## Roles
 
@@ -169,6 +170,17 @@ goes stale.
 Written from the raw reports of step 5, not from the conversation.
 
 {{HUNT_FILING}}
+
+Deduplication does not stop at this hunt's own documents. The modes overlap at
+their edges - a path helper that production and the test harness share can be
+found by a hygiene hunter and a verification hunter alike - so before adding an
+entry, check every standing findings document ({{FINDING_DOCS}}, and any
+`notes/bugs-*.md`) for the same mechanism. One mechanism is one entry: add this
+hunt's account and consequences to the entry already there rather than filing a
+second. A demonstrated defect belongs in a bug document, so where a non-defect
+entry already describes the same mechanism, move its whole account into the bug
+entry and remove it. Two mechanisms that only share a symptom or a location stay
+two entries.
 
 A hunt report is a work document, not a contract: it may be wrong, and the bugs
 loop's fix pass is told to expect that. So it lands with the project's transient

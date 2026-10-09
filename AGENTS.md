@@ -13,12 +13,13 @@ resolves them.
 | `orchestrate.master.md` | `orchestrate resolve spec` | The spec loop. Seven steps per item, verbatim prompts, orchestrator owns every commit. |
 | `bugs.master.md` | `orchestrate resolve full` | The findings loop. Rounds a document down to landed commits, reviewing every round cold, then a close pass over the arc. |
 | `resolve-light.master.md` | `orchestrate resolve light` | The same job in waves: parallel fixers over disjoint footprints, one review, one green pass, one commit per wave. No cold review, no close pass. |
-| `hunt.master.md` | `orchestrate hunt [MODE]` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. Three modes: `defect` (default) asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or is claimed rather than enforced. |
+| `hunt.master.md` | `orchestrate hunt MODE` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. `defect` asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or rests on an assumption about its host, `verification` asks what makes the tests and checks misleading, entangled or needlessly expensive. |
 | `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
 
 `hunt` feeds `resolve full` and `resolve light`. `resolve spec` and `spar` stand
-alone. The `resolve` mode is required: each of the three is a whole procedure, so
-defaulting would hand the caller the wrong workflow to run a session under.
+alone. The `resolve` and `hunt` modes are required: each `resolve` mode is a
+whole procedure and each `hunt` mode a different question, so defaulting would
+hand the caller the wrong workflow to run a session under.
 
 Prose that appears in more than one master lives once in `SHARED` in
 `src/template.rs`, never duplicated into the masters. Edit it there, and every
