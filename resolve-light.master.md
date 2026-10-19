@@ -1,7 +1,8 @@
 # The light resolution loop
 
 Work the findings documents down to landed commits, in waves: parallel fixers
-over disjoint scopes, one review, one green pass, one commit per wave.
+over disjoint scopes, a reconciliation where they collide, one review, one green
+pass, one commit per wave.
 
 {{SHARED_PREAMBLE}}
 
@@ -19,9 +20,9 @@ over disjoint scopes, one review, one green pass, one commit per wave.
 |---|---|---|
 | Orchestrator | Main session | The formatter, the commits, and the notes |
 | Fixer | One fresh agent per scope, background | Nothing, or the full gate when it is the wave's only fixer |
+| Reconciler | One fresh agent per wave that needs one, background | Nothing. Reads the fixers' reports and the diff, rules, and edits |
 | Reviewer | One fresh agent per wave, background | Nothing. Reads the diff and edits |
 | Green agent | One fresh agent per wave, background | The full gate, repeatedly, until green |
-| Adjudicator | One fresh agent per fork, background | Anything, including commits |
 
 {{SHARED_FORK_BAN}}
 
@@ -64,7 +65,7 @@ Every role in this loop edits the tree, so one run through `review` takes a
 workspace-write profile and launches as
 `echo '<brief>' | review -p <profile> --provider <provider>`; a read-only profile
 is for a reviewer the user wants reporting rather than fixing, which is a
-different job from the one step 3 describes. The tree rules every role carries,
+different job from the one step 4 describes. The tree rules every role carries,
 however it is launched, are this loop's: disjoint footprints, no formatter, no
 test or build run outside the green agent and a single-fixer wave, no commits,
 and a failure outside its own files left alone.
@@ -100,7 +101,7 @@ Tell each fixer how to validate, because the default a capable agent reaches for
 
 - **No tests and no builds.** The tree is red from wave-mates, so a run proves
   nothing about the fixer's own change, and it contends with every other fixer
-  for the machine. The green agent's gate at step 5 is the wave's only test run.
+  for the machine. The green agent's gate at step 6 is the wave's only test run.
 - **A failure outside its own files is not its failure.** It is a wave-mate's
   work in flight. Leave it alone: do not fix it, do not work around it, and do
   not read it as evidence that its own change is wrong. Mention it in the report
@@ -128,24 +129,61 @@ fixer's report, and because an agent editing the documents while a sibling agent
 is still reading them is the same collision the disjoint-footprint rule exists to
 prevent.
 
-### 3. Launch the reviewer
+### 3. Launch the reconciler, when the wave needs one
+
+Not every wave does. Launch one when the fixers' reports show either of two
+things: a fork, whether a fixer met it or its entry carried it, or a new owner,
+helper or channel introduced by more than one fixer. Otherwise skip to the
+reviewer. This is routing, read off the reports rather than off the code, so it
+is the orchestrator's call and needs no agent.
+
+One fresh reconciler, per the roster, over the wave as a whole. It is the only
+agent in the wave that sees every fixer's work at once, and it exists because
+parallel fixers each solve their own scope in isolation:
+
+- **It reconciles what the fixers invented in parallel.** Two fixers that each
+  needed a home for a value, a helper for a policy, or a channel for a kind of
+  output will each have made one, and the wave has recreated the very finding it
+  set out to close: one rule, several implementations. The reconciler merges
+  them into one owner and moves every site onto it.
+- **It settles the forks.** The forks the fixers reported, and the ones the
+  entries themselves carry - copies that had already diverged and need a ruling
+  on which spelling wins, a hunt that recorded two readings side by side, a
+  proposed enforcement rule waiting on a yes or no. See Adjudication.
+
+The need is sharpest after a hygiene hunt. Its entries gather every site of one
+value, channel or policy across the codebase, and it records disagreements
+rather than resolving them, because deciding is the judgement a hunt forbids.
+Both are deferred to this step.
+
+Its brief carries, in the orchestrator's own words and never as a pasted copy of
+a fixer's report, what each fixer introduced - every new owner, helper or
+channel, by path - and every fork a fixer reported, enumerated. It reads the
+diff itself.
+
+It edits whatever the reconciliation needs, in any file, and it runs alone, so
+there is no footprint left to collide with. It does not build, test, format or
+commit. When it reports, the orchestrator brings the findings documents in line
+with its rulings: an entry a ruling closed comes out, and one it reopened goes
+back.
+
+### 4. Launch the reviewer
 
 One fresh reviewer, per the roster, over the whole changeset the wave produced.
-It reviews critically and fixes what it finds, and it adjudicates any enumerated
-fork the fixers surfaced (see Adjudication).
+It reviews critically and fixes what it finds.
 
 The brief tells it to critically review all unstaged changes, full stop. Do not
-list who worked on what, which areas to look at hardest, or which findings the
-wave closed. A list steers the reviewer toward what is named, and it skips what
-is not: a reviewer handed a map reviews the map, not the diff. The only things
-the brief may add are the enumerated forks to adjudicate and the rules in What
+list who worked on what, which areas to look at hardest, which findings the
+wave closed, or what the reconciler ruled. A list steers the reviewer toward
+what is named, and it skips what is not: a reviewer handed a map reviews the
+map, not the diff. The only thing the brief may add is the rules in What
 subagents may not do.
 
 The reviewer does not build or test. A suspected compile break or failing test
 goes in its report for the green agent. Reviewing means reading; re-verifying is
 the gate's job, and the gate runs next.
 
-### 4. Format
+### 5. Format
 
 The orchestrator runs the project's formatter. Not an agent, and not as part of
 any other step.
@@ -158,10 +196,11 @@ then re-read their own work and find changes they did not make, in code they did
 own - which reads as a collision, or as their edit having been reverted, and the
 recovery is usually worse than the reflow.
 
-The formatter is safe here, at step 4, precisely because every fixer has
-reported and the reviewer has not yet started.
+The formatter is safe here, at step 5, precisely because every fixer, the
+reconciler if one ran, and the reviewer have reported, and the green agent has not yet
+started.
 
-### 5. Launch the green agent
+### 6. Launch the green agent
 
 One fresh green agent, per the roster. Its brief carries whatever the reviewer
 reported as a suspected break.
@@ -176,7 +215,7 @@ not run it, and the fixers of a multi-fixer wave do not run it.
 A confirming re-run costs minutes and fan noise to learn what the agent just
 reported.
 
-### 6. Commit
+### 7. Commit
 
 The orchestrator commits. One commit per wave, substantive message, on the main
 branch.
@@ -204,12 +243,12 @@ verifies.
   forever, one reasonable-looking wave at a time. So run a wave that is a single
   fixer on a single large finding when one comes up, and run one deliberately if
   several sessions have passed without one. The whole shape still applies: one
-  fixer, then the reviewer, the format, the green agent, the commit. It is a
+  fixer, then the reconciler if it reported a fork, the reviewer, the format, the green agent, the commit. It is a
   narrower wave, not a lighter procedure.
 
 ## What subagents may not do
 
-Stated to every fixer and every reviewer:
+Stated to every fixer, every reconciler and every reviewer:
 
 - Never run the formatter.
 - Never run a test or a build. The one exception is the fixer of a single-fixer
@@ -275,13 +314,14 @@ were, because it adds a hop and claims an ownership that is not there.
 
 ## Adjudication
 
-A fork is settled by the adjudicator named in the roster, never by the user and
-never by the orchestrator.
+A fork is settled by the reconciler at step 3, never by the user and never by
+the orchestrator.
 
 Hand it the options as an enumerated list, `1..N`, already weighed, plus an
-explicit `N+1`: free rein to combine them, to pick something unlisted, to fix a
-critical failure itself, or to hand back with a restart instruction. The
-adjudicator may run any command, make any edit, and commit as it sees fit.
+explicit `N+1`: free rein to combine them, to pick something unlisted, or to fix
+a critical failure itself. Its ruling lands as edits in the tree, which the
+reviewer, the format and the green agent then carry into the wave's commit like
+any other change.
 
 The enumeration is what makes this delegable. A fork handed over as prose becomes
 a request for an opinion; handed over as options with the reasoning already done,

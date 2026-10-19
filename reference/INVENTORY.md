@@ -565,7 +565,9 @@ Codified from a session the user ran by hand. It works the same documents as
 `full` without the per-round cold review by codex or the close pass over the arc,
 and its unit is the wave rather than the round: one to ten fixers launched
 together over **disjoint file footprints**, then the orchestrator updates the
-findings documents, then one reviewer over the whole changeset, then the
+findings documents, then, when a fork or a parallel invention calls for it, one
+reconciler over the wave as a whole, then one
+reviewer over the whole changeset, then the
 orchestrator formats, then one green agent runs the project's full gate exactly
 once, then the orchestrator commits. Ten waves a session is the floor.
 
@@ -584,7 +586,15 @@ What the shape is actually buying, in the order it matters:
   orchestrator confirming it afterwards, not by the reviewer, not by a fixer. The
   fixers get narrow scoped runs, rarely, and are told that a failure outside
   their own files is a wave-mate's work in flight rather than their problem.
-- **The roster is the user's input.** Which agent fills each of the four roles is
+- **Parallel fixers need one agent that sees the whole wave.** Each fixer solves
+  its own scope blind, so two that each needed a home for a value or a helper for
+  a policy each make one, and the wave recreates the finding it set out to close.
+  The reconciler, run alone after the fixers, merges those into one owner and
+  settles every fork - the fixers' and the ones the entries carry, which after a
+  hygiene hunt includes every disagreement the hunt recorded rather than decided.
+  It replaced a separate per-fork adjudicator that could commit mid-wave, and
+  it took fork-settling off the reviewer, whose brief stays bare.
+- **The roster is the user's input.** Which agent fills each role is
   asked before the first wave and carried for the session; a previous session's
   roster is a suggestion to confirm, never a default to assume.
 - **A wave of one is a legitimate wave.** Stated outright, because a loop that
