@@ -134,6 +134,13 @@ One fresh reviewer, per the roster, over the whole changeset the wave produced.
 It reviews critically and fixes what it finds, and it adjudicates any enumerated
 fork the fixers surfaced (see Adjudication).
 
+The brief tells it to critically review all unstaged changes, full stop. Do not
+list who worked on what, which areas to look at hardest, or which findings the
+wave closed. A list steers the reviewer toward what is named, and it skips what
+is not: a reviewer handed a map reviews the map, not the diff. The only things
+the brief may add are the enumerated forks to adjudicate and the rules in What
+subagents may not do.
+
 The reviewer does not build or test. A suspected compile break or failing test
 goes in its report for the green agent. Reviewing means reading; re-verifying is
 the gate's job, and the gate runs next.

@@ -121,6 +121,37 @@ reads it exactly as the first did. A continued session has the first
 implementer's dead ends in context, which is precisely the state the method
 excludes.
 
+## Optional modifiers
+
+Deltas from the base procedure, each off by default. The orchestrator asks the
+user which apply before step 1 of the first item (see Input), never assumes one,
+and never switches one on or off mid-session unless the user says so. The base
+procedure is otherwise unchanged, and where a modifier in force contradicts it,
+the modifier wins.
+
+Each modifier adds a role to the roster, and the user names its model when
+settling the roster, like every other role's.
+
+1. **A fallback implementer takes over a failed step 4.** If a step-4 run fails,
+   the next run is the fallback implementer named in the roster. A failure means the `review` command literally reports
+   an error - for example a codex run tripping its provider's security checks
+   by mistaking the project for malware. An implementer that stops short of the
+   full spec has not failed: re-fire the approved roster as step 4 already
+   says.
+2. **An adjudicator rules, never the user.** When the loop hits a fork it cannot
+   resolve mechanically - step 4 failing even at the fallback implementer, a
+   step-5 failure, an ambiguous keep or revert - the adjudicator named in the
+   roster rules on it. The
+   orchestrator frames the fork as an enumerated choice, options 1 to N it has
+   already weighed, and every such prompt MUST also hand the adjudicator an
+   explicit option N+1: free rein to proceed however it sees fit. That option is
+   not a formality. It authorizes the adjudicator to combine the enumerated
+   options, pick something none of them named, or fix a critical failure point
+   itself and hand back with an instruction to restart the loop at a named
+   step. The enumerated options are the orchestrator's best framing, never a
+   closed ballot. The prompt also gives the adjudicator explicit permission to
+   run any command, make any edit, and commit as it sees fit.
+
 ## Preparation
 
 Before running the loop, read `.claude/settings.local.json`. In dontAsk mode a
@@ -143,7 +174,9 @@ it has relevant information in it" is not. Misalignment here is the most expensi
 mistake available to the orchestrator: every step after it builds the wrong thing
 with full discipline.
 
-With the goal confirmed, settle the roster (see Roles), still before step 1.
+With the goal confirmed, settle the roster (see Roles), still before step 1. In
+the same exchange, ask the user which of the optional modifiers apply (see
+Optional modifiers), naming each one. None is in force until the user says so.
 
 From the confirmed goal the orchestrator derives the work items - what the goal
 still lacks - processed serially, one commit each, tree green at every boundary
@@ -171,6 +204,11 @@ prompt with context from the conversation, `{{ITEM_SOURCE}}`, or a previous
 step's output; the documents carry all context by design. One step's artifact
 must exist and be complete before the next step launches. If a step fails, rerun
 that step - do not improvise a recovery that bypasses it.
+
+One item is one spec, one loop and one commit. A spec that divides its work into
+phases or several "Landing N" sections is still one item: one step-4
+implementation (re-fired until whole), one step-5 review, one step-7 commit. The
+orchestrator never splits an item mid-loop into several commits or several items.
 
 Each file-touching prompt below carries `Do not commit.` That guard is
 load-bearing, not boilerplate: the orchestrator owns every commit - the step-3b
@@ -244,6 +282,13 @@ The orchestrator does not do this itself: validating findings means reading code
 and code readings must not accumulate in the orchestrator's context - it has to
 survive the whole loop. The orchestrator deletes R1 and R2 once the consolidated
 Y is in.
+
+The consolidated Y must be whole. If the consolidator's report or Y itself says
+any part is incomplete, leaves a decision open, or defers a choice to the user,
+step 3 has failed: rerun it with a fresh consolidator, and never commit that Y at
+3b. A deferred choice is not an escalation. The project's rules and documents
+almost always settle it, and settling it is the consolidator's job. Only a choice
+that nothing in the project decides is a user-only blocker (see Escalation).
 
 ### 3b. Commit the spec
 
