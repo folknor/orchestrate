@@ -72,7 +72,9 @@ refusal will rarely come.
 
 The session starts fresh in the working tree with no conversation context, but
 it explores on its own. Point, do not steer - name the target and the question
-and stop. The sandbox is network-isolated, so anything remote it needs must
+and stop. Not steering means not handing it your conclusion dressed as a
+question; it does not mean handing it the homework. The facts your position
+rests on are yours to establish before you send it. The sandbox is network-isolated, so anything remote it needs must
 already exist as a file in the tree; fetch it yourself first and point at the
 local copy.
 
@@ -112,6 +114,27 @@ state. It is not:
 Agreement on the FIRST exchange is a warning, not a win. It usually means you
 handed over your conclusion instead of the problem. Give it the problem and your
 reasoning, and ask it to find the flaw - not to approve the answer.
+
+## Your side of the argument
+
+Codex is your adversary, not your researcher. Before every exchange you have
+read the code yourself, established the facts, and formed a position you can
+defend - including whether the right answer is a different architecture rather
+than a better mechanism inside the current one. Spar the structure before the
+details.
+
+Concede only what you have verified: a correctness finding you have checked
+against the code. When one lands, step away and rethink the design yourself
+before replying; do not answer a counterexample with an improvised patch. If
+each round brings a new design, you have no position and the partner is
+designing the system for you - stop and do the thinking.
+
+Dropping a property the item exists to deliver is a reinterpretation. Name it
+and spar it on its merits; never arrive at it by elimination.
+
+A codex session whose argument has turned into a string of abandoned designs is
+anchored on them; abandon it. Start a fresh one with the problem, the facts, and
+your current position - not the history of how you got there.
 
 ## What your partner is, and what it is not
 
