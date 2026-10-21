@@ -757,7 +757,6 @@ const HARDCODED: &[(&str, &str)] = &[
         "notes/consolidations.md, notes/structural.md, notes/hygiene.md, \
          notes/verification.md and notes/bugs.md",
     ),
-    ("CROSS_REPO_SINK", "TODO.md"),
 ];
 
 /// Remove the `## Project variables` section (heading through the blank line

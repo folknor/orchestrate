@@ -20,7 +20,7 @@ pass, one commit per wave.
 |---|---|---|
 | Orchestrator | Main session | The formatter, the commits, and the notes |
 | Fixer | One fresh agent per scope, background | Nothing, or the full gate when it is the wave's only fixer |
-| Reconciler | One fresh agent per wave that needs one, background | Nothing. Reads the fixers' reports and the diff, rules, and edits |
+| Reconciler | One fresh agent per wave that needs one, background | Nothing. Reads the fixers' reports, the diff and bz, rules, edits, and updates tickets |
 | Reviewer | One fresh agent per wave, background | Nothing. Reads the diff and edits |
 | Green agent | One fresh agent per wave, background | The full gate, repeatedly, until green |
 
@@ -123,6 +123,11 @@ findings documents ({{FINDING_DOCS}}):
 - Rewrite a narrowed entry to state only the residue, not the original claim with
   a note appended.
 - File the lateral findings the fixers surfaced as new entries.
+- File a finding whose proper fix lives in another project in bz instead, with
+  `bz new -p` that project, as a standalone writeup for a reader who has not
+  seen the loop: the symptom here, what the other side would have to ship, what
+  was done here instead, and what remains. Search bz for an existing ticket
+  before filing a duplicate.
 
 This is the orchestrator's job because it is the only party that saw every
 fixer's report, and because an agent editing the documents while a sibling agent
@@ -150,6 +155,12 @@ parallel fixers each solve their own scope in isolation:
   entries themselves carry - copies that had already diverged and need a ruling
   on which spelling wins, a hunt that recorded two readings side by side, a
   proposed enforcement rule waiting on a yes or no. See Adjudication.
+- **It brings bz in.** It searches bz for open and closed tickets that bear on
+  the wave's forks and on what the fixers introduced, lets them inform its
+  rulings, updates the relevant ones as its rulings warrant, and lists every
+  relevant ticket in its report so the orchestrator has the context. It files no
+  new tickets. Its writes pass `--no-commit`: the wave's commit does not exist
+  yet.
 
 The need is sharpest after a hygiene hunt. Its entries gather every site of one
 value, channel or policy across the codebase, and it records disagreements
@@ -220,6 +231,11 @@ reported.
 The orchestrator commits. One commit per wave, substantive message, on the main
 branch.
 
+Then, for every finding the wave closed or narrowed that cites a bz ticket, the
+orchestrator updates that ticket - closed, commented on or rewritten as the
+landing warrants. Each `bz` write records the cwd's HEAD, which is now the
+wave's commit.
+
 {{SHARED_SCOPE_CREEP}}
 
 Do this while picking the wave, at step 1, and do the removal at step 2 with the
@@ -254,6 +270,7 @@ Stated to every fixer, every reconciler and every reviewer:
 - Never run a test or a build. The one exception is the fixer of a single-fixer
   wave, which may run the full gate.
 - Never commit.
+- Never edit a bz ticket. The reconciler is the exception (see step 3).
 - Never add, close or reword a finding in the findings documents. That is the
   orchestrator's. The green agent, and the fixer of a single-fixer wave, may make
   whatever edit the gate demands in any file, findings documents included - a

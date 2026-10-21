@@ -10,7 +10,7 @@ resolves them.
 
 | Master | Verb | What it is |
 |---|---|---|
-| `orchestrate.master.md` | `orchestrate resolve spec` | The spec loop. Seven steps per item, verbatim prompts, orchestrator owns every commit. |
+| `orchestrate.master.md` | `orchestrate resolve spec` | The spec loop. A fixed sequence of steps per item, verbatim prompts, orchestrator owns every commit. |
 | `bugs.master.md` | `orchestrate resolve full` | The findings loop. Rounds a document down to landed commits, reviewing every round cold, then a close pass over the arc. |
 | `resolve-light.master.md` | `orchestrate resolve light` | The same job in waves: parallel fixers over disjoint footprints, a reconciliation where they collide, one review, one green pass, one commit per wave. No cold review, no close pass. |
 | `hunt.master.md` | `orchestrate hunt MODE` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. `defect` asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or rests on an assumption about its host, `verification` asks what makes the tests and checks misleading, entangled or needlessly expensive. |

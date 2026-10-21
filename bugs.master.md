@@ -13,7 +13,6 @@ pass, and the depth moves to the back half, where it buys more.
 | Token | Meaning | Example |
 |---|---|---|
 | `{{BUG_SOURCE}}` | Where bug reports live | `notes/bugs-*.md` |
-| `{{CROSS_REPO_SINK}}` | Where findings that cannot be fixed here are filed | `TODO.md` under a "Cross-repo items" heading |
 
 {{SHARED_GATE_NOTE}}
 
@@ -196,7 +195,7 @@ The brief contains:
   code, then whether new tests pin what matters rather than what was easy to
   write.
 - Authority is total: any command, any edit, any number of commits, nothing needs
-  approval.
+  approval. The one exception is bz, which it does not touch.
 - The two unwaivable constraints.
 - Ask for: what it found, what it fixed, what it chose to leave, and whether it
   considers the arc sound.
@@ -218,6 +217,11 @@ The brief contains:
   ballot.
 - Authority is total, same as the close pass. Say explicitly that it may run any
   command and make any edit.
+- **Bring bz in.** Search bz for open and closed tickets that bear on the fork,
+  let them inform the ruling, update the relevant ones as the ruling warrants,
+  and list every relevant ticket in the report so the orchestrator has the
+  context. File no new tickets. A bz write records the commit that carries the
+  ruling when there is one, and passes `--no-commit` otherwise.
 - The two unwaivable constraints.
 
 Do not manufacture forks. Most findings have one evident answer; send those
@@ -259,12 +263,17 @@ described is really absent, which a feature request passes.
   compression.
 - **Reports hold current gaps, not history.** Resolved findings are removed, not
   annotated as done.
-- **Cross-repo and cross-crate findings** go in `{{CROSS_REPO_SINK}}` as
-  standalone writeups for a reader who has not seen the loop: the symptom on this
-  side, what the other side would have to ship to fix it properly, what was done
-  here instead, and what remains wrong or merely disclosed. Check for an existing
-  entry before adding a duplicate. They are for later adjudication from a higher
-  vantage point.
+- **Only the orchestrator and the adjudicator touch bz.** Every other brief
+  says so: an agent reports a cross-repo finding, and the orchestrator files it.
+- **Cross-repo findings** are filed in bz by the orchestrator, with `bz new -p` the
+  project that owns the proper fix, as standalone writeups for a reader who has
+  not seen the loop: the symptom on this side, what the other side would have to
+  ship to fix it properly, what was done here instead, and what remains wrong or
+  merely disclosed. Search bz for an existing ticket before filing a duplicate.
+  They are for later adjudication from a higher vantage point.
+- **A finding that cites a bz ticket** has that ticket updated by the
+  orchestrator once the commit that closes or narrows the finding has landed -
+  closed, commented on or rewritten as the landing warrants.
 - **Never edit a pinned sibling snapshot.** When the correct fix lives there,
   implement the best local mitigation that fails loud or refuses, rather than
   silently diverging.

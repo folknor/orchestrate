@@ -23,7 +23,8 @@ after the fact.
 
 | Role | Step | Writes |
 |---|---|---|
-| Orchestrator | all | The commits, and nothing else |
+| Orchestrator | all | The commits and bz tickets, and nothing else |
+| Ticket scout | 0 | A Claude scout, its own report file; otherwise nothing |
 | Spec author | 1 | The spec document |
 | Critics, two of them | 2 | A Claude critic, its own report file; otherwise nothing |
 | Consolidator | 3 | The spec document |
@@ -124,7 +125,7 @@ excludes.
 ## Optional modifiers
 
 Deltas from the base procedure, each off by default. The orchestrator asks the
-user which apply before step 1 of the first item (see Input), never assumes one,
+user which apply before step 0 of the first item (see Input), never assumes one,
 and never switches one on or off mid-session unless the user says so. The base
 procedure is otherwise unchanged, and where a modifier in force contradicts it,
 the modifier wins.
@@ -151,6 +152,14 @@ settling the roster, like every other role's.
    step. The enumerated options are the orchestrator's best framing, never a
    closed ballot. The prompt also gives the adjudicator explicit permission to
    run any command, make any edit, and commit as it sees fit.
+3. **The spec author spars.** The step-1 prompt gains, before `Do not
+   commit.`: `Run orchestrate spar and spar the design with review -p P
+   --provider V.` P and V are the sparring partner's profile and provider,
+   from the roster. That partner is the one sub-agent the author may launch.
+4. **A second review-and-fix round.** Once step 5's report defers nothing,
+   step 5 runs again with the same prompt and the same deferral triage, filled
+   by the second reviewer-fixer named in the roster - the same model as the
+   first or another. Step 6 waits for it.
 
 ## Preparation
 
@@ -165,7 +174,7 @@ allowlist up front shows how the commands the loop needs are meant to be invoked
 
 ## Input
 
-A goal, owned by the user. Before launching anything - before step 1 of the first
+A goal, owned by the user. Before launching anything - before step 0 of the first
 item - state the goal back to the user in one or two sentences and get explicit
 confirmation that this is the goal. Do not infer it: the user hands over TODO
 files, design docs, and specs as supporting context, and none of them is the goal
@@ -174,7 +183,7 @@ it has relevant information in it" is not. Misalignment here is the most expensi
 mistake available to the orchestrator: every step after it builds the wrong thing
 with full discipline.
 
-With the goal confirmed, settle the roster (see Roles), still before step 1. In
+With the goal confirmed, settle the roster (see Roles), still before step 0. In
 the same exchange, ask the user which of the optional modifiers apply (see
 Optional modifiers), naming each one. None is in force until the user says so.
 
@@ -183,13 +192,17 @@ still lacks - processed serially, one commit each, tree green at every boundary
 between them. The loop ends when the goal is met; report it met and stop
 deriving. Adjacent work the goal does not require is never started uninvited.
 
-Nothing defers. An item either lands with its gates met, or fails a gate and is
-reverted - there is no third state where work parks half-done for later. Every
-review finding is fixed (step 5), every stale document reconciled (step 6). A
-defect discovered while landing an item is not chased inside that item: it becomes
-an item in `{{ITEM_SOURCE}}` immediately, evidence captured while fresh (file:line
-and the trigger, per that source's convention), ordered ahead of any item that
-depends on it, and enters the loop as its own item. The single exception to
+Nothing defers within the item. An item either lands with its gates met, or fails
+a gate and is reverted - there is no third state where work parks half-done for
+later. Every finding about the item's own work is fixed: a step-5 report that
+leaves one unfixed draws a fresh reviewer-fixer on exactly those findings (see
+step 5). Every stale document is reconciled (step 6). A lateral finding, one
+unrelated to the item, is the opposite: it is not worked inside the item and does
+not become an item in the loop on its own account. The orchestrator files it in
+bz with its evidence (file:line and the trigger), and filing is the whole of its
+handling. An orchestrator that thinks a lateral finding should be worked anyway
+takes that to the adjudicator if modifier 2 is in force, otherwise to the user.
+The single exception to
 "nothing parks": an artifact produced by AIMING error - a step 1 launched against
 the wrong item - is parked in the tree with a pointer at its `{{ITEM_SOURCE}}`
 entry rather than thrown away; that item later resumes from step 2. Produced work
@@ -197,7 +210,7 @@ is never discarded.
 
 ## Per item
 
-Run the seven steps in order (step 3 closes with a spec-commit, 3b). Never skip a
+Run the steps in order (step 3 closes with a spec-commit, 3b). Never skip a
 step, never reorder, never merge two steps into one launch. Use the prompts below
 verbatim - substitute X, Y and R, change nothing else, add nothing. Do not enrich a
 prompt with context from the conversation, `{{ITEM_SOURCE}}`, or a previous
@@ -235,17 +248,39 @@ For the spec loop that means `reference/technical-implementation-spec.md` and
 its kin, which are contracts rather than harness config and are not loaded for
 free.
 
-### 1. Spec
+### 0. Scout
 
-Launch the spec author, background:
+Launch the ticket scout, background:
 
-> Read X and reference/technical-implementation-spec.md{{SPEC_EXTRA_READS}} and
-> write a new implementation spec document. Do not commit. Do not launch any
-> sub-agents.
+> Search bz for open and closed tickets related to X, other than X itself, and
+> write what you find,
+> with each ticket's number and why it relates, to T. Do not edit any other file
+> or any bz tickets. When T is written, reply with nothing but: Report written
+> to T. Do not launch any sub-agents.
 
 where X is a reference to where the item lives, not the item's text - e.g. "item
 N in `{{ITEM_SOURCE}}`", in whatever form the document named at invocation makes
-addressable. The agent reads the item at the source. Nothing more.
+addressable. The agent reads the item at the source. Nothing more. T is the
+scout's report file, beside where the spec will go. A Claude scout writes T
+itself (see A Claude agent writes its own report to disk); for any other scout,
+drop the reply line from the prompt and the orchestrator writes its report
+verbatim to T.
+
+### 1. Spec
+
+Once T is on disk and whole, launch the spec author, background:
+
+> Read X, the bz ticket report at T, and
+> reference/technical-implementation-spec.md{{SPEC_EXTRA_READS}}. Let the
+> tickets inform the design if appropriate. If they give you reason to doubt X
+> should be built as described, write no spec and report why. Otherwise write a
+> new implementation spec document. Do not commit. Do not launch any sub-agents.
+
+An author that writes no spec has raised a fork: the orchestrator takes its
+reasoning to the adjudicator if modifier 2 is in force, otherwise to the user
+(see Escalation), and reruns step 1 once the ruling is in. The orchestrator
+reads T whenever it sees fit; T stays untracked until step 8, which acts on it
+and then deletes it.
 
 ### 2. Critique - two reviewers, both, every time
 
@@ -311,7 +346,7 @@ The commit is spec-only; there is no code to stage yet. Step 7's landing commit
 then `git rm`s the spec inside the same commit that lands the code, so the spec's
 whole git lifetime is the one item's implementation window. Corollary for spec
 authoring (step 1): a spec must NOT instruct the implementer to reconcile
-documents, delete the spec, commit, or perform any other step-6/step-7 action -
+documents, delete the spec, commit, or perform any other step-6 to step-8 action -
 those are orchestrator-owned. 3b makes an implementer that ignores this
 recoverable; it does not license the instruction.
 
@@ -365,6 +400,9 @@ Design notes on this prompt:
   findings quoted verbatim and the instruction to fix them. Repeat until a step-5
   report defers nothing. A reviewer's "low severity, no consumer relies on it" is
   a severity label, and severity labels never gate action.
+- The triage read sorts every finding into fixed, related but unfixed, and
+  lateral. Related but unfixed draws the fresh run above; lateral is filed in bz
+  (see Input).
 
 ### 6. Update relevant documents
 
@@ -376,12 +414,14 @@ Launch the doc reconciler, background:
 > never marked done), and reconcile any other document that still describes the
 > pre-landing state. Do not touch the spec
 > document itself, and never cite it from any document - it is deleted at
-> landing, so point durable references at the history ledger instead. Report each
-> document you changed and why. Do not commit. Do not launch any sub-agents.
+> landing, so point durable references at the history ledger instead. Do not
+> edit any bz tickets. Report each document you changed and why. Do not commit.
+> Do not launch any sub-agents.
 
 The reviewers and the implementer fix documents only when they happen to notice
 them; this step is the guarantee. A landed item whose source entry still reads as
-open re-enters the loop as a ghost.
+open re-enters the loop as a ghost. bz is the exception: closing a ticket records
+a commit, which does not exist yet, so bz waits for step 8.
 
 ### 7. Land
 
@@ -398,11 +438,18 @@ The orchestrator, in the main session:
    code.
 5. Commit (the code plus the spec removal, one commit). Stage `Cargo.lock` (or
    the project's lockfile) if it changed, even if you did not change it yourself.
-   Write a substantive, engineering-focused message.
+   Write a substantive, engineering-focused message. Never stage T.
 
 No further validation - fmt, check, and the spec's named gates, then commit.
 
-Then loop from step 1 on the next item.
+### 8. Update bz
+
+The orchestrator, in the main session, after the landing commit: update the
+item's own ticket, if it is one, and the tickets T names, as the landing
+warrants - close, comment, retitle or rewrite. Each `bz` write records
+the cwd's HEAD, which is now the landing commit. Then delete T.
+
+Then loop from step 0 on the next item.
 
 ## Waiting discipline
 
