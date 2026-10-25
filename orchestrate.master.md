@@ -152,10 +152,28 @@ settling the roster, like every other role's.
    step. The enumerated options are the orchestrator's best framing, never a
    closed ballot. The prompt also gives the adjudicator explicit permission to
    run any command, make any edit, and commit as it sees fit.
-3. **The spec author spars.** The step-1 prompt gains, before `Do not
-   commit.`: `Run orchestrate spar and spar the design with review -p P
-   --provider V.` P and V are the sparring partner's profile and provider,
-   from the roster. That partner is the one sub-agent the author may launch.
+3. **The spec author spars the design.** The step-1 prompt is replaced by:
+
+   > Read X, the bz ticket report at T, and
+   > reference/technical-implementation-spec.md{{SPEC_EXTRA_READS}}. Let the
+   > tickets inform the design if appropriate. If they give you reason to doubt
+   > X should be built as described, write no spec and report why. Otherwise,
+   > work in two stages. First, decide the design. X can be built in more than
+   > one shape, so lay out the candidate shapes, then run orchestrate spar and
+   > argue them with review -p P --provider codex until one shape is chosen.
+   > The spar is for choosing the design, and it ends when the design is
+   > chosen. Second, write the spec. This stage is mechanical and needs no
+   > partner: write a new implementation spec document recording the chosen
+   > design, the shapes rejected and why, and the ordered bricks that move the
+   > codebase to it. Do not commit. Do not launch any sub-agents other than
+   > your sparring partner.
+
+   P is the sparring partner's profile, from the roster. The two stages are
+   the point of the modifier. The design is the part of step 1 with more than
+   one right answer - which shape of code meets X - and that is what gets
+   argued. The spec is then a transcription of the chosen shape into ordered
+   bricks, and there is nothing in it to spar. The narrowed sub-agent guard is
+   the one departure from the guard every other prompt carries.
 4. **A second review-and-fix round.** Once step 5's report defers nothing,
    step 5 runs again with the same prompt and the same deferral triage, filled
    by the second reviewer-fixer named in the roster - the same model as the
