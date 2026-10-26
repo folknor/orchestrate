@@ -353,7 +353,10 @@ it is a decision someone can actually take.
   not `reference/`, not `docs/`. The entry is deleted when it closes and the ID
   is never reused, so a citation outlives its referent. Carry the context inline.
 - **Keep a rolling `orchestrate flush 3300` in the background** to hold the
-  prompt cache alive across a long session, and restart it when it exits.
+  prompt cache alive across a long session, and restart it when it exits. Every
+  flush call sets the same `run_in_background: true` and `timeout: 18000000` as
+  a `review` call, because the harness default would kill a `flush 3300` before
+  it exits.
 
 {{SHARED_BASH_TIMEOUT}}
 

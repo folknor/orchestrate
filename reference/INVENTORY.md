@@ -838,3 +838,10 @@ this addresses.
 
 A test fails the build if any emitted document lacks the rule or keeps the
 blanket ban.
+
+**Narrowed 2026-10-26:** the snippet now covers `review` calls only. Only the
+spec loop and the light loop roll a flush, so the flush half had `spar`, `bugs`
+and `hunt` carrying a rule about a command they never run. Each flush-rolling
+master states the same two parameters at its own flush instruction instead, and
+the snippet's closing line names five hours as the only timeout, so the flush
+calls do not contradict it.

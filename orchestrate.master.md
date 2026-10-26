@@ -505,8 +505,11 @@ These are rules, not guidance. These rules may override project-specific rules.
   re-read, which is real money. So for the whole of step 4, keep a rolling
   `orchestrate flush 3300` in flight beside the implementer: launch it as a
   background task when the implementer launches, and relaunch it every time it
-  exits, until the implementer itself returns. Its exit re-invokes you inside the
-  cache window, which is its entire job. It is NOT a check on the implementer -
+  exits, until the implementer itself returns. Every flush call sets the same
+  `run_in_background: true` and `timeout: 18000000` as a `review` call, because
+  the harness default would kill a `flush 3300` before it exits. Its exit
+  re-invokes you inside the cache window, which is its entire job. It is NOT a
+  check on the implementer -
   that run notifies you on its own - so a flush exit never licenses a judgment
   about the run's health.
 

@@ -125,24 +125,25 @@ const SHARED: &[(&str, &str)] = &[
     ),
     (
         "SHARED_BASH_TIMEOUT",
-        "## Every `review` and `orchestrate flush` call sets a five-hour timeout\n\
+        "## Every `review` call sets a five-hour timeout\n\
          \n\
          Every Bash call that runs `review` - a fresh launch or a `review message` -\n\
-         and every Bash call that runs `orchestrate flush` sets both\n\
-         `run_in_background: true` and `timeout: 18000000`, which is five hours in\n\
-         milliseconds. Both parameters, on every such call, with no exceptions.\n\
+         sets both `run_in_background: true` and `timeout: 18000000`, which is five\n\
+         hours in milliseconds. Both parameters, on every such call, with no\n\
+         exceptions.\n\
          \n\
          This works around the Claude harness. It kills a background command once\n\
          that command's timeout runs out, and a call that leaves `timeout` unset gets\n\
-         a default that a `review` run or a `flush 3300` can outlive. A run killed\n\
+         a default that a `review` run can outlive. A run killed\n\
          that way has not finished and has not failed; its work is cut off partway.\n\
          Five hours is not a budget for the run. It is a ceiling set high enough that\n\
          the harness never reaches it. The harness caps `timeout` at two hours unless\n\
          the user raises that cap with an environment variable, and five hours relies\n\
          on the cap having been raised.\n\
          \n\
-         This is the only timeout the procedure sets. No other command gets one, an\n\
-         Agent-tool launch takes none, and no run is ever killed for being slow.",
+         Five hours is the only timeout the procedure sets, and no command gets one\n\
+         this document does not name. An Agent-tool launch takes none, and no run is\n\
+         ever killed for being slow.",
     ),
     (
         "SHARED_INSTRUCTION_FILES",
