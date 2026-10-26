@@ -25,6 +25,15 @@ Prose that appears in more than one master lives once in `SHARED` in
 `src/template.rs`, never duplicated into the masters. Edit it there, and every
 document carrying the token gets the change.
 
+## Mods
+
+`mods/` holds Claude Code mods - plugins of TypeScript function hooks - that
+back the masters at the harness level. `reap-subagent-tasks` sends a Claude
+subagent back to stop its own background commands when it hands back its report
+with any still running, so a late exit cannot wake it after its prompt cache has
+lapsed. Check one with `claude plugin validate mods/<name>`; a session loads one
+from a folder named in `CLAUDE_CODE_PLUGIN_DIRS`.
+
 ## Rules
 
 ### General rules

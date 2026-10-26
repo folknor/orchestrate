@@ -81,11 +81,8 @@ const SHARED: &[(&str, &str)] = &[
            brief says so, not because anything enforces it.\n\
          \n\
          The procedure's shape is the same either way, and so is the brief: it is the\n\
-         whole instruction, whoever receives it. One thing differs. The false\n\
-         completion below afflicts only harness subagents: a `review` run is a separate\n\
-         operating-system process, whatever model it runs, and its exit is a true\n\
-         signal. Everything about the tree applies to both, because the tree does not\n\
-         care who is writing to it.",
+         whole instruction, whoever receives it. Everything about the tree applies to\n\
+         both, because the tree does not care who is writing to it.",
     ),
     (
         "SHARED_REPORT_FILE",

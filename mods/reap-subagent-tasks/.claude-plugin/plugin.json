@@ -1,0 +1,6 @@
+{
+  "name": "reap-subagent-tasks",
+  "version": "0.1.0",
+  "description": "Sends a subagent back to stop its own background commands when it hands back its report with any still running",
+  "types": "./types/index.d.ts"
+}
