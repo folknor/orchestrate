@@ -288,14 +288,4 @@ worth recording.
 
 {{SHARED_REPORT_FILE}}
 
-{{SHARED_FALSE_COMPLETION}}
-
-A hunt gets off lightly here, because hunters write nothing but their own reports:
-a false wake cannot corrupt code nobody is editing, and hunters run through
-`review` are not affected at all. What it can do is cost you the finding. Filing
-a harness hunter's half-written report file lands a partial scope in the filed
-documents, and a grouping with few findings is a result the bugs loop will
-trust. Wait for the real completion. A wave is not complete until every hunter
-in it has returned one.
-
 {{SHARED_CONSTRAINTS}}

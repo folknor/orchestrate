@@ -285,6 +285,15 @@ that new job.
 
 ## False completion notifications (ruled 2026-08-27)
 
+**Superseded:** `SHARED_FALSE_COMPLETION` and the per-master exposure trailers
+are gone from every master. The Claude harness fixed the defect: a notification
+for an agent still waiting on background work of its own now says so in its
+summary, note and result, and the real report arrives separately as a hand-back
+(retested 2026-10-26: a Sonnet agent waiting on a background `orchestrate flush
+30` sent one notification clearly marked interim, then its report). The ruling
+below is kept as the record of why the snippet existed. The `SHARED_STALE_DIAGNOSTICS`
+half stands.
+
 A live Claude harness defect: a Claude agent's completion notification fires
 while the agent is still working. `status: completed` and the re-notification
 note are present either way, so neither field discriminates. Only the `result`

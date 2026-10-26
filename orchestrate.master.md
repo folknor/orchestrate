@@ -490,8 +490,7 @@ These are rules, not guidance. These rules may override project-specific rules.
   turn, and let its completion reach you: a harness-tracked Agent auto-notifies
   the instant it finishes, and a background `review` run re-invokes you when its
   process exits. Completion always arrives on its own. There is nothing to check
-  on and nothing to watch. What arrives is not always a completion, though - see
-  the section below on false notifications, which governs every Agent wake.
+  on and nothing to watch.
 
 - {{SHARED_STALE_DIAGNOSTICS}}
 
@@ -525,13 +524,6 @@ These are rules, not guidance. These rules may override project-specific rules.
 {{SHARED_BASH_TIMEOUT}}
 
 {{SHARED_REPORT_FILE}}
-
-{{SHARED_FALSE_COMPLETION}}
-
-Exposure follows the roster: every step a harness subagent fills is exposed, and
-no step a `review` run fills is. It binds hardest at 4, 5 and 6, where the agent is
-editing the tree the orchestrator is about to gate, and at 3, where a false wake
-invites the orchestrator to read a spec still being consolidated.
 
 ## Codex gotchas
 

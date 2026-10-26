@@ -286,19 +286,6 @@ described is really absent, which a feature request passes.
 
 {{SHARED_REPORT_FILE}}
 
-{{SHARED_FALSE_COMPLETION}}
-
-Exposure follows the roster: every role a harness subagent fills is exposed, and
-no role a `review` run fills is. It binds hardest on the roles that edit. A false
-wake from a harness fix pass sends the orchestrator into a stage-2 gate against a
-half-applied tree, which reports breakage that does not exist. One from stage 4,
-the close pass, or the adjudicator lands it inside a live turn that is rewriting
-the tree and about to write git history.
-
-This section precedes Orchestrator discipline deliberately: everything below
-turns on trusting an agent's report, and a report you have not yet confirmed is
-real is not one.
-
 ## Orchestrator discipline
 
 - **Mid-flight diagnostics are never findings.**

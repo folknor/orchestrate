@@ -359,12 +359,4 @@ it is a decision someone can actually take.
 
 {{SHARED_REPORT_FILE}}
 
-{{SHARED_FALSE_COMPLETION}}
-
-In this loop a false completion is expensive rather than merely wasteful, because
-every wave has agents editing the tree, and every role a harness subagent fills
-is exposed. Acting on one means messaging an agent
-mid-turn, or reading a half-applied change and filing it as a fixer's result.
-Wait for the report.
-
 {{SHARED_CONSTRAINTS}}
