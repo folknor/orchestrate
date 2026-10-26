@@ -622,11 +622,9 @@ is worse than prose.
 choice.** Every role in this loop edits the tree, so a codex-filled one takes the
 write tier; the read tier would only fit a reviewer the user wants reporting
 rather than fixing, which is a different job from the one step 3 describes. The
-master says what stops applying and what does not, because that is the part a
-reader gets wrong: the two Claude-specific rules (false completion, and
-`SendMessage`) do not reach a separate operating-system process, while every
-tree-level constraint holds unchanged, since the tree does not care who writes to
-it.
+roster snippet the master carries says what holds either way, because that is
+the part a reader gets wrong: every tree-level constraint applies unchanged to a
+codex-filled role, since the tree does not care who writes to it.
 
 This was caught by a coverage pass over the snippet matrix, and the first attempt
 at the fix was wrong in the same way the defect was. The master had been given
