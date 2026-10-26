@@ -31,8 +31,9 @@ document carrying the token gets the change.
 back the masters at the harness level. `reap-subagent-tasks` sends a Claude
 subagent back to stop its own background commands when it hands back its report
 with any still running, so a late exit cannot wake it after its prompt cache has
-lapsed. Check one with `claude plugin validate mods/<name>`; a session loads one
-from a folder named in `CLAUDE_CODE_PLUGIN_DIRS`.
+lapsed. Check one with `claude plugin validate mods/<name>`. `brokkr install`
+publishes each mod to `~/.claude/skills/<name>/`, which Claude loads as a
+skills-directory plugin; each mod is an `[[install]]` copy step in `brokkr.toml`.
 
 ## Rules
 

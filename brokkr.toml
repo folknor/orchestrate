@@ -2,3 +2,7 @@ project = "orchestrate"
 
 [test]
 debug = true
+
+[[install]]
+name = "reap-subagent-tasks"
+copy = { from = "mods/reap-subagent-tasks", to = "~/.claude/skills/reap-subagent-tasks" }
