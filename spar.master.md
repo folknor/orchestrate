@@ -123,6 +123,16 @@ defend - including whether the right answer is a different architecture rather
 than a better mechanism inside the current one. Spar the structure before the
 details.
 
+A design can almost always take more than one shape, and the first one that
+comes to mind is only one of them. Before you form a position on a design, lay
+out the candidate shapes: the one the current code suggests, the one a rewrite
+would take, and any other that meets the item, each with what it gets right and
+what it gets wrong. The position you defend is your choice among them, and the
+spar argues that choice. Hand the partner the candidates and your reasons for
+the one you picked, so it can argue for a shape you passed over as well as
+against the one you chose. A design that reaches consensus without its rivals
+ever being on the table was never chosen.
+
 Concede only what you have verified: a correctness finding you have checked
 against the code. When one lands, step away and rethink the design yourself
 before replying; do not answer a counterexample with an improvised patch. If
@@ -133,8 +143,9 @@ Dropping a property the item exists to deliver is a reinterpretation. Name it
 and spar it on its merits; never arrive at it by elimination.
 
 A codex session whose argument has turned into a string of abandoned designs is
-anchored on them; abandon it. Start a fresh one with the problem, the facts, and
-your current position - not the history of how you got there.
+anchored on them; abandon it. Start a fresh one with the problem, the facts, the
+candidate shapes, and your current position - not the history of how you got
+there.
 
 ## What your partner is, and what it is not
 
