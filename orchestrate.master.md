@@ -76,14 +76,6 @@ workspace-write profile - adding one if none is listed, which is the user's edit
 to their `review` config - never pointing the implementer at a read-only
 profile, which cannot edit a file.
 
-A codex sandbox is network-isolated: no outbound connections, no git fetch, no
-cargo download. The load-bearing consequence bites a codex implementer - it
-cannot add a crate that is not already present in `Cargo.lock` and the local
-cargo registry cache, cannot fetch it offline, so the build fails. The same
-applies to any other network operation (remote fetch, git push, external API
-call). If a spec brick requires a brand-new external dependency, the orchestrator
-adds it itself, in the main session, BEFORE the step-4 run.
-
 `review` keeps the raw stream inside its own process and prints its output at
 exit, ending with the final agent message in full; `review --help` says what
 each field means. A run's artifacts (transcript, digest, response) are

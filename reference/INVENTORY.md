@@ -637,7 +637,7 @@ unused is a visible defect; the assumption underneath it is not.
 ### `resolve serial`, the spar loop (ruled 2026-10-27)
 
 A fourth mode over the same findings documents as `full` and `light`, with
-three roles: the orchestrator, one fresh implementer per item, and the
+four roles: the orchestrator, a scout and a fresh implementer per item, and the
 implementer's own spar partner. The implementer runs `orchestrate spar` and
 works under it, so every substantive decision survives an argument with codex
 before it becomes code. The other two findings loops put their scrutiny after
@@ -646,20 +646,33 @@ the implementer - no cold review, no reconciler, no reviewer, no green agent, no
 close pass.
 
 - **One item at a time is what removes the stages.** With nothing running
-  beside it, the implementer owns the tree, runs the full gate itself, and
-  cannot collide with anyone. The orchestrator keeps the findings documents,
-  the formatter, the commit and bz, as in `light`, and does not re-run the gate
-  unless the report fails to state it green.
+  beside it, the implementer owns the tree and cannot collide with anyone, so
+  everything that lands the item is its own: the findings documents, bz, the
+  formatter, the full gate and the commit. `light` keeps those with the
+  orchestrator because it is the only party that sees every fixer's report and
+  the formatter would reflow wave-mates' files; neither reason survives a lone
+  implementer. The orchestrator picks, briefs, rolls the flush, removes
+  scope-creep entries at pick time, and confirms each landing - a commit and a
+  green gate in the report - without re-running the gate.
 - **The partner belongs to the implementer.** The orchestrator never launches
-  or messages it. Two consequences reach the roster: the implementer must be
-  able to launch `review`, which a network-isolated codex sandbox cannot, and
-  the partner's profile is settled with the user up front, because a background
-  implementer has no way to ask.
+  or messages it, but it does settle the partner's profile with the user up
+  front, because a background implementer has no way to ask.
 - **The brief is the invocation spar already expects.** The spar master leaves
   the item, the binding contract documents and the partner profile to the
-  caller, so that is what the brief carries. The caller's limits - no commits,
-  no bz, no findings-document edits, the full gate at the end - sit beside
-  spar's own two constraints.
+  caller, so that is what the brief carries, along with what the implementer
+  owns in landing the item.
+- **Codex sandboxes have network.** The spar and spec masters claimed
+  otherwise, and the spec loop had the orchestrator add new dependencies before
+  the implementer ran because of it. Both claims and that rule are gone.
+- **A scout runs before every implementer.** It inventories what outside the
+  entry bears on resolving it: bz tickets open and closed, the standing
+  procedure for the kind of change the fix makes, the decision documents that
+  constrain it, the commits behind the footprint resolved to hashes, and
+  neighbouring entries. Its report lands in `notes/scout.md` for the
+  implementer, stays out of the commit, and is deleted once the item lands. The
+  point is that the implementer meets a prior ruling or a reverted attempt
+  before its first spar exchange, not halfway through an argument. The scout
+  inventories and never rules, so it does not pre-empt the spar.
 - **A fresh implementer per item**, although spar allows items to arrive
   mid-run: an implementer that has argued its way through one item carries
   those positions into the next.

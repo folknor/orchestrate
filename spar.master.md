@@ -74,9 +74,7 @@ The session starts fresh in the working tree with no conversation context, but
 it explores on its own. Point, do not steer - name the target and the question
 and stop. Not steering means not handing it your conclusion dressed as a
 question; it does not mean handing it the homework. The facts your position
-rests on are yours to establish before you send it. The sandbox is network-isolated, so anything remote it needs must
-already exist as a file in the tree; fetch it yourself first and point at the
-local copy.
+rests on are yours to establish before you send it.
 
 {{SHARED_INSTRUCTION_FILES}}
 
