@@ -88,8 +88,8 @@ the user. A wave mixes the tiers freely.
 After the triage, ask the user how many fixers a wave launches, propose a number
 from what the triage kept, and carry the answer for the session. A session may
 change it later only when the user says so. A wave of one fixer is still allowed
-below that count when one item's footprint will not sit beside others (see
-Selection rules).
+below that count for a large change that cuts across the tree (see Selection
+rules).
 
 ## The roster is the user's input, not the orchestrator's choice
 
@@ -293,12 +293,16 @@ When the session ends, report to the user:
   the triage kept is not to be deferred wave after wave for being hard.
 - **Prefer finishing items to covering ground.** A closed item is worth more
   than two narrowed ones.
-- **A wave of one is a legitimate wave.** An easy item can still be wide - a
-  rename or a consolidation touching most of the tree - and such an item will
-  not sit beside other fixers without sharing their files. Run it as a wave of
-  its own rather than deferring it. The whole shape still applies: one fixer,
-  then the reconciler if it reported a fork, the reviewer, the format, the green
-  agent, the commit. It is a narrower wave, not a lighter procedure.
+- **A wave of one is a legitimate wave, and some of them have to be.** A large
+  change that cuts across crates, packages or modules - a rename through the
+  whole tree, a type moved between packages, a consolidation that touches every
+  site of a value - will not sit beside other fixers without sharing their
+  files, whatever its tag. A loop that only ever runs full waves defers such
+  items forever, one reasonable-looking wave at a time, so run one as a wave of
+  its own when it comes up. The whole shape still applies: one fixer on its
+  tier's model, then the reconciler if it reported a fork, the reviewer, the
+  format, the green agent, the commit. It is a narrower wave, not a lighter
+  procedure.
 
 ## What subagents may not do
 

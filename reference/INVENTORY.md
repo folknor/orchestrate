@@ -956,10 +956,10 @@ The amount of work never moves an item between tags, because a large mechanical
 change is well within an easy-tier model. This replaces the single
 findings-per-fixer number and the single fixer role in the roster.
 
-Two smaller consequences. The wave-of-one rule loses its case for large
-carve-ups, which the triage now sends to `spec` or `spar`, and keeps its case
-for an easy item whose footprint is too wide to share a wave. And a fixer is not
-told its tag: the tag chose its model, and told to the fixer it becomes a
+Two smaller consequences. The wave of one stays, for a large change that cuts
+across crates, packages or modules whatever its tag: the triage sends an item to
+`spec` or `spar` for its depth, not its breadth, and a wide item still cannot
+share a wave without sharing files. And a fixer is not told its tag: the tag chose its model, and told to the fixer it becomes a
 prediction about how hard to look.
 
 **The spar loop's scout brief is spelled out.** It carries the report
