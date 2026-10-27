@@ -10,16 +10,18 @@ resolves them.
 
 | Master | Verb | What it is |
 |---|---|---|
-| `orchestrate.master.md` | `orchestrate resolve spec` | The spec loop. A fixed sequence of steps per item, verbatim prompts, orchestrator owns every commit. |
-| `bugs.master.md` | `orchestrate resolve full` | The findings loop. Rounds a document down to landed commits, reviewing every round cold, then a close pass over the arc. |
-| `resolve-light.master.md` | `orchestrate resolve light` | The same job in waves: parallel fixers over disjoint footprints, a reconciliation where they collide, one review, one green pass, one commit per wave. No cold review, no close pass. |
-| `resolve-serial.master.md` | `orchestrate resolve serial` | The same job one item at a time: a scout inventories the item's context (bz, standing procedure and decisions, the commits behind the footprint), then a fresh implementer works under `orchestrate spar`, with its own codex partner as the gate on every decision, and lands the item itself: findings documents, bz, gate and commit. No reviewer, no green agent. |
+| `resolve-waves.master.md` | `orchestrate resolve waves` | The workhorse. Triages an item list with the user into new features, items too deep for a wave, wave items and items not worth doing; tags each wave item easy, medium or complex on its face and assigns it to one of two fixer tiers by complexity, not size; then works them in waves: parallel fixers over disjoint footprints, a reconciliation where they collide, one review, one green pass, one commit per wave. |
+| `orchestrate.master.md` | `orchestrate resolve spec` | One deep item at a time, spec first. A fixed sequence of steps per item, verbatim prompts, orchestrator owns every commit. |
+| `resolve-spar.master.md` | `orchestrate resolve spar` | One deep item at a time, sparred. A scout inventories the item's context (bz, standing procedure and decisions, the commits behind the footprint), then a fresh implementer works under `orchestrate spar`, with its own codex partner as the gate on every decision, and lands the item itself: sources, bz, gate and commit. No reviewer, no green agent. |
 | `hunt.master.md` | `orchestrate hunt MODE` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. `defect` asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or rests on an assumption about its host, `verification` asks what makes the tests and checks misleading, entangled or needlessly expensive. |
 | `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
 
-`hunt` feeds `resolve full`, `resolve light` and `resolve serial`.
-`resolve serial` hands each item to an implementer working under `spar`, which
-is otherwise run directly on hand-picked items. `resolve spec` stands alone. The `resolve` and `hunt` modes are required: each `resolve` mode is a
+`hunt` feeds `resolve waves`, whose triage sets the deepest items aside for
+`resolve spec` or `resolve spar`. Every `resolve` loop works an item list the
+user names explicitly, from any mix of sources - hunt documents, bz, a todo
+file, pasted notes - and closes each item at the source it came from.
+`resolve spar` hands each item to an implementer working under `spar`, which is
+otherwise run directly on hand-picked items. The `resolve` and `hunt` modes are required: each `resolve` mode is a
 whole procedure and each `hunt` mode a different question, so defaulting would
 hand the caller the wrong workflow to run a session under.
 

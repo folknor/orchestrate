@@ -1,13 +1,14 @@
 // orchestrate: emit a workflow document, resolved for the project it is invoked
 // inside. Every document shares one pipeline. The `resolve` modes are resolution
-// loops, which differ by what they consume and where they put their scrutiny:
-// `resolve spec` writes the spec first because none exists, `resolve full`
-// starts from a findings document that already is the spec and reviews every
-// round cold, `resolve light` works the same documents in waves of parallel
-// fixers without the cold review or the close pass, and `resolve serial` works
-// them one item at a time, each implementer running under `spar` so the review
-// happens before the code rather than after it. `hunt` is the reconnaissance
-// phase that produces the findings documents. `spar` stands alone: a brief
+// loops, named for their mechanism, and each works an item list the user names
+// from whatever sources it likes. `resolve waves` triages the list and works what
+// it keeps in waves of parallel fixers over disjoint footprints. `resolve spec`
+// and `resolve spar` take what the triage sets aside as too deep for a wave, one
+// item at a time: `spec` writes, critiques and then builds a spec, and `spar` has
+// a scout inventory the item's context before an implementer works it under
+// `spar`, so the review happens before the code rather than after it. `hunt` is
+// the reconnaissance phase that produces the findings documents. `spar` itself
+// also stands alone: a brief
 // handed to a high-capability agent working with full autonomy under one gate,
 // mandatory adversarial review by codex.
 //
@@ -35,20 +36,16 @@ use std::time::Duration;
 /// The authoring master for the spec loop, embedded at build time.
 pub const RESOLVE_SPEC: &str = include_str!("../orchestrate.master.md");
 
-/// The authoring master for the findings loop that reviews every round cold and
-/// closes over the whole arc.
-pub const RESOLVE_FULL: &str = include_str!("../bugs.master.md");
+/// The authoring master for the triage-then-waves loop that most findings go
+/// through.
+pub const RESOLVE_WAVES: &str = include_str!("../resolve-waves.master.md");
 
-/// The authoring master for the wave-shaped findings loop, which drops the
-/// per-round cold review and the close pass.
-pub const RESOLVE_LIGHT: &str = include_str!("../resolve-light.master.md");
+/// The authoring master for the one-item-at-a-time loop whose implementer works
+/// under the spar procedure, after a scout.
+pub const RESOLVE_SPAR: &str = include_str!("../resolve-spar.master.md");
 
-/// The authoring master for the one-item-at-a-time findings loop, whose
-/// implementer works under the spar procedure.
-pub const RESOLVE_SERIAL: &str = include_str!("../resolve-serial.master.md");
-
-/// The authoring master for the reconnaissance phase that feeds the bug-hunt
-/// loop. Emitted in one of the modes in `template::HUNT_MODES`.
+/// The authoring master for the reconnaissance phase that feeds the resolution
+/// loops. Emitted in one of the modes in `template::HUNT_MODES`.
 pub const HUNT: &str = include_str!("../hunt.master.md");
 
 /// The authoring master for the design spar that settles a fix shape before code.
@@ -102,14 +99,11 @@ fn parse<S: AsRef<str>>(args: &[S]) -> Result<Command> {
 /// caller the wrong several-thousand-word workflow to run a session under.
 fn parse_resolve(args: &[&str]) -> Result<Command> {
     let doc = match args.first().copied() {
+        Some("waves") => RESOLVE_WAVES,
         Some("spec") => RESOLVE_SPEC,
-        Some("full") => RESOLVE_FULL,
-        Some("light") => RESOLVE_LIGHT,
-        Some("serial") => RESOLVE_SERIAL,
-        Some(other) => {
-            bail!("unknown resolve mode: {other} (expected spec, full, light or serial)")
-        }
-        None => bail!("resolve: which loop? (spec, full, light or serial)"),
+        Some("spar") => RESOLVE_SPAR,
+        Some(other) => bail!("unknown resolve mode: {other} (expected waves, spec or spar)"),
+        None => bail!("resolve: which loop? (waves, spec or spar)"),
     };
     emit(doc, &[], &args[1..])
 }
@@ -175,10 +169,9 @@ fn print_help() {
         "orchestrate - emit a workflow document, resolved for this project.\n\n\
          USAGE:\n    \
          orchestrate resolve MODE  Emit a resolution loop, which lands the work.\n\
-         \x20                         MODE is `spec` (an item, spec written first),\n\
-         \x20                         `full` (findings, cold review every round plus a\n\
-         \x20                         close pass), `light` (findings, in waves) or\n\
-         \x20                         `serial` (findings, one at a time under spar).\n    \
+         \x20                         MODE is `waves` (triage, then parallel fixers in\n\
+         \x20                         waves), `spec` (one item, spec written first) or\n\
+         \x20                         `spar` (one item, scouted, built under spar).\n    \
          orchestrate hunt MODE     Emit the reconnaissance loop that feeds `resolve`.\n\
          \x20                         MODE is {}.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
@@ -244,7 +237,7 @@ mod tests {
             }
         }
         // Guards the scan itself: a scanner that matched nothing would pass.
-        for expected in ["flush 3300", "hunt design", "resolve full", "spar"] {
+        for expected in ["flush 3300", "hunt design", "resolve waves", "spar"] {
             assert!(
                 seen.iter().any(|s| s == expected),
                 "scan did not find `orchestrate {expected}`; saw {seen:?}"
@@ -265,8 +258,17 @@ mod tests {
         }
     }
 
+    /// A retired name must fail loudly rather than emit whatever now sits
+    /// nearest to it.
     #[test]
-    fn a_retired_verb_does_not_parse() {
-        parse(&["bugs"]).expect_err("`bugs` was renamed to `resolve full`");
+    fn a_retired_name_does_not_parse() {
+        for retired in [
+            &["bugs"][..],
+            &["resolve", "full"],
+            &["resolve", "light"],
+            &["resolve", "serial"],
+        ] {
+            parse(retired).expect_err("a retired name must be refused");
+        }
     }
 }

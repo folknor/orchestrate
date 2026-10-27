@@ -209,25 +209,43 @@ const SHARED: &[(&str, &str)] = &[
          first is routing.",
     ),
     (
-        "SHARED_DOCS_FIRST",
-        "Before anything else, ask the user which findings documents this session\n\
-         works: a set such as {{FINDING_DOCS}}, or a glob like `notes/bugs-*.md`. Offer\n\
-         that set as a suggestion to confirm, never as an assumption. Then read every\n\
-         named document in full, before asking any other question. The questions that\n\
-         follow are only answerable well by someone who knows what the documents hold,\n\
-         and the user's answers are only worth weighing against that same knowledge.",
+        "SHARED_ITEMS_FIRST",
+        "Before anything else, ask the user for the list of items this session works.\n\
+         The user names it explicitly - hunt findings documents, bz tickets, a todo\n\
+         file, notes pasted into the conversation, or any mix of them - and no item is\n\
+         assumed to live anywhere by default. Then read every named source in full,\n\
+         before asking any other question. The questions that follow are only\n\
+         answerable well by someone who knows what the items say, and the user's\n\
+         answers are only worth weighing against that same knowledge.\n\
+         \n\
+         Keep track of where each item came from. Closing it means updating that\n\
+         source, and the sources differ in how.",
     ),
     (
-        "SHARED_DOC_UPKEEP",
-        "- Remove entries that are fully closed.\n\
-         - Rewrite a narrowed entry to state only the residue, not the original claim\n  \
-           with a note appended.\n\
-         - File the lateral findings the work surfaced as new entries.\n\
-         - File a finding whose proper fix lives in another project in bz instead, with\n  \
-           `bz new -p` that project, as a standalone writeup for a reader who has not\n  \
-           seen the loop: the symptom here, what the other side would have to ship,\n  \
-           what was done here instead, and what remains. Search bz for an existing\n  \
-           ticket before filing a duplicate.",
+        "SHARED_ITEM_CLOSING",
+        "An item is closed or narrowed at the source it came from:\n\
+         \n\
+         - **A findings document.** Remove an entry that is fully closed. Rewrite a\n  \
+           narrowed one to state only the residue, not the original claim with a note\n  \
+           appended.\n\
+         - **A bz ticket.** Close it, comment on it or rewrite it as the landing\n  \
+           warrants. This waits for the commit, because each `bz` write records the\n  \
+           cwd's HEAD.\n\
+         - **A todo file or any other document.** Remove a completed item entirely,\n  \
+           never mark it done, and rewrite a narrowed one to its residue.\n\
+         - **Notes pasted into the conversation.** There is nothing to edit. The report\n  \
+           says what closed, what narrowed and what remains, and the user carries it.\n\
+         \n\
+         A finding that cites a bz ticket has that ticket updated the same way once\n\
+         the commit lands, whatever source the finding itself came from.\n\
+         \n\
+         Lateral findings the work surfaced are filed as new entries in the standing\n\
+         findings document whose subject fits ({{FINDING_DOCS}}). A finding whose\n\
+         proper fix lives in another project is filed in bz instead, with `bz new -p`\n\
+         that project, as a standalone writeup for a reader who has not seen the loop:\n\
+         the symptom here, what the other side would have to ship, what was done here\n\
+         instead, and what remains. Search bz for an existing ticket before filing a\n\
+         duplicate.",
     ),
     (
         "SHARED_PREMISE",
@@ -348,10 +366,9 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
     ("HUNT_MODE", "bug-hunt"),
     (
         "HUNT_FILING",
-        "Findings go into `notes/bugs-*.md`, in the shape `orchestrate resolve full`,\n\
-         `orchestrate resolve light` and `orchestrate resolve serial` expect: one\n\
-         document per coherent body of work, `## ` headings per finding, full detail\n\
-         retained.\n\
+        "Findings go into `notes/bugs-*.md`, in the shape `orchestrate resolve waves`\n\
+         and `orchestrate resolve spar` expect: one document per coherent body of work,\n\
+         `## ` headings per finding, full detail retained.\n\
          \n\
          Deduplicate as you file, so each finding is listed exactly once. Two hunters\n\
          over an overlapping boundary report the same thing twice, and one defect shows\n\
@@ -362,9 +379,10 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
     (
         "HUNT_PURPOSE",
         "The standing procedure for producing the reports the resolution loops consume.\n\
-         It is the phase before `orchestrate resolve full`, `orchestrate resolve light`\n\
-         and `orchestrate resolve serial`: those loops start from a document stating\n\
-         what is wrong and where, and this loop is how such a document comes to exist.",
+         It is the phase before `orchestrate resolve waves`, which triages what it files\n\
+         and hands the heaviest findings on to `orchestrate resolve spec` or\n\
+         `orchestrate resolve spar`: those loops start from a document stating what is\n\
+         wrong and where, and this loop is how such a document comes to exist.",
     ),
     (
         "HUNT_POSTURE_NOTE",
@@ -425,7 +443,7 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
            and the moves, splits and rewrites, each with the payoff it buys.\n\
          - `notes/bugs.md` - the defects the hunters turned up on the way. They are not\n  \
            what you asked for, which is exactly why you invited them; they are also the\n  \
-           findings the bugs loop can land immediately.\n\
+           findings a resolution loop can land immediately.\n\
          \n\
          Three documents, not one per hunter and not one per scope. A scope is how the\n\
          reading was divided up, and it is not how the work divides. A consolidation\n\
@@ -438,8 +456,8 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
          domain fact travels as a loose primitive, where one decision is answered\n\
          independently in several places, and where code would be better off living\n\
          somewhere else. Like the bug hunt it is a phase before something that lands\n\
-         commits - `orchestrate resolve full` or `orchestrate resolve light` for the\n\
-         findings that round down to fixes, `orchestrate resolve serial` or\n\
+         commits - `orchestrate resolve waves` for the findings that round down to\n\
+         fixes, `orchestrate resolve spar`, `orchestrate resolve spec` or\n\
          `orchestrate spar` for the ones that are a rewrite - and all of those start\n\
          from a document saying what should change and where.",
     ),
@@ -515,8 +533,7 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
          heavy in aggregate - an endpoint spelled in four places, a retry loop written\n\
          three ways - which is why they get a hunt of their own rather than a corner of\n\
          another one. Like the other modes it is the phase before something that lands\n\
-         commits, and for these findings that is usually `orchestrate resolve light` or\n\
-         `orchestrate resolve full`.",
+         commits, and for these findings that is usually `orchestrate resolve waves`.",
     ),
     (
         "HUNT_POSTURE_NOTE",
@@ -627,8 +644,8 @@ pub const HUNT_HYGIENE: &[(&str, &str)] = &[
            list nobody can act on.\n\
          - `notes/bugs.md` - the defects the hunters turned up on the way. Question 4\n  \
            in particular surfaces real ones; a swallowed failure that is losing data\n  \
-           right now is a defect, not hygiene, and belongs where the bugs loop will see\n  \
-           it.\n\
+           right now is a defect, not hygiene, and belongs where the resolution loops\n  \
+           will see it.\n\
          \n\
          Two documents, not one per hunter and not one per scope. A scope is how the\n\
          reading was divided up, and it is not how the work divides - a value spelled in\n\
@@ -654,7 +671,7 @@ pub const HUNT_VERIFICATION: &[(&str, &str)] = &[
          that sleeps out a real timeout - which is why they get a hunt of their own\n\
          rather than a corner of another one. Like the other modes it is the phase before\n\
          something that lands commits, and for these findings that is usually\n\
-         `orchestrate resolve light` or `orchestrate resolve full`.",
+         `orchestrate resolve waves`.",
     ),
     (
         "HUNT_POSTURE_NOTE",
@@ -764,14 +781,12 @@ pub const HUNT_VERIFICATION: &[(&str, &str)] = &[
 /// Project-specific tokens whose values do not vary at runtime. `PROJECT` is
 /// supplied separately (autodetected).
 const HARDCODED: &[(&str, &str)] = &[
-    ("ITEM_SOURCE", "TODO.md"),
     ("SPEC_EXTRA_READS", ""),
     ("EXTRA_GATES", ""),
     (
         "USER_ONLY_EX",
         "a credential, a partner test file, a ruling",
     ),
-    ("BUG_SOURCE", "notes/bugs-*.md"),
     (
         "FINDING_DOCS",
         "notes/consolidations.md, notes/structural.md, notes/hygiene.md, \
@@ -975,18 +990,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn embedded_resolve_full_master_fully_resolves() {
-        assert_resolves(crate::RESOLVE_FULL);
+    fn embedded_resolve_waves_master_fully_resolves() {
+        assert_resolves(crate::RESOLVE_WAVES);
     }
 
     #[test]
-    fn embedded_resolve_light_master_fully_resolves() {
-        assert_resolves(crate::RESOLVE_LIGHT);
-    }
-
-    #[test]
-    fn embedded_resolve_serial_master_fully_resolves() {
-        assert_resolves(crate::RESOLVE_SERIAL);
+    fn embedded_resolve_spar_master_fully_resolves() {
+        assert_resolves(crate::RESOLVE_SPAR);
     }
 
     #[test]
@@ -1040,9 +1050,8 @@ pub(crate) mod tests {
     pub(crate) fn every_emit() -> Vec<String> {
         let mut out: Vec<String> = [
             crate::RESOLVE_SPEC,
-            crate::RESOLVE_FULL,
-            crate::RESOLVE_LIGHT,
-            crate::RESOLVE_SERIAL,
+            crate::RESOLVE_WAVES,
+            crate::RESOLVE_SPAR,
             crate::SPAR,
         ]
         .into_iter()
@@ -1135,9 +1144,8 @@ pub(crate) mod tests {
     fn every_loop_carries_the_report_file_rule() {
         let mut loops: Vec<String> = [
             crate::RESOLVE_SPEC,
-            crate::RESOLVE_FULL,
-            crate::RESOLVE_LIGHT,
-            crate::RESOLVE_SERIAL,
+            crate::RESOLVE_WAVES,
+            crate::RESOLVE_SPAR,
         ]
         .into_iter()
         .map(|m| emit(m, &[]))

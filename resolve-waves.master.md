@@ -1,8 +1,8 @@
-# The light resolution loop
+# The waves resolution loop
 
-Work the findings documents down to landed commits, in waves: parallel fixers
-over disjoint scopes, a reconciliation where they collide, one review, one green
-pass, one commit per wave.
+Triage an item list with the user, then work what it keeps down to landed
+commits, in waves: parallel fixers over disjoint scopes, a reconciliation where
+they collide, one review, one green pass, one commit per wave.
 
 {{SHARED_PREAMBLE}}
 
@@ -10,7 +10,7 @@ pass, one commit per wave.
 
 | Token | Meaning | Example |
 |---|---|---|
-| `{{FINDING_DOCS}}` | The documents this loop consumes, which a hunt filed | `notes/consolidations.md`, `notes/structural.md`, `notes/hygiene.md`, `notes/verification.md`, `notes/bugs.md` |
+| `{{FINDING_DOCS}}` | The standing findings documents a hunt files into, where lateral findings go | `notes/consolidations.md`, `notes/structural.md`, `notes/hygiene.md`, `notes/verification.md`, `notes/bugs.md` |
 
 {{SHARED_GATE_NOTE}}
 
@@ -18,8 +18,8 @@ pass, one commit per wave.
 
 | Role | Who | Runs |
 |---|---|---|
-| Orchestrator | Main session | The formatter, the commits, and the notes |
-| Fixer | One fresh agent per scope, background | Nothing, or the full gate when it is the wave's only fixer |
+| Orchestrator | Main session | The triage with the user, the formatter, the commits, and the item sources |
+| Fixer | One fresh agent per scope, on its tier's model, background | Nothing, or the full gate when it is the wave's only fixer |
 | Reconciler | One fresh agent per wave that needs one, background | Nothing. Reads the fixers' reports, the diff and bz, rules, edits, and updates tickets |
 | Reviewer | One fresh agent per wave, background | Nothing. Reads the diff and edits |
 | Green agent | One fresh agent per wave, background | The full gate, repeatedly, until green |
@@ -30,30 +30,73 @@ Every agent in a wave is fresh. None of them is a fork, and the reviewer least o
 all: it is reviewing work the orchestrator commissioned, so a reviewer carrying
 the orchestrator's conversation is reviewing its own brief.
 
-## The documents come first
+## The items come first
 
-{{SHARED_DOCS_FIRST}}
+{{SHARED_ITEMS_FIRST}}
+
+## Triage, with the user
+
+Before the first wave, the orchestrator and the user sort every item into one of
+four buckets. The orchestrator proposes the sort, item by item, with a one-line
+reason for each; the user corrects it, and the user's sort is final. The sort is
+made on each item's own text, taken on its face. The orchestrator does not read
+code to settle a bucket: an item that needs investigation before it can be
+placed is placed on its face anyway.
+
+- **New feature.** Working it would make the project claim something new (see A
+  finding that widens the project is not fixed). It comes out of its source, is
+  written up where the project keeps things it might do later, and is named in
+  the session's report.
+- **Too deep for a wave.** It needs a spec, or more sustained attention than one
+  fixer in a wave gets: a decision before it is an edit, a redesign across
+  boundaries, a carve-up that cannot be done well beside other work. It stays at
+  its source untouched and is listed in the session's report as a candidate for
+  `orchestrate resolve spec` or `orchestrate resolve spar`. The user hands it to
+  one of them.
+- **A wave item.** Worth doing here. Each is also tagged easy, medium or complex
+  (below).
+- **Not worth addressing.** Low value, or not worth what it would cost. It
+  comes out of its source and is named in the session's report. A findings
+  document entry dropped this way owes a comment at the code sites it names
+  (notes rule 3, see Discipline), so the next hunt does not report it again.
+  Writing that comment is an easy wave item, not the orchestrator's job.
+
+### Complexity, not size
+
+Each wave item is tagged **easy**, **medium** or **complex** by its relative
+complexity, taken on its face: how much judgement the fix needs, not how much
+work it is. A large mechanical change - a rename across forty files, a value
+moved to one owner at every site that spells it - is easy. A three-line fix
+that turns on a subtle invariant is complex. The amount of work never moves an
+item between tags.
+
+### Two fixer tiers
+
+Fixers come in two tiers, each on a model the user names (see the roster), and a
+fixer's scope is built from the tags:
+
+- **Tier A:** one to five easy items, or one to three items mixing easy and
+  medium.
+- **Tier B:** one complex item, or one complex item plus one or two easy items
+  adjacent to it - in its footprint, or touched by the same change.
+
+Those are the standing counts. The user may change them for a session, and only
+the user. A wave mixes the tiers freely.
 
 ## The wave's size is the user's input
 
-After the documents are read, ask the user to confirm two numbers, and carry the
-answers for the session:
-
-- **Findings per fixer.** How many findings each fixer is assigned in a wave.
-  More than one is legitimate when the findings share a footprint or a theme;
-  the fixer still works each one to its own outcome.
-- **Fixers per wave.** How many fixers a wave launches.
-
-Propose numbers from what the documents hold, and let the user set them. A
-session may change them later only when the user says so. A wave of one fixer
-is still allowed below the confirmed count when a large finding calls for it
-(see Selection rules).
+After the triage, ask the user how many fixers a wave launches, propose a number
+from what the triage kept, and carry the answer for the session. A session may
+change it later only when the user says so. A wave of one fixer is still allowed
+below that count when one item's footprint will not sit beside others (see
+Selection rules).
 
 ## The roster is the user's input, not the orchestrator's choice
 
 {{SHARED_ROSTER}}
 
-Ask once, at the start, after the documents are read, and before the first wave.
+Ask once, at the start, after the triage, and before the first wave. The fixer
+role is two roles here, tier A and tier B, and each gets its own answer.
 
 Every role in this loop edits the tree, so one run through `review` takes a
 workspace-write profile and launches as
@@ -71,19 +114,22 @@ and never a fork, per the rule above.
 
 ## The wave
 
-Run at least ten waves in a session. A wave is the unit that commits, so a
-session's work is a sequence of green commits rather than one long red tree.
+Run at least ten waves in a session, or until every wave item is worked,
+whichever comes first. A wave is the unit that commits, so a session's work is a
+sequence of green commits rather than one long red tree.
 
 ### 1. Launch the fixers
 
-Pick findings **with disjoint file footprints**, grouped into scopes at the
-confirmed findings-per-fixer count, and launch the confirmed number of fixers,
-one per scope, per the roster, together, in the background. Disjoint is the whole
-safety argument: the agents share one working tree with no isolation, so two
-fixers in one file silently drop each other's work.
+Pick wave items **with disjoint file footprints**, grouped into scopes by the
+tier rules, and launch the confirmed number of fixers, one per scope, each on
+its tier's model, together, in the background. Disjoint is the whole safety
+argument: the agents share one working tree with no isolation, so two fixers in
+one file silently drop each other's work.
 
-Each fixer reads its own entry from the document. Do not restate the entry in the
-brief - pass only what the agent cannot see for itself:
+Each fixer reads its own items at their source. Do not restate an item that has
+a source it can read - pass only what the agent cannot see for itself. An item
+that came from notes pasted into the conversation has no such source, so its
+text goes in the brief, in full:
 
 - Which files are owned by other fixers in this wave.
 - That the tree is red from parallel work, and that this is expected.
@@ -108,12 +154,12 @@ commits are still the orchestrator's.
 
 {{SHARED_LAUNCH}}
 
-### 2. Update the documents yourself
+### 2. Update the sources yourself
 
-When every fixer has reported, the orchestrator - not an agent - edits the
-findings documents ({{FINDING_DOCS}}):
+When every fixer has reported, the orchestrator - not an agent - closes and
+narrows the wave's items at their sources. The bz writes wait for step 7.
 
-{{SHARED_DOC_UPKEEP}}
+{{SHARED_ITEM_CLOSING}}
 
 This is the orchestrator's job because it is the only party that saw every
 fixer's report, and because an agent editing the documents while a sibling agent
@@ -160,9 +206,8 @@ diff itself.
 
 It edits whatever the reconciliation needs, in any file, and it runs alone, so
 there is no footprint left to collide with. It does not build, test, format or
-commit. When it reports, the orchestrator brings the findings documents in line
-with its rulings: an entry a ruling closed comes out, and one it reopened goes
-back.
+commit. When it reports, the orchestrator brings the item sources in line with
+its rulings: an item a ruling closed comes out, and one it reopened goes back.
 
 ### 4. Launch the reviewer
 
@@ -217,36 +262,43 @@ reported.
 The orchestrator commits. One commit per wave, substantive message, on the main
 branch.
 
-Then, for every finding the wave closed or narrowed that cites a bz ticket, the
-orchestrator updates that ticket - closed, commented on or rewritten as the
-landing warrants. Each `bz` write records the cwd's HEAD, which is now the
-wave's commit.
+Then the bz half of step 2: every ticket the wave closed or narrowed, whether
+it was an item's source or cited by one, is updated now - closed, commented on
+or rewritten as the landing warrants. Each `bz` write records the cwd's HEAD,
+which is now the wave's commit.
 
 {{SHARED_SCOPE_CREEP}}
 
-Do this while picking the wave, at step 1, and do the removal at step 2 with the
-rest of the document editing. An entry that reaches a fixer gets built: the
-fixer is told to verify the premise, and "this is genuinely not implemented"
-verifies.
+This is the triage's new-feature bucket. Apply it at triage, and again to any
+lateral finding filed mid-session before it joins a wave. An item that reaches
+a fixer gets built: the fixer is told to verify the premise, and "this is
+genuinely not implemented" verifies.
+
+## The session's report
+
+When the session ends, report to the user:
+
+- The items set aside as too deep for a wave, each with its source and whether
+  it looks like `orchestrate resolve spec` or `orchestrate resolve spar` work.
+- The new features written up, and where.
+- The items dropped as not worth addressing.
+- What each wave landed, by commit, and what remains at the sources, including
+  every item from pasted notes with its outcome.
 
 ## Selection rules
 
 - **Disjoint footprints first.** Everything else about a wave is a preference;
   this one is what keeps the parallelism safe.
-- **Do not shy away from complex findings.** Stay away from ones that look
-  worthless or low-value on their face, and do not dig to find out - a finding
-  that needs investigation before you can tell whether it is worth doing is one
-  you take or leave on its face.
-- **Prefer finishing entries to covering ground.** A closed entry is worth more
+- **Do not shy away from complex items.** Tier B exists for them, and an item
+  the triage kept is not to be deferred wave after wave for being hard.
+- **Prefer finishing items to covering ground.** A closed item is worth more
   than two narrowed ones.
-- **A wave of one is a legitimate wave, and some of them have to be.** The large
-  carve-ups - a god object split apart, a package divided - do not fit beside
-  nine small fixes, and a loop that only ever runs full waves defers them
-  forever, one reasonable-looking wave at a time. So run a wave that is a single
-  fixer on a single large finding when one comes up, and run one deliberately if
-  several sessions have passed without one. The whole shape still applies: one
-  fixer, then the reconciler if it reported a fork, the reviewer, the format, the green agent, the commit. It is a
-  narrower wave, not a lighter procedure.
+- **A wave of one is a legitimate wave.** An easy item can still be wide - a
+  rename or a consolidation touching most of the tree - and such an item will
+  not sit beside other fixers without sharing their files. Run it as a wave of
+  its own rather than deferring it. The whole shape still applies: one fixer,
+  then the reconciler if it reported a fork, the reviewer, the format, the green
+  agent, the commit. It is a narrower wave, not a lighter procedure.
 
 ## What subagents may not do
 
@@ -257,10 +309,10 @@ Stated to every fixer, every reconciler and every reviewer:
   wave, which may run the full gate.
 - Never commit.
 - Never edit a bz ticket. The reconciler is the exception (see step 3).
-- Never add, close or reword a finding in the findings documents. That is the
-  orchestrator's. The green agent, and the fixer of a single-fixer wave, may make
-  whatever edit the gate demands in any file, findings documents included - a
-  lint hit, a header, a typo. Where the project's formatter does not cover
+- Never add, close or reword an item at its source. That is the orchestrator's.
+  The green agent, and the fixer of a single-fixer wave, may make whatever edit
+  the gate demands in any file, findings documents included - a lint hit, a
+  header, a typo. Where the project's formatter does not cover
   them, a lint failure there is only ever cleared by hand.
 
 {{SHARED_STALE_DIAGNOSTICS}}
@@ -281,7 +333,11 @@ something to chase.
 - {{SHARED_INSTRUCTION_FILES}}
 - **Pass what they cannot see, and nothing else.** A brief that restates the
   entry, the rules the agent already inherits, and the procedure for finding out
-  is a twenty-page essay that buys nothing. The agent reads the entry itself.
+  is a twenty-page essay that buys nothing. The agent reads the entry itself,
+  unless it came from pasted notes, which it has no other way to see.
+- **Leave the tag out.** A fixer is not told it was sorted easy or complex. The
+  tag chose its model; told to the fixer, it becomes a prediction about how
+  hard to look.
 
 ## Adjudication
 

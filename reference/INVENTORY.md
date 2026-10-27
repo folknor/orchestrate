@@ -890,3 +890,79 @@ and `hunt` carrying a rule about a command they never run. Each flush-rolling
 master states the same two parameters at its own flush instruction instead, and
 the snippet's closing line names five hours as the only timeout, so the flush
 calls do not contradict it.
+
+## The loops are named for their mechanism, and waves triages (ruled 2026-10-27)
+
+**Superseded above:** the `resolve` table and the three-mode framing under the
+2026-09-20 ruling, the `full` loop wherever it appears, the names `light` and
+`serial`, the fixed item-source tokens `{{ITEM_SOURCE}}` and `{{BUG_SOURCE}}`,
+and the findings-documents-only intake.
+
+| Command | Master |
+|---|---|
+| `orchestrate resolve waves` | `resolve-waves.master.md` (was `light`) |
+| `orchestrate resolve spec` | `orchestrate.master.md` |
+| `orchestrate resolve spar` | `resolve-spar.master.md` (was `serial`) |
+
+**Mechanism names, because weight names drift.** `light` was named relative to
+`full`. Once `full` fell out of use, `light` had become the loop every hunt went
+into, and the name still called it the lesser one. `serial` did not tell the
+loop apart from `spec`, which is also one item at a time. What sets it apart is
+the scout and the sparred implementer. `spar` names that, and puts the link to
+`orchestrate spar` in plain view. The cost is that `orchestrate spar` and
+`orchestrate resolve spar` are one word apart, and the wrong one hands an
+orchestrator the solo brief instead of the loop. That was accepted as the price.
+`full` is retired rather than renamed: it had stopped being used. A test fails
+the build on every retired name, so none of them falls through to whatever now
+sits nearest.
+
+**Items come from an explicit list, from any source.** In practice no loop read
+items from a fixed place any more. The user names the list every time, from hunt
+documents, bz, a todo file or notes pasted into the conversation. Every
+`resolve` loop now opens the same way, with `SHARED_ITEMS_FIRST`: ask for the
+list, read all of it, and track where each item came from. `SHARED_ITEM_CLOSING`
+then closes each item at its source:
+
+- **A findings document:** remove the entry, or rewrite it to the residue.
+- **bz:** close or comment, after the commit.
+- **A todo file:** remove the line.
+- **Pasted notes:** nothing to edit, so the outcome goes in the report.
+
+`{{FINDING_DOCS}}` survives only as where lateral findings are filed and where
+the hunt files. The spec loop keeps its goal-shaped intake and refers to "the
+item's source" where it named a token.
+
+**The waves loop triages first, with the user.** This is codified from the
+user's last twenty sessions, which all opened the same way. The orchestrator
+proposes a bucket for every item, the user corrects it, and the user's sort is
+final:
+
+- **New feature:** the scope-creep rule, applied at triage.
+- **Too deep for a wave:** left at its source and reported for `spec` or `spar`.
+  It needs no home of its own, because those loops take an explicit list too.
+- **Wave item.**
+- **Not worth addressing:** removed. A findings-document entry dropped this way
+  owes its code-site comment, which becomes an easy wave item.
+
+The sort is made on each item's text, taken on its face; the orchestrator does
+not read code to settle a bucket.
+
+**Complexity, not size, picks the model.** Each wave item is tagged easy, medium
+or complex on its face. Fixers come in two tiers, each on a model the user
+names: tier A takes one to five easy items, or one to three easy and medium;
+tier B takes one complex item, or one complex plus one or two adjacent easy
+ones. These are the user's standing counts, and only the user changes them.
+The amount of work never moves an item between tags, because a large mechanical
+change is well within an easy-tier model. This replaces the single
+findings-per-fixer number and the single fixer role in the roster.
+
+Two smaller consequences. The wave-of-one rule loses its case for large
+carve-ups, which the triage now sends to `spec` or `spar`, and keeps its case
+for an easy item whose footprint is too wide to share a wave. And a fixer is not
+told its tag: the tag chose its model, and told to the fixer it becomes a
+prediction about how hard to look.
+
+**The spar loop's scout brief is spelled out.** It carries the report
+instruction, what this session already landed by hash with the rulings carried
+forward, and nothing of the orchestrator's own view of the item. A scout handed
+a hypothesis inventories the evidence for it.

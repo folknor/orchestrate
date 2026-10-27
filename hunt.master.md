@@ -275,8 +275,8 @@ worth recording.
 ## Standing rules
 
 - **The hunt does not fix.** Not even the one-line obvious ones. They go in the
-  document like everything else and land through the bugs loop, where they get a
-  cold review.
+  document like everything else and land through a resolution loop, where they
+  get triaged and reviewed.
 - **The hunt commits the reports and nothing else.** There is no code change to
   make here, so there is none to commit.
 - **A grouping with no findings is a result.** Do not send a second hunter at it

@@ -12,7 +12,6 @@ after the fact.
 
 | Token | Meaning | Example |
 |---|---|---|
-| `{{ITEM_SOURCE}}` | Where work items live and are addressed | `TODO.md`, `item N in docs/todo.md` |
 | `{{SPEC_EXTRA_READS}}` | Extra docs the step-1 spec author must read | `reference/testing.md`, `investigations/INV###` (may be empty) |
 | `{{EXTRA_GATES}}` | Any project-specific step-7 gates | `brokkr service-test <s>` / `sync-bench`; `pnpm run lint:regression`; TV-parity (may be empty) |
 | `{{USER_ONLY_EX}}` | Examples of a blocker only the user can produce | "TV fieldwork", "a credential, a partner test file, a ruling" |
@@ -214,8 +213,8 @@ handling. An orchestrator that thinks a lateral finding should be worked anyway
 takes that to the adjudicator if modifier 2 is in force, otherwise to the user.
 The single exception to
 "nothing parks": an artifact produced by AIMING error - a step 1 launched against
-the wrong item - is parked in the tree with a pointer at its `{{ITEM_SOURCE}}`
-entry rather than thrown away; that item later resumes from step 2. Produced work
+the wrong item - is parked in the tree with a pointer at the item's entry in its
+source rather than thrown away; that item later resumes from step 2. Produced work
 is never discarded.
 
 ## Per item
@@ -223,7 +222,7 @@ is never discarded.
 Run the steps in order (step 3 closes with a spec-commit, 3b). Never skip a
 step, never reorder, never merge two steps into one launch. Use the prompts below
 verbatim - substitute X, Y and R, change nothing else, add nothing. Do not enrich a
-prompt with context from the conversation, `{{ITEM_SOURCE}}`, or a previous
+prompt with context from the conversation, the item's source, or a previous
 step's output; the documents carry all context by design. One step's artifact
 must exist and be complete before the next step launches. If a step fails, rerun
 that step - do not improvise a recovery that bypasses it.
@@ -269,7 +268,7 @@ Launch the ticket scout, background:
 > to T. Do not launch any sub-agents.
 
 where X is a reference to where the item lives, not the item's text - e.g. "item
-N in `{{ITEM_SOURCE}}`", in whatever form the document named at invocation makes
+N in `TODO.md`" or a bz ticket ID, in whatever form the item's source makes
 addressable. The agent reads the item at the source. Nothing more. T is the
 scout's report file, beside where the spec will go. A Claude scout writes T
 itself (see A Claude agent writes its own report to disk); for any other scout,
@@ -443,7 +442,7 @@ The orchestrator, in the main session:
    section, run with the EXACT command the spec gave. A spec that named no such
    gate runs only steps 1-2.
 4. `git rm` the spec document (tracked since step 3b; the orchestrator manages
-   spec-doc lifecycle; durable findings settle into `{{ITEM_SOURCE}}` and git
+   spec-doc lifecycle; durable findings settle into the item's source and git
    history per repo convention). The removal lands inside the same commit as the
    code.
 5. Commit (the code plus the spec removal, one commit). Stage `Cargo.lock` (or
