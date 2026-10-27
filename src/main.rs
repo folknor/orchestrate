@@ -1,11 +1,13 @@
 // orchestrate: emit a workflow document, resolved for the project it is invoked
-// inside. Five documents share one pipeline. Three of them are resolution loops,
-// which differ by what they consume and how heavily they review: `resolve spec`
-// writes the spec first because none exists, `resolve full` starts from a
-// findings document that already is the spec and reviews every round cold, and
-// `resolve light` works the same documents in waves of parallel fixers without
-// the cold review or the close pass. `hunt` is the reconnaissance phase that
-// produces the documents the latter two consume. `spar` stands alone: a brief
+// inside. Every document shares one pipeline. The `resolve` modes are resolution
+// loops, which differ by what they consume and where they put their scrutiny:
+// `resolve spec` writes the spec first because none exists, `resolve full`
+// starts from a findings document that already is the spec and reviews every
+// round cold, `resolve light` works the same documents in waves of parallel
+// fixers without the cold review or the close pass, and `resolve serial` works
+// them one item at a time, each implementer running under `spar` so the review
+// happens before the code rather than after it. `hunt` is the reconnaissance
+// phase that produces the findings documents. `spar` stands alone: a brief
 // handed to a high-capability agent working with full autonomy under one gate,
 // mandatory adversarial review by codex.
 //
@@ -40,6 +42,10 @@ pub const RESOLVE_FULL: &str = include_str!("../bugs.master.md");
 /// The authoring master for the wave-shaped findings loop, which drops the
 /// per-round cold review and the close pass.
 pub const RESOLVE_LIGHT: &str = include_str!("../resolve-light.master.md");
+
+/// The authoring master for the one-item-at-a-time findings loop, whose
+/// implementer works under the spar procedure.
+pub const RESOLVE_SERIAL: &str = include_str!("../resolve-serial.master.md");
 
 /// The authoring master for the reconnaissance phase that feeds the bug-hunt
 /// loop. Emitted in one of the modes in `template::HUNT_MODES`.
@@ -91,7 +97,7 @@ fn parse<S: AsRef<str>>(args: &[S]) -> Result<Command> {
     }
 }
 
-/// One of the three resolution loops. The mode is required: each document is a
+/// One of the resolution loops. The mode is required: each document is a
 /// whole procedure, and silently defaulting to one of them would hand the
 /// caller the wrong several-thousand-word workflow to run a session under.
 fn parse_resolve(args: &[&str]) -> Result<Command> {
@@ -99,8 +105,11 @@ fn parse_resolve(args: &[&str]) -> Result<Command> {
         Some("spec") => RESOLVE_SPEC,
         Some("full") => RESOLVE_FULL,
         Some("light") => RESOLVE_LIGHT,
-        Some(other) => bail!("unknown resolve mode: {other} (expected spec, full or light)"),
-        None => bail!("resolve: which loop? (spec, full or light)"),
+        Some("serial") => RESOLVE_SERIAL,
+        Some(other) => {
+            bail!("unknown resolve mode: {other} (expected spec, full, light or serial)")
+        }
+        None => bail!("resolve: which loop? (spec, full, light or serial)"),
     };
     emit(doc, &[], &args[1..])
 }
@@ -168,7 +177,8 @@ fn print_help() {
          orchestrate resolve MODE  Emit a resolution loop, which lands the work.\n\
          \x20                         MODE is `spec` (an item, spec written first),\n\
          \x20                         `full` (findings, cold review every round plus a\n\
-         \x20                         close pass) or `light` (findings, in waves).\n    \
+         \x20                         close pass), `light` (findings, in waves) or\n\
+         \x20                         `serial` (findings, one at a time under spar).\n    \
          orchestrate hunt MODE     Emit the reconnaissance loop that feeds `resolve`.\n\
          \x20                         MODE is {}.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
@@ -234,7 +244,7 @@ mod tests {
             }
         }
         // Guards the scan itself: a scanner that matched nothing would pass.
-        for expected in ["flush 3300", "hunt design", "resolve full"] {
+        for expected in ["flush 3300", "hunt design", "resolve full", "spar"] {
             assert!(
                 seen.iter().any(|s| s == expected),
                 "scan did not find `orchestrate {expected}`; saw {seen:?}"

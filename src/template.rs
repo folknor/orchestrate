@@ -209,6 +209,73 @@ const SHARED: &[(&str, &str)] = &[
          first is routing.",
     ),
     (
+        "SHARED_DOCS_FIRST",
+        "Before anything else, ask the user which findings documents this session\n\
+         works: a set such as {{FINDING_DOCS}}, or a glob like `notes/bugs-*.md`. Offer\n\
+         that set as a suggestion to confirm, never as an assumption. Then read every\n\
+         named document in full, before asking any other question. The questions that\n\
+         follow are only answerable well by someone who knows what the documents hold,\n\
+         and the user's answers are only worth weighing against that same knowledge.",
+    ),
+    (
+        "SHARED_DOC_UPKEEP",
+        "- Remove entries that are fully closed.\n\
+         - Rewrite a narrowed entry to state only the residue, not the original claim\n  \
+           with a note appended.\n\
+         - File the lateral findings the work surfaced as new entries.\n\
+         - File a finding whose proper fix lives in another project in bz instead, with\n  \
+           `bz new -p` that project, as a standalone writeup for a reader who has not\n  \
+           seen the loop: the symptom here, what the other side would have to ship,\n  \
+           what was done here instead, and what remains. Search bz for an existing\n  \
+           ticket before filing a duplicate.",
+    ),
+    (
+        "SHARED_PREMISE",
+        "**Verify the premise before executing it.** Every finding is a claim made at\n\
+         some past moment, and the tree has moved since. Establish that the thing\n\
+         described still exists, still has the shape described, and still has the\n\
+         consequence claimed, before doing what the entry proposes. Report what was\n\
+         actually found, with counts and paths, rather than restating the entry back.\n\
+         \n\
+         Findings go stale in four recurring ways, and every one of them has been hit:\n\
+         \n\
+         - **The work already happened.** Some or all of what it proposes landed under\n  \
+           another entry, so the carve or the move is partly or wholly done.\n\
+         - **The mechanism belongs to a dependency, not to us.** An optional value, a\n  \
+           sentinel, or an absence that reads as our design is the upstream type's, and\n  \
+           no local change removes it.\n\
+         - **The stated blocker is not the real one.** The fork the entry says must be\n  \
+           settled first dissolves on inspection, and a different, usually smaller,\n  \
+           question is the actual one.\n\
+         - **A supporting fact is simply wrong.** A named dependency, count, or call\n  \
+           site does not check out - sometimes in the direction that strengthens the\n  \
+           entry's conclusion rather than weakening it.\n\
+         \n\
+         **A well-argued refusal is a complete outcome, not a failure to deliver.** If\n\
+         the proposal does not pay, or would make a type enforce something untrue, say\n\
+         so with the evidence and leave the reasoning at the code sites the entry names -\n\
+         that is what stops it being hunted again. Refusing and landing one smaller thing\n\
+         that closes a real hazard is a better outcome than executing a stale proposal in\n\
+         full. Do not, however, reach for refusal to avoid hard work: the bar is\n\
+         evidence, not difficulty.\n\
+         \n\
+         **Prefer the repeated rule to the field count.** When a finding is a\n\
+         decomposition, the payoff is usually one rule implemented once per component,\n\
+         rather than the size of the struct that went away. A sub-state that is merely a\n\
+         struct the same scattered code reaches through is worse than the loose fields\n\
+         were, because it adds a hop and claims an ownership that is not there.",
+    ),
+    (
+        "SHARED_FINDING_DISCIPLINE",
+        "- **Notes rule 3.** A finding adjudicated against or verified incorrect gets a\n  \
+           comment at the code sites it names *before* its entry is removed, so it is\n  \
+           not hunted again.\n\
+         - **Durable text never cites a findings-document entry ID.** Not a code\n  \
+           comment, not `reference/`, not `docs/`. The entry is deleted when it closes\n  \
+           and the ID is never reused, so a citation outlives its referent. Carry the\n  \
+           context inline.",
+    ),
+    (
         "SHARED_CONSTRAINTS",
         "## The two unwaivable constraints\n\
          \n\
@@ -281,9 +348,10 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
     ("HUNT_MODE", "bug-hunt"),
     (
         "HUNT_FILING",
-        "Findings go into `notes/bugs-*.md`, in the shape `orchestrate resolve full` and\n\
-         `orchestrate resolve light` expect: one document per coherent body of work,\n\
-         `## ` headings per finding, full detail retained.\n\
+        "Findings go into `notes/bugs-*.md`, in the shape `orchestrate resolve full`,\n\
+         `orchestrate resolve light` and `orchestrate resolve serial` expect: one\n\
+         document per coherent body of work, `## ` headings per finding, full detail\n\
+         retained.\n\
          \n\
          Deduplicate as you file, so each finding is listed exactly once. Two hunters\n\
          over an overlapping boundary report the same thing twice, and one defect shows\n\
@@ -294,9 +362,9 @@ pub const HUNT_DEFECT: &[(&str, &str)] = &[
     (
         "HUNT_PURPOSE",
         "The standing procedure for producing the reports the resolution loops consume.\n\
-         It is the phase before `orchestrate resolve full` and\n\
-         `orchestrate resolve light`: those loops start from a document stating what is\n\
-         wrong and where, and this loop is how such a document comes to exist.",
+         It is the phase before `orchestrate resolve full`, `orchestrate resolve light`\n\
+         and `orchestrate resolve serial`: those loops start from a document stating\n\
+         what is wrong and where, and this loop is how such a document comes to exist.",
     ),
     (
         "HUNT_POSTURE_NOTE",
@@ -371,8 +439,8 @@ pub const HUNT_DESIGN: &[(&str, &str)] = &[
          independently in several places, and where code would be better off living\n\
          somewhere else. Like the bug hunt it is a phase before something that lands\n\
          commits - `orchestrate resolve full` or `orchestrate resolve light` for the\n\
-         findings that round down to fixes,\n\
-         `orchestrate spar` for the ones that are a rewrite - and both of those start\n\
+         findings that round down to fixes, `orchestrate resolve serial` or\n\
+         `orchestrate spar` for the ones that are a rewrite - and all of those start\n\
          from a document saying what should change and where.",
     ),
     (
@@ -917,6 +985,11 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn embedded_resolve_serial_master_fully_resolves() {
+        assert_resolves(crate::RESOLVE_SERIAL);
+    }
+
+    #[test]
     fn embedded_hunt_master_resolves_in_every_mode() {
         for (_, mode) in HUNT_MODES {
             assert_resolves_with(crate::HUNT, mode);
@@ -969,6 +1042,7 @@ pub(crate) mod tests {
             crate::RESOLVE_SPEC,
             crate::RESOLVE_FULL,
             crate::RESOLVE_LIGHT,
+            crate::RESOLVE_SERIAL,
             crate::SPAR,
         ]
         .into_iter()
@@ -1063,6 +1137,7 @@ pub(crate) mod tests {
             crate::RESOLVE_SPEC,
             crate::RESOLVE_FULL,
             crate::RESOLVE_LIGHT,
+            crate::RESOLVE_SERIAL,
         ]
         .into_iter()
         .map(|m| emit(m, &[]))

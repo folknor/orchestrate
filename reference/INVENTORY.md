@@ -634,6 +634,40 @@ repair, deleting the snippet, encoded the false premise that it never could. The
 correct shape is the write tier plus `SHARED_PROFILES`. A snippet carried but
 unused is a visible defect; the assumption underneath it is not.
 
+### `resolve serial`, the spar loop (ruled 2026-10-27)
+
+A fourth mode over the same findings documents as `full` and `light`, with
+three roles: the orchestrator, one fresh implementer per item, and the
+implementer's own spar partner. The implementer runs `orchestrate spar` and
+works under it, so every substantive decision survives an argument with codex
+before it becomes code. The other two findings loops put their scrutiny after
+the fix; this one puts it in front, and that is why it drops every stage behind
+the implementer - no cold review, no reconciler, no reviewer, no green agent, no
+close pass.
+
+- **One item at a time is what removes the stages.** With nothing running
+  beside it, the implementer owns the tree, runs the full gate itself, and
+  cannot collide with anyone. The orchestrator keeps the findings documents,
+  the formatter, the commit and bz, as in `light`, and does not re-run the gate
+  unless the report fails to state it green.
+- **The partner belongs to the implementer.** The orchestrator never launches
+  or messages it. Two consequences reach the roster: the implementer must be
+  able to launch `review`, which a network-isolated codex sandbox cannot, and
+  the partner's profile is settled with the user up front, because a background
+  implementer has no way to ask.
+- **The brief is the invocation spar already expects.** The spar master leaves
+  the item, the binding contract documents and the partner profile to the
+  caller, so that is what the brief carries. The caller's limits - no commits,
+  no bz, no findings-document edits, the full gate at the end - sit beside
+  spar's own two constraints.
+- **A fresh implementer per item**, although spar allows items to arrive
+  mid-run: an implementer that has argued its way through one item carries
+  those positions into the next.
+
+Prose it shares with `light` moved into `SHARED` rather than being copied:
+`SHARED_DOCS_FIRST`, `SHARED_DOC_UPKEEP`, `SHARED_PREMISE` and
+`SHARED_FINDING_DISCIPLINE`.
+
 ## `SendMessage` is banned for Claude agents (ruled 2026-09-20)
 
 `SHARED_NO_AGENT_MESSAGING` goes to the four loops and not to `spar`, on the same

@@ -32,13 +32,7 @@ the orchestrator's conversation is reviewing its own brief.
 
 ## The documents come first
 
-Before anything else, ask the user which findings documents this session works
-- a set such as {{FINDING_DOCS}}, or a glob like `notes/bugs-*.md`. Offer that
-set as a suggestion to confirm, never as an assumption. Then read every named
-document in full, before asking any other question. The questions that follow -
-the roster, the findings per fixer, the fixers per wave - are only answerable
-well by someone who knows what the documents hold, and the user's answers are
-only worth weighing against that same knowledge.
+{{SHARED_DOCS_FIRST}}
 
 ## The wave's size is the user's input
 
@@ -119,15 +113,7 @@ commits are still the orchestrator's.
 When every fixer has reported, the orchestrator - not an agent - edits the
 findings documents ({{FINDING_DOCS}}):
 
-- Remove entries that are fully closed.
-- Rewrite a narrowed entry to state only the residue, not the original claim with
-  a note appended.
-- File the lateral findings the fixers surfaced as new entries.
-- File a finding whose proper fix lives in another project in bz instead, with
-  `bz new -p` that project, as a standalone writeup for a reader who has not
-  seen the loop: the symptom here, what the other side would have to ship, what
-  was done here instead, and what remains. Search bz for an existing ticket
-  before filing a duplicate.
+{{SHARED_DOC_UPKEEP}}
 
 This is the orchestrator's job because it is the only party that saw every
 fixer's report, and because an agent editing the documents while a sibling agent
@@ -285,39 +271,7 @@ something to chase.
 
 ## What every fixer is told
 
-**Verify the premise before executing it.** Every finding is a claim made at some
-past moment, and the tree has moved since. Establish that the thing described
-still exists, still has the shape described, and still has the consequence
-claimed, before doing what the entry proposes. Report what was actually found,
-with counts and paths, rather than restating the entry back.
-
-Findings go stale in four recurring ways, and every one of them has been hit:
-
-- **The work already happened.** Some or all of what it proposes landed under
-  another entry, so the carve or the move is partly or wholly done.
-- **The mechanism belongs to a dependency, not to us.** An optional value, a
-  sentinel, or an absence that reads as our design is the upstream type's, and no
-  local change removes it.
-- **The stated blocker is not the real one.** The fork the entry says must be
-  settled first dissolves on inspection, and a different, usually smaller,
-  question is the actual one.
-- **A supporting fact is simply wrong.** A named dependency, count, or call site
-  does not check out - sometimes in the direction that strengthens the entry's
-  conclusion rather than weakening it.
-
-**A well-argued refusal is a complete outcome, not a failure to deliver.** If the
-proposal does not pay, or would make a type enforce something untrue, say so with
-the evidence and leave the reasoning at the code sites the entry names - that is
-what stops it being hunted again. Refusing and landing one smaller thing that
-closes a real hazard is a better wave than executing a stale proposal in full. Do
-not, however, reach for refusal to avoid hard work: the bar is evidence, not
-difficulty.
-
-**Prefer the repeated rule to the field count.** When a finding is a
-decomposition, the payoff is usually one rule implemented once per component,
-rather than the size of the struct that went away. A sub-state that is merely a
-struct the same scattered code reaches through is worse than the loose fields
-were, because it adds a hop and claims an ownership that is not there.
+{{SHARED_PREMISE}}
 
 ## Writing the briefs
 
@@ -346,12 +300,7 @@ it is a decision someone can actually take.
 
 ## Discipline
 
-- **Notes rule 3.** A finding adjudicated against or verified incorrect gets a
-  comment at the code sites it names *before* its entry is removed, so it is not
-  hunted again.
-- **Durable text never cites a findings-document entry ID.** Not a code comment,
-  not `reference/`, not `docs/`. The entry is deleted when it closes and the ID
-  is never reused, so a citation outlives its referent. Carry the context inline.
+{{SHARED_FINDING_DISCIPLINE}}
 - **Keep a rolling `orchestrate flush 3300` in the background** to hold the
   prompt cache alive across a long session, and restart it when it exits. Every
   flush call sets the same `run_in_background: true` and `timeout: 18000000` as
