@@ -988,7 +988,10 @@ any moment is arbitrary, so the masters name the folder.
 
 **`SHARED` moved to `shared.md`,** with the same `# name` headings: `# launch` is
 `{{SHARED_LAUNCH}}`. The move was checked byte for byte against every emit
-before anything else changed. The hunt modes stay in `src/template.rs`.
+before anything else changed. The hunt modes followed, into `hunt/<mode>.md`
+with sections filling `{{HUNT_*}}`, checked the same way; the mode list is
+now the folder's contents, so no prose is left in Rust strings but the CLI
+help.
 
 **`resolve spec` and `resolve spar` share one scout,** the spar loop's inventory
 with a depth bar added: the full file log of the footprint and a sweep from the

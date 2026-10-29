@@ -31,6 +31,10 @@ duplicated into the masters: each `# name` section is the snippet
 `{{SHARED_NAME}}`. Edit it there, and every document carrying the token gets the
 change.
 
+What differs between hunt modes lives in `hunt/<mode>.md`, one file per mode,
+each `# name` section filling the hunt master's `{{HUNT_NAME}}`. Adding a file
+adds the mode; every mode file must fill the same sections.
+
 What differs between projects lives in `projects/<name>.md`, named for the
 project `brokkr.toml` declares: each `# name` section fills the master's
 `{{PROJECT_NAME}}` slot, and a project without a file, or without a section,

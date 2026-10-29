@@ -17,10 +17,10 @@ use std::collections::BTreeMap;
 /// its own pass before substitution rather than sharing the one map.
 const SHARED_MD: &str = include_str!("../shared.md");
 
-// The per-project files, `projects/<name>.md`, embedded by `build.rs` as
-// `PROJECT_FILES: &[(&str, &str)]`, keyed by the project name `brokkr.toml`
-// declares.
-include!(concat!(env!("OUT_DIR"), "/projects.rs"));
+// Embedded by `build.rs`, each keyed by file stem: `PROJECT_FILES`, the
+// `projects/<name>.md` files, keyed by the project name `brokkr.toml`
+// declares; and `HUNT_FILES`, the `hunt/<mode>.md` files, keyed by mode.
+include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
 
 /// Every section a project file may carry, with the value a project without it
 /// gets. Section `# name` fills the token `{{PROJECT_NAME}}`. Block sections
@@ -108,442 +108,38 @@ pub fn project_values(project: &str) -> Result<Vec<(String, String)>> {
         .collect())
 }
 
-/// Every hunt mode, by the name `orchestrate hunt MODE` takes. The one list the
-/// parser, the help text and the tests read, so a mode cannot be added to one
-/// of them and missed by another.
-pub const HUNT_MODES: &[(&str, &[(&str, &str)])] = &[
-    ("defect", HUNT_DEFECT),
-    ("design", HUNT_DESIGN),
-    ("hygiene", HUNT_HYGIENE),
-    ("verification", HUNT_VERIFICATION),
-];
+/// Every hunt mode, by the name `orchestrate hunt MODE` takes: one file per mode
+/// in `hunt/`, which the parser, the help text and the tests all read, so a mode
+/// cannot be added to one of them and missed by another.
+pub fn hunt_modes() -> impl Iterator<Item = &'static str> {
+    HUNT_FILES.iter().map(|(name, _)| *name)
+}
 
-/// The mode-specific half of `hunt.master.md`. One hunt procedure serves
-/// several questions - what is wrong, what is in the wrong shape or place, what
-/// has more than one owner, what makes the evidence untrustworthy - and the
-/// only differences are the brief put to the hunters, and how their findings
-/// are consolidated and where they land. Selected by `orchestrate hunt MODE`
-/// and merged over the ordinary token map. A mode's values may carry
-/// `{{SHARED_*}}` tokens, expanded like the master's own.
+/// The mode-specific half of `hunt.master.md`, as `{{HUNT_*}}` values: each
+/// `# name` section of `hunt/<mode>.md` fills `{{HUNT_NAME}}`. One hunt
+/// procedure serves several questions - what is wrong, what is in the wrong
+/// shape or place, what has more than one owner, what makes the evidence
+/// untrustworthy - and the only differences are the brief put to the hunters,
+/// and how their findings are consolidated and where they land. A mode's values
+/// may carry `{{SHARED_*}}` tokens, expanded like the master's own.
 ///
 /// The modes are never run as one hunt with two briefs. A hunter given both
 /// returns defects: a defect is concrete and a structural claim is an argument,
-/// and a reader under a mixed brief takes the cheaper of the two.
-pub const HUNT_DEFECT: &[(&str, &str)] = &[
-    ("HUNT_MODE", "bug-hunt"),
-    (
-        "HUNT_FILING",
-        "Findings go into `notes/bugs-*.md`, in the shape `orchestrate resolve waves`\n\
-         and `orchestrate resolve spar` expect: one document per coherent body of work,\n\
-         `## ` headings per finding, full detail retained.\n\
-         \n\
-         Deduplicate as you file, so each finding is listed exactly once. Two hunters\n\
-         over an overlapping boundary report the same thing twice, and one defect shows\n\
-         up under three scopes; each is one entry, keeping the fuller writeup and naming\n\
-         the other scopes it surfaced in. A finding listed twice is a finding fixed\n\
-         twice - or, worse, fixed once and then hunted again from the copy.",
-    ),
-    (
-        "HUNT_PURPOSE",
-        "The standing procedure for producing the reports the resolution loops consume.\n\
-         It is the phase before `orchestrate resolve waves`, which triages what it files\n\
-         and hands the heaviest findings on to `orchestrate resolve spec` or\n\
-         `orchestrate resolve spar`: those loops start from a document stating what is\n\
-         wrong and where, and this loop is how such a document comes to exist.",
-    ),
-    (
-        "HUNT_POSTURE_NOTE",
-        "Deference in a defect hunt looks like a hunter reporting only what it could\n\
-         prove without leaving the file it started in. The block is what buys the\n\
-         reading that follows a value across a boundary and says the far end is wrong.",
-    ),
-    (
-        "HUNT_BRIEF",
-        "> What in this scope is wrong. What is incorrect under some input, unsafe under\n\
-         > concurrency or a partial failure, in violation of a contract the repo says it\n\
-         > keeps, or quietly doing something other than what its name, its signature, or\n\
-         > its documentation claims.\n\
-         >\n\
-         > A defect is a gap between what this project already claims to do and what it\n\
-         > actually does. Anything that would widen what the project claims is not a\n\
-         > defect, however good an idea it is. Name the claim the finding breaks - the\n\
-         > description above, a documented contract, a flag, a signature, a type's own\n\
-         > name - or it is not one.\n\
-         \n\
-         A finding is something the code does, not something it could be made to do\n\
-         better. Say so, or the reports come back half full of preferences.\n\
-         \n\
-         The second paragraph is the one that stops the expensive failure, and it is\n\
-         about absence rather than preference. A hunter under pressure to return\n\
-         findings mines absence, because absence is infinitely available: there is\n\
-         always a file format, a platform, an integration or a supervision story that is\n\
-         not there, and each reads as a present-tense hole. Absence is a defect only\n\
-         when something already promises the thing - a documented flag with no\n\
-         implementation, a format the README lists and the parser does not handle, a\n\
-         retry path that says it retries. Absent with nothing promising it is a feature\n\
-         request wearing a defect's clothes, and it will be filed, fixed, and built,\n\
-         because every stage after this one trusts that what arrived in a bug document\n\
-         is a bug.\n\
-         \n\
-         This is what the template's opening description of the project is for, so write\n\
-         it as a boundary rather than as flavor. It is the only statement of what the\n\
-         project claims that every hunter is guaranteed to have, and some projects have\n\
-         no README to fall back on. Say what the project does and, in the same breath,\n\
-         what it deliberately does not: which formats, which platforms, which\n\
-         deployment shape. The negative space is the half nobody writes down and the\n\
-         half that does the work here.",
-    ),
-];
-
-/// The design half of the hunt: shape and placement rather than correctness.
-pub const HUNT_DESIGN: &[(&str, &str)] = &[
-    ("HUNT_MODE", "design-hunt"),
-    (
-        "HUNT_FILING",
-        "Findings are consolidated into exactly three documents, however many hunters\n\
-         ran:\n\
-         \n\
-         - `notes/consolidations.md` - one decision answered in more than one place. The\n  \
-           unit of an entry is the question, not the site: every site that answers it\n  \
-           belongs to the one entry, along with where its single owner should live.\n\
-         - `notes/structural.md` - shape and placement. The axes that should be types,\n  \
-           and the moves, splits and rewrites, each with the payoff it buys.\n\
-         - `notes/bugs.md` - the defects the hunters turned up on the way. They are not\n  \
-           what you asked for, which is exactly why you invited them; they are also the\n  \
-           findings a resolution loop can land immediately.\n\
-         \n\
-         Three documents, not one per hunter and not one per scope. A scope is how the\n\
-         reading was divided up, and it is not how the work divides. A consolidation\n\
-         spanning four scopes is one entry, and four hunters each reporting one end of it\n\
-         are still one entry. Deduplicate across the whole hunt, not within a wave.",
-    ),
-    (
-        "HUNT_PURPOSE",
-        "The standing procedure for producing a structural reading of a codebase: where a\n\
-         domain fact travels as a loose primitive, where one decision is answered\n\
-         independently in several places, and where code would be better off living\n\
-         somewhere else. Like the bug hunt it is a phase before something that lands\n\
-         commits - `orchestrate resolve waves` for the findings that round down to\n\
-         fixes, `orchestrate resolve spar`, `orchestrate resolve spec` or\n\
-         `orchestrate spar` for the ones that are a rewrite - and all of those start\n\
-         from a document saying what should change and where.",
-    ),
-    (
-        "HUNT_POSTURE_NOTE",
-        "This is the mode the block was written for, and it is the one where it gets\n\
-         quietly ignored: a hunter that has just read a subsystem knows the argument for\n\
-         the current shape better than anyone, and the block is what stops that becoming\n\
-         a reason to leave it alone.",
-    ),
-    (
-        "HUNT_BRIEF",
-        "> Three things, per scope:\n\
-         >\n\
-         > 1. **Axes that should be types.** Domain facts travelling as a primitive - a\n\
-         >    string, an integer, a float, a bool, a bare tuple, a loosely keyed map -\n\
-         >    where a type would make the wrong value impossible to construct, impossible\n\
-         >    to swap with a sibling of the same primitive, or impossible to mint without\n\
-         >    saying where it came from. Also failures that reach an operator or a machine\n\
-         >    caller only as prose, where a typed outcome would let a caller branch.\n\
-         >\n\
-         > 2. **Decisions made in more than one place.** Sites that each answer the same\n\
-         >    domain question independently - whether something is allowed, how it is\n\
-         >    classified, what unit or currency applies, whether something is proven or\n\
-         >    gone, which status an outcome maps to. The answers agree today only because\n\
-         >    someone kept them in step, and nothing would catch them drifting. Name the\n\
-         >    question, every site answering it, whether they already disagree, and where\n\
-         >    the single owner should live.\n\
-         >\n\
-         > 3. **Structure.** A critical review of how the scope is organised and what\n\
-         >    moving code around would buy long term: boundaries that do not follow the\n\
-         >    real seams, files doing several unrelated jobs, types owned by the wrong\n\
-         >    crate, dependency edges pointing the wrong way, state split from the\n\
-         >    behaviour acting on it, test layouts mirroring an accident rather than the\n\
-         >    design.\n\
-         \n\
-         Two distinctions do the work, and leaving them out is what turns this hunt into\n\
-         a list of duplicated helpers:\n\
-         \n\
-         - **Duplicated code is not the quarry; a duplicated decision is.** Two identical\n  \
-           helpers are harmless. Two places that independently decide the same thing are\n  \
-           not, however little code each one is.\n\
-         - **A deliberate re-check of one answer is not a duplicate.** Verifying the same\n  \
-           value at every chokepoint is one answer confirmed twice, not two answers made\n  \
-           up separately. Two copies held in step by a pairwise-agreement test, though,\n  \
-           are a finding: the copies are still there, and the test catches only the drift\n  \
-           it happens to exercise.\n\
-         \n\
-         Questions 2 and 3 overlap - a scattered decision often exists because the\n\
-         structure offers it no home - and they stay separate questions anyway. One asks\n\
-         whether an answer is made in one place; the other asks whether code is in the\n\
-         right place.\n\
-         \n\
-         If the repo has already made this move somewhere, name those commits and tell\n\
-         the hunter to read them. A worked example of the change you are asking for beats\n\
-         any description of it.",
-    ),
-];
-
-/// The hygiene half: values with more than one owner, channels with more than
-/// one implementation, policy reinvented per call site, and what production code
-/// assumes about its host. Kept apart from `HUNT_DESIGN` because its findings
-/// are individually small and lose every contest with a structural argument
-/// when the two share a brief.
-pub const HUNT_HYGIENE: &[(&str, &str)] = &[
-    ("HUNT_MODE", "hygiene-hunt"),
-    (
-        "HUNT_PURPOSE",
-        "The standing procedure for producing a hygiene reading of a codebase: the values\n\
-         that have more than one owner, the channels that have more than one\n\
-         implementation, the policy reinvented wherever it was needed, and what the code\n\
-         assumes about the host it runs on. Its findings are small one at a time and\n\
-         heavy in aggregate - an endpoint spelled in four places, a retry loop written\n\
-         three ways - which is why they get a hunt of their own rather than a corner of\n\
-         another one. Like the other modes it is the phase before something that lands\n\
-         commits, and for these findings that is usually `orchestrate resolve waves`.",
-    ),
-    (
-        "HUNT_POSTURE_NOTE",
-        "One line of it has to be read in this mode's terms, and say so when you state\n\
-         the block. Preferring structural opportunities over micro-optimisations means\n\
-         do not spend the hunt making a loop faster. It does not mean passing over a\n\
-         small finding, because much of what this mode asks for is small on its own -\n\
-         the aggregate is the structural problem, and a hunter that filters for\n\
-         significance one finding at a time returns an empty report from a scope full of\n\
-         them.",
-    ),
-    (
-        "HUNT_BRIEF",
-        "> Per scope:\n\
-         >\n\
-         > 1. **One value, one owner.** Values that are spelled at more than one site\n\
-         >    instead of being defined once and read: environment variables, tunable\n\
-         >    constants and thresholds, ports, endpoints and other addresses, filesystem\n\
-         >    paths and root directories, timeouts and limits, exit codes and status\n\
-         >    strings. For an environment variable, the copy that matters is the\n\
-         >    resolution rule - which name wins, what the fallback is, what an empty\n\
-         >    value means - because a second site restates that rule field by field and\n\
-         >    the two then disagree about the same process. For any of them, check\n\
-         >    whether the copies have already diverged; that turns the finding from a\n\
-         >    prediction into a fact.\n\
-         >\n\
-         > 2. **Values nobody can find, change, or trust.** The same subject as above\n\
-         >    from three other directions, and none of them is duplication. A knob\n\
-         >    defined exactly once, but wherever it was first needed rather than\n\
-         >    somewhere a person tuning this system would look - ask what the set of\n\
-         >    tunables for this scope even is, and whether anything answers that\n\
-         >    question. A value with no injection point, which forces every test that\n\
-         >    touches it to accept whatever it says and to wait out whatever it means.\n\
-         >    And configuration read at the moment of use rather than validated once at\n\
-         >    startup, which turns a typo into a failure hours in, on the path that\n\
-         >    happened to be exercised first, instead of a refusal at boot.\n\
-         >\n\
-         > 3. **One channel, one implementation.** Output and diagnostics written\n\
-         >    directly where the project has a channel for them - writes to standard\n\
-         >    output or standard error that should go through the logging or output\n\
-         >    path, and operator-facing text assembled ad hoc at the site instead of by\n\
-         >    the code that owns how this project talks to an operator. With it, the\n\
-         >    quality of what goes through the channel: levels used inconsistently for\n\
-         >    the same class of event, a line that omits the identifiers someone would\n\
-         >    need to act on it, a line so long nobody reads it, and the places where\n\
-         >    something significant happens and nothing is logged at all.\n\
-         >\n\
-         > 4. **Errors.** Failures swallowed where they should travel to a caller that\n\
-         >    can decide; failures that do travel but shed the context that made them\n\
-         >    actionable, so what reaches an operator names no subject; and the mirror\n\
-         >    of swallowing - code that aborts the process on input some caller or\n\
-         >    operator controls, where a refusal was owed instead.\n\
-         >\n\
-         > 5. **Policy invented per call site.** One rule implemented independently\n\
-         >    wherever it was needed: retry and backoff, timeout budgets, cleanup on the\n\
-         >    error path, how a value coming off the wire or out of storage is validated\n\
-         >    and what an unrecognised one does.\n\
-         >\n\
-         > 6. **Ambient dependencies production logic should have been handed.** The\n\
-         >    clock, randomness, identifier generation, the environment, the working\n\
-         >    directory, reached directly from production logic, since that is usually\n\
-         >    what makes tests need the environment in the first place.\n\
-         >\n\
-         > 7. **Shared state and locking whose safety is not structural.** Shared\n\
-         >    mutable state in production code whose safety rests on the order calls\n\
-         >    happen to be made in today rather than on anything structural, a lock held\n\
-         >    across a suspension or a blocking call, an invariant maintained by two\n\
-         >    writers who have never been introduced.\n\
-         >\n\
-         > 8. **Unbounded growth.** Resources that can grow without bound when\n\
-         >    something upstream misbehaves.\n\
-         >\n\
-         > 9. **Secrets or personal data in diagnostic output.** Secrets or personal\n\
-         >    data that reach logs or diagnostic output.\n\
-         >\n\
-         > 10. **Code that is no longer load-bearing.** Modules, functions, flags and\n\
-         >    configuration keys that nothing reads; a switch that has had one value\n\
-         >    since it was added; a script or tool superseded by what replaced it and\n\
-         >    still sitting beside it; a compatibility path for a version nobody runs.\n\
-         >    This is a hygiene question rather than a tidiness one, because dead code\n\
-         >    is read as live by everyone who comes after: it gets maintained, ported\n\
-         >    through refactors, cited as precedent, and counted as a site in every\n\
-         >    finding above. Say what tells you it is dead, since the cost of being\n\
-         >    wrong here is the one deletion nobody can undo by reading.\n\
-         >\n\
-         > 11. **Where production code assumes it runs, and what it assumes it may\n\
-         >    touch.** Production code, including code that tests share with it.\n\
-         >    {{SHARED_HOST_FOOTPRINT}}\n\
-         \n\
-         Three things about how to read all of them:\n\
-         \n\
-         {{SHARED_HUNT_READING}}\n\
-         - **A value that must be duplicated is a finding with an answer, not a\n  \
-           non-finding.** Where a cycle, a boundary or a deployment constraint forces a\n  \
-           second copy, report it with that reason, and say what keeps the copies in\n  \
-           step.",
-    ),
-    (
-        "HUNT_FILING",
-        "Findings are consolidated into two documents, however many hunters ran:\n\
-         \n\
-         - `notes/hygiene.md` - everything the questions asked for, one entry per\n  \
-           value, channel, policy, dead thing or host assumption, gathering every site\n  \
-           that touches it.\n  \
-           Where the entry names an enforcement rule the project could adopt, that goes\n  \
-           in the entry rather than in a document of its own: a proposed gate belongs\n  \
-           with the finding it mechanises, and separated from it, it becomes a wish\n  \
-           list nobody can act on.\n\
-         - `notes/bugs.md` - the defects the hunters turned up on the way. Question 4\n  \
-           in particular surfaces real ones; a swallowed failure that is losing data\n  \
-           right now is a defect, not hygiene, and belongs where the resolution loops\n  \
-           will see it.\n\
-         \n\
-         Two documents, not one per hunter and not one per scope. A scope is how the\n\
-         reading was divided up, and it is not how the work divides - a value spelled in\n\
-         four packages is one entry reported by four hunters, and filing it four times is\n\
-         how it gets consolidated four ways. Deduplicate across the whole hunt.",
-    ),
-];
-
-/// The verification half: whether the tests, the checks and the machinery that
-/// runs them give a true account of the code, and what they cost per run. Kept
-/// apart from `HUNT_HYGIENE` so one hunter follows the whole trail from a test
-/// file to the artifact it ran against, rather than meeting its pieces under
-/// questions that each send it down a different path.
-pub const HUNT_VERIFICATION: &[(&str, &str)] = &[
-    ("HUNT_MODE", "verification-hunt"),
-    (
-        "HUNT_PURPOSE",
-        "The standing procedure for producing a verification reading of a codebase:\n\
-         where the tests, the checks and the machinery that runs them give a misleading\n\
-         account of what the code does, get in each other's way, or cost more every run\n\
-         than they need to. Its findings are small one at a time and heavy in aggregate -\n\
-         a test file nothing compiles, a check that quietly stopped checking, a fixture\n\
-         that sleeps out a real timeout - which is why they get a hunt of their own\n\
-         rather than a corner of another one. Like the other modes it is the phase before\n\
-         something that lands commits, and for these findings that is usually\n\
-         `orchestrate resolve waves`.",
-    ),
-    (
-        "HUNT_POSTURE_NOTE",
-        "One line of it has to be read in this mode's terms, and say so when you state\n\
-         the block. Preferring structural opportunities over micro-optimisations means\n\
-         do not spend the hunt making a loop faster. It does not mean passing over a\n\
-         small finding: a never-compiled test file or a generated file rewritten for\n\
-         nothing is small on its own, and a hunter that filters for significance one\n\
-         finding at a time returns an empty report from a scope full of them. Nor does\n\
-         it mean passing over a recurring cost because it is only seconds - the check\n\
-         pays it on every run.",
-    ),
-    (
-        "HUNT_BRIEF",
-        "> Per scope:\n\
-         >\n\
-         > 1. **Tests that prove nothing.** Two shapes. Tests that depend on the\n\
-         >    environment they run in rather than on anything this repository builds -\n\
-         >    utilities that happen to be installed, a language runtime, the host's\n\
-         >    shell, the network, the wall clock, one developer's directory layout - or\n\
-         >    that assert something about a development environment which production\n\
-         >    does not share. And tests that cannot fail: an assertion both of whose\n\
-         >    sides come from the same place, a setup step that silently does nothing, a\n\
-         >    test that names a configuration it is not actually running under. A test\n\
-         >    that cannot fail is worse than no test, because it reads as coverage.\n\
-         >\n\
-         > 2. **Guards and claims that have stopped holding.** Checks that fail open:\n\
-         >    anything keyed on a name - a path, a pattern, an environment variable, an\n\
-         >    entry in a list - that becomes a silent no-op when the name stops matching\n\
-         >    what it was written for, and reports nothing when it does. And claims\n\
-         >    nothing enforces: invariants asserted in comments, in durable\n\
-         >    documentation, or in a commit message, where nothing in the build would\n\
-         >    notice them becoming false. Say which of those are checkable, and which\n\
-         >    are false today. Documentation that restates a list the code generates is\n\
-         >    the same finding in another medium.\n\
-         >\n\
-         > 3. **The test suite as a system.** Question 1 asks whether one test proves\n\
-         >    anything; this one asks what the tests do to each other and to the time\n\
-         >    it takes to run them. State that is process-wide and shared by every test\n\
-         >    in the binary: environment variable writes, global loggers and runtimes\n\
-         >    that the first caller configures for everyone after it, singletons a\n\
-         >    later test cannot reset. That kind of state is sound while each test owns\n\
-         >    its process and stops being sound the day the tests are merged. Tests\n\
-         >    that sleep out real timeouts, leases and poll intervals where a paused or\n\
-         >    injected clock would step past them. Harness and binary layout that makes\n\
-         >    a focused run start every test binary in the package. Test files that\n\
-         >    the build never compiles, because discovery is off and nothing declares\n\
-         >    them, which no coverage report notices. Fixtures that leak a handle, a\n\
-         >    subscription or a child process into the next test. And anything that\n\
-         >    makes the build itself redo work for nothing, such as a generated file\n\
-         >    rewritten with identical bytes and a new mtime, or a check whose cost\n\
-         >    grows faster than the tree. With it, tests that need another binary this\n\
-         >    project builds and get it by invoking the build tool themselves, often\n\
-         >    under a different profile, configuration or feature set from the one\n\
-         >    the standard check builds in. That means a second full build per run, a\n\
-         >    test exercising an artifact other than the one the check produced, and\n\
-         >    contention over the build directory with the run that started it. Say\n\
-         >    how the test should find the binary the standard build already made.\n\
-         >    Say what each one costs per run where you can, since the cost is what\n\
-         >    the fix gets weighed against.\n\
-         >\n\
-         > 4. **What the tests reach that they should have been handed.** The ambient\n\
-         >    dependencies that tests, fixtures and harnesses reach directly - the\n\
-         >    clock, randomness, identifier generation, the environment, the working\n\
-         >    directory. The same dependencies reached directly from production logic\n\
-         >    that should have been handed them, which forces every test of that logic\n\
-         >    to depend on its surroundings. And production values with no injection\n\
-         >    point, which force every test that touches them to accept whatever they\n\
-         >    say and to wait out whatever they mean. Shared mutable state in the test\n\
-         >    machinery: state whose safety rests on the order calls happen to be made\n\
-         >    in today rather than on anything structural, a lock held across a\n\
-         >    suspension or a blocking call, an invariant maintained by two writers who\n\
-         >    have never been introduced. And test-only shortcuts that production code\n\
-         >    can still reach.\n\
-         >\n\
-         > 5. **Where the tests assume they run, and what they assume they may\n\
-         >    touch.** Tests, fixtures, harnesses and the build and check machinery,\n\
-         >    including production code whose behaviour their results depend on.\n\
-         >    {{SHARED_HOST_FOOTPRINT}}\n\
-         \n\
-         Two things about how to read all of them:\n\
-         \n\
-         {{SHARED_HUNT_READING}}",
-    ),
-    (
-        "HUNT_FILING",
-        "Findings are consolidated into two documents, however many hunters ran:\n\
-         \n\
-         - `notes/verification.md` - everything the questions asked for, one entry per\n  \
-           test, guard, claim, fixture, harness or build mechanism, gathering every site\n  \
-           that touches it.\n  \
-           Where the entry names an enforcement rule the project could adopt, that goes\n  \
-           in the entry rather than in a document of its own: a proposed gate belongs\n  \
-           with the finding it mechanises, and separated from it, it becomes a wish\n  \
-           list nobody can act on.\n\
-         - `notes/bugs.md` - the defects the hunters turned up on the way. A test that\n  \
-           cannot fail often stands in front of one: the behaviour it claims to cover\n  \
-           is wrong, and nothing noticed.\n\
-         \n\
-         Two documents, not one per hunter and not one per scope. A scope is how the\n\
-         reading was divided up, and it is not how the work divides - a harness helper\n\
-         used by four packages is one entry reported by four hunters, and filing it four\n\
-         times is how it gets fixed four ways. Deduplicate across the whole hunt.",
-    ),
-];
+/// and a reader under a mixed brief takes the cheaper of the two. Hygiene is kept
+/// apart from design for a related reason: its findings are individually small
+/// and lose every contest with a structural argument when the two share a
+/// brief. Verification is kept apart from hygiene so one hunter follows the
+/// whole trail from a test file to the artifact it ran against.
+pub fn hunt_mode(name: &str) -> Option<Vec<(String, String)>> {
+    let (_, md) = HUNT_FILES.iter().find(|(n, _)| *n == name)?;
+    Some(
+        sections(md)
+            .expect("hunt mode file parses")
+            .into_iter()
+            .map(|(name, body)| (section_token("HUNT", &name), body))
+            .collect(),
+    )
+}
 
 /// Remove the `## Project variables` section (heading through the blank line
 /// before the next `## ` heading). The resolved emit is a concrete workflow with
@@ -672,11 +268,11 @@ pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> 
 /// shared snippets and then the project's sections in the master and in every
 /// `extra` value, merge `extra` over the standing map for `project`, and
 /// substitute.
-pub fn resolve(master: &str, project: &str, extra: &[(&str, &str)]) -> Result<String> {
+pub fn resolve(master: &str, project: &str, extra: &[(String, String)]) -> Result<String> {
     let values = project_values(project)?;
     let mut map = token_map(project);
     for (key, value) in extra {
-        map.insert(key, expand_project(&expand_shared(value), &values));
+        map.insert(key.as_str(), expand_project(&expand_shared(value), &values));
     }
     let doc = expand_project(&expand_shared(&strip_project_variables(master)), &values);
     substitute(&doc, &map)
@@ -769,9 +365,16 @@ pub(crate) mod tests {
 
     #[test]
     fn embedded_hunt_master_resolves_in_every_mode() {
-        for (_, mode) in HUNT_MODES {
-            assert_resolves_with(crate::HUNT, mode);
+        for (_, mode) in modes() {
+            assert_resolves_with(crate::HUNT, &mode);
         }
+    }
+
+    /// Every hunt mode's values, by name.
+    fn modes() -> Vec<(&'static str, Vec<(String, String)>)> {
+        hunt_modes()
+            .map(|name| (name, hunt_mode(name).expect("listed mode loads")))
+            .collect()
     }
 
     /// A snippet embedded in a brief must stay inside the brief's blockquote,
@@ -790,22 +393,25 @@ pub(crate) mod tests {
     /// verification carry, each for its own subject.
     #[test]
     fn hygiene_and_verification_both_carry_the_host_footprint() {
-        for mode in [HUNT_HYGIENE, HUNT_VERIFICATION] {
-            assert!(emit(crate::HUNT, mode).contains("NUMA topology"));
+        for name in ["hygiene", "verification"] {
+            let mode = hunt_mode(name).expect("mode exists");
+            assert!(emit(crate::HUNT, &mode).contains("NUMA topology"));
         }
     }
 
-    /// Every mode set must fill exactly the same tokens, or one mode resolves
+    /// Every mode file must fill exactly the same tokens, or one mode resolves
     /// and another bails on whatever the master asked for and it forgot.
     #[test]
     fn hunt_modes_fill_the_same_tokens() {
-        let keys = |set: &[(&str, &str)]| -> Vec<String> {
-            let mut k: Vec<String> = set.iter().map(|(k, _)| (*k).to_string()).collect();
+        let keys = |set: &[(String, String)]| -> Vec<String> {
+            let mut k: Vec<String> = set.iter().map(|(k, _)| k.clone()).collect();
             k.sort();
             k
         };
-        for (name, mode) in HUNT_MODES {
-            assert_eq!(keys(HUNT_DEFECT), keys(mode), "mode {name}");
+        let all = modes();
+        let (_, first) = all.first().expect("at least one hunt mode");
+        for (name, mode) in &all {
+            assert_eq!(keys(first), keys(mode), "mode {name}");
         }
     }
 
@@ -825,8 +431,8 @@ pub(crate) mod tests {
         .into_iter()
         .map(|m| emit(m, &[]))
         .collect();
-        for (_, mode) in HUNT_MODES {
-            out.push(emit(crate::HUNT, mode));
+        for (_, mode) in modes() {
+            out.push(emit(crate::HUNT, &mode));
         }
         out
     }
@@ -918,8 +524,8 @@ pub(crate) mod tests {
         .into_iter()
         .map(|m| emit(m, &[]))
         .collect();
-        for (_, mode) in HUNT_MODES {
-            loops.push(emit(crate::HUNT, mode));
+        for (_, mode) in modes() {
+            loops.push(emit(crate::HUNT, &mode));
         }
         for doc in loops {
             assert!(
@@ -1003,13 +609,13 @@ pub(crate) mod tests {
             ] {
                 resolve(master, project, &[]).expect("resolves");
             }
-            for (_, mode) in HUNT_MODES {
-                resolve(crate::HUNT, project, mode).expect("resolves");
+            for (_, mode) in modes() {
+                resolve(crate::HUNT, project, &mode).expect("resolves");
             }
         }
     }
 
-    fn emit(master: &str, extra: &[(&str, &str)]) -> String {
+    fn emit(master: &str, extra: &[(String, String)]) -> String {
         resolve(master, "orchestrate", extra).expect("master should fully resolve")
     }
 
@@ -1019,7 +625,7 @@ pub(crate) mod tests {
         assert_resolves_with(master, &[]);
     }
 
-    fn assert_resolves_with(master: &str, extra: &[(&str, &str)]) {
+    fn assert_resolves_with(master: &str, extra: &[(String, String)]) {
         let out = emit(master, extra);
         assert!(!out.contains("Project variables"));
         // Output is pure ascii: no escapes, and no gremlin characters (em-dash,

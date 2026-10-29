@@ -45,7 +45,7 @@ pub const RESOLVE_WAVES: &str = include_str!("../resolve-waves.master.md");
 pub const RESOLVE_SPAR: &str = include_str!("../resolve-spar.master.md");
 
 /// The authoring master for the reconnaissance phase that feeds the resolution
-/// loops. Emitted in one of the modes in `template::HUNT_MODES`.
+/// loops. Emitted in one of the modes in `hunt/`.
 pub const HUNT: &str = include_str!("../hunt.master.md");
 
 /// The authoring master for the design spar that settles a fix shape before code.
@@ -65,7 +65,7 @@ enum Command {
     /// Emit `doc`, with `extra` merged over the standing token map.
     Emit {
         doc: &'static str,
-        extra: &'static [(&'static str, &'static str)],
+        extra: Vec<(String, String)>,
     },
 }
 
@@ -76,7 +76,7 @@ fn main() -> Result<()> {
         Command::Flush(secs) => std::thread::sleep(Duration::from_secs(secs)),
         Command::Emit { doc, extra } => {
             let cwd = std::env::current_dir()?;
-            print!("{}", resolve(doc, &cwd, extra)?);
+            print!("{}", resolve(doc, &cwd, &extra)?);
         }
     }
     Ok(())
@@ -88,7 +88,7 @@ fn parse<S: AsRef<str>>(args: &[S]) -> Result<Command> {
         Some("flush") => parse_flush(&args[1..]),
         Some("resolve") => parse_resolve(&args[1..]),
         Some("hunt") => parse_hunt(&args[1..]),
-        Some("spar") => emit(SPAR, &[], &args[1..]),
+        Some("spar") => emit(SPAR, Vec::new(), &args[1..]),
         None | Some("-h" | "--help") => Ok(Command::Help),
         Some(other) => bail!("unknown command: {other} (try --help)"),
     }
@@ -105,15 +105,11 @@ fn parse_resolve(args: &[&str]) -> Result<Command> {
         Some(other) => bail!("unknown resolve mode: {other} (expected waves, spec or spar)"),
         None => bail!("resolve: which loop? (waves, spec or spar)"),
     };
-    emit(doc, &[], &args[1..])
+    emit(doc, Vec::new(), &args[1..])
 }
 
 /// Emit `doc` resolved for the working directory's project. Takes no options.
-fn emit(
-    doc: &'static str,
-    extra: &'static [(&'static str, &'static str)],
-    rest: &[&str],
-) -> Result<Command> {
+fn emit(doc: &'static str, extra: Vec<(String, String)>, rest: &[&str]) -> Result<Command> {
     if let Some(other) = rest.first() {
         bail!("unknown argument: {other} (try --help)");
     }
@@ -128,7 +124,7 @@ fn parse_hunt(args: &[&str]) -> Result<Command> {
     let Some(name) = args.first().copied() else {
         bail!("hunt: which mode? ({})", hunt_mode_names());
     };
-    let Some((_, mode)) = template::HUNT_MODES.iter().find(|(n, _)| *n == name) else {
+    let Some(mode) = template::hunt_mode(name) else {
         bail!("unknown hunt mode: {name} (expected {})", hunt_mode_names());
     };
     emit(HUNT, mode, &args[1..])
@@ -136,7 +132,7 @@ fn parse_hunt(args: &[&str]) -> Result<Command> {
 
 /// The hunt mode names, as `defect, design or hygiene` prose.
 fn hunt_mode_names() -> String {
-    let names: Vec<&str> = template::HUNT_MODES.iter().map(|(n, _)| *n).collect();
+    let names: Vec<&str> = template::hunt_modes().collect();
     match names.split_last() {
         Some((last, [])) => (*last).to_string(),
         Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
@@ -159,7 +155,7 @@ fn parse_flush(args: &[&str]) -> Result<Command> {
 /// Strip the authoring metadata and substitute every token for `start`'s
 /// project. `extra` carries per-invocation tokens (the hunt's mode set) and is
 /// merged over the standing map.
-fn resolve(doc: &str, start: &Path, extra: &[(&str, &str)]) -> Result<String> {
+fn resolve(doc: &str, start: &Path, extra: &[(String, String)]) -> Result<String> {
     let project = config::project_name(start)?;
     template::resolve(doc, &project, extra)
 }
@@ -253,7 +249,7 @@ mod tests {
 
     #[test]
     fn every_hunt_mode_parses() {
-        for (name, _) in template::HUNT_MODES {
+        for name in template::hunt_modes() {
             parse(&["hunt", name]).expect("a listed mode parses");
         }
     }
