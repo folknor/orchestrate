@@ -966,3 +966,54 @@ prediction about how hard to look.
 instruction, what this session already landed by hash with the rulings carried
 forward, and nothing of the orchestrator's own view of the item. A scout handed
 a hypothesis inventories the evidence for it.
+
+## Project files, a shared scout, and the spar loop's green agent (ruled 2026-10-29)
+
+From bz orchestrate#2 to #6, filed by piners and pbfhogg sessions running
+`resolve spar`.
+
+**Per-project values live in markdown, `projects/<name>.md`.** The name is the
+one `brokkr.toml` declares, and `build.rs` embeds every file in the folder. A
+master marks a slot with `{{PROJECT_NAME}}`; the text under the file's `# name`
+heading, up to the next one, is spliced in there, placed like a shared snippet.
+A project without the section gets the slot's default, and an empty block slot
+alone on its line takes the line with it. A section with no slot fails the
+build, and so does a slot no master uses. Slots are named by role (`scout`,
+`gate`, `implementer`, `measure`, `settle-with-user`) rather than by verb, so the
+shared scout reads one section in both loops that use it. `HARDCODED` is gone:
+`EXTRA_GATES` became the `gate` slot, `SPEC_EXTRA_READS` and `USER_ONLY_EX`
+became inline project values with their old defaults, and `FINDING_DOCS` went
+entirely - `notes/` is a standard folder in every project and what sits in it at
+any moment is arbitrary, so the masters name the folder.
+
+**`SHARED` moved to `shared.md`,** with the same `# name` headings: `# launch` is
+`{{SHARED_LAUNCH}}`. The move was checked byte for byte against every emit
+before anything else changed. The hunt modes stay in `src/template.rs`.
+
+**`resolve spec` and `resolve spar` share one scout,** the spar loop's inventory
+with a depth bar added: the full file log of the footprint and a sweep from the
+item's writing to HEAD, implementations and existing tests, `docs/` and
+`reference/` named, deleted `notes/` files read from history, and completion
+conditions - an absence names its scope, an unfinished search is an "Unchecked"
+gap rather than an absence or a task handed on, every finding is followed to how
+it settled and marked by where it came from, and the report closes on a
+per-category checklist. The spec loop's bz-only ticket search is gone. The
+report lands in a location git ignores and the project's checks skip, which the
+orchestrator picks per session, so the commit rule no longer carries an
+exception for it.
+
+**The spar loop gains a green agent, a rulings ledger and chains.** An item
+whose commit is in but whose report hedges on the gate goes to a green agent,
+not a fresh implementer; the brief now says the final gate runs after the last
+edit of any kind. The orchestrator keeps a rulings ledger on disk for the
+session, and each scout forwards from it what bears on its item. An item too
+large for one implementer runs as a chain the user chooses, sharing a design
+document in `notes/`; deferrals are recorded in the receiving slice's plan as
+they happen, and a split is reported to the user rather than judged. No stop
+rule: what went wrong on the chain that prompted this was the forecast, not the
+length.
+
+**Generic rules every project gets:** a lockfile that changed is committed,
+whoever changed it; a limit in a tool the project's instructions say it owns is
+filed in bz and not worked around; a change to a binding `docs/` or
+`reference/` contract updates the document in the same change.

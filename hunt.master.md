@@ -174,8 +174,7 @@ Written from the raw reports of step 5, not from the conversation.
 Deduplication does not stop at this hunt's own documents. The modes overlap at
 their edges - a path helper that production and the test harness share can be
 found by a hygiene hunter and a verification hunter alike - so before adding an
-entry, check every standing findings document ({{FINDING_DOCS}}, and any
-`notes/bugs-*.md`) for the same mechanism. One mechanism is one entry: add this
+entry, check every findings document in `notes/` for the same mechanism. One mechanism is one entry: add this
 hunt's account and consequences to the entry already there rather than filing a
 second. A demonstrated defect belongs in a bug document, so where a non-defect
 entry already describes the same mechanism, move its whole account into the bug

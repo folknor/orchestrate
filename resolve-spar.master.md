@@ -7,12 +7,6 @@ decision, and lands it in one commit.
 
 {{SHARED_PREAMBLE}}
 
-## Project variables
-
-| Token | Meaning | Example |
-|---|---|---|
-| `{{FINDING_DOCS}}` | The standing findings documents a hunt files into, where lateral findings go | `notes/consolidations.md`, `notes/structural.md`, `notes/hygiene.md`, `notes/verification.md`, `notes/bugs.md` |
-
 {{SHARED_GATE_NOTE}}
 
 ## Where this loop sits
@@ -23,9 +17,10 @@ differ in where the depth goes. The spec loop puts it into a written spec that
 two critics attack before any code exists. This loop puts it into the
 implementer's own decisions: it may not act on a substantive one until that
 decision has survived an argument with codex, so nothing stands behind it - no
-reviewer, no reconciler, no adjudicator, no green agent. Nothing runs beside it
-either, so the tree is never red from someone else's work, and the implementer
-runs the gate itself.
+reviewer, no reconciler, no adjudicator. Nothing runs beside it either, so the
+tree is never red from someone else's work, and the implementer runs the gate
+itself. A green agent comes in only where an implementer committed without
+leaving the full gate as its final word (step 4).
 
 That makes it the loop for deep issues in existing code: the large carve-ups,
 the rewrites, and the items whose fix is a decision before it is an edit.
@@ -38,6 +33,7 @@ the rewrites, and the items whose fix is a decision before it is an edit.
 | Scout | One fresh agent per item, background | Nothing. Reads the tree, its history and bz, and writes its own report |
 | Implementer | One fresh agent per item, background | Anything `orchestrate spar` allows, and owns the item's source edits, its bz writes and its commit |
 | Spar partner | A codex session the implementer launches and argues with | Nothing. Reads the tree and argues |
+| Green agent | One fresh agent per item that needs one, background | The full gate, repeatedly, until green, and the commit of what it fixed |
 
 The spar partner is the implementer's, not the orchestrator's. The orchestrator
 never launches it, never messages it and never reads its sessions. Its worth is
@@ -55,7 +51,7 @@ spend the gate without passing through it.
 {{SHARED_ROSTER}}
 
 Ask once, at the start, after the items are read, and before the first item.
-Three roles carry a note on what the answer covers:
+Four roles carry a note on what the answer covers:
 
 - **The scout only reads and reports.** Run through `review`, it takes a
   read-only profile and launches as
@@ -69,6 +65,11 @@ Three roles carry a note on what the answer covers:
   `review config` lists. The implementer runs in the background and has no way
   to ask the user, so the orchestrator settles the partner's profile with the
   user here, alongside the implementer's, and passes it in every brief.
+- **The green agent runs the gate and edits the tree.** Run through `review`,
+  it takes a workspace-write profile and launches as
+  `echo '<brief>' | review -p <profile> --provider <provider>`.
+
+{{PROJECT_SETTLE_WITH_USER}}
 
 {{SHARED_REVIEW}}
 
@@ -100,52 +101,15 @@ for scope creep (see below).
 
 ### 2. Launch the scout
 
-One fresh scout, per the roster, in the background. It exists so the
-implementer starts its first spar exchange already holding the item's context,
-rather than discovering a ruling or a reverted attempt halfway through an
-argument. Its report lands at `notes/scout.md`, where step 3 points the
-implementer.
+{{SHARED_SCOUT}}
 
-Its brief names the item and asks for an inventory of everything outside the
-item's own text that bears on resolving it:
+In this loop the scout's report is what step 3 points the implementer at, and
+its brief carries one thing more:
 
-- **bz.** Open and closed tickets touching the item: its symptom, its footprint,
-  the decision it turns on. Each by ID, with what in it matters here.
-- **Standing procedure.** The documented ways this project does the kind of
-  thing the fix will do - how it adds a dependency, migrates a format, retires
-  a flag, writes a test of this kind - and the enforcement rules (lints, text
-  rules, checks wired into the build) that cover the footprint.
-- **Standing decisions.** The contract, reference and decision documents that
-  constrain the item or that the obvious fix would contradict, by path and
-  section, with the ruling quoted where it is short.
-- **History.** The commits behind the footprint's current shape, resolved to
-  hashes, each with a line on why it matters: the commit that introduced the
-  shape the item complains about, earlier attempts at the same fix, reverts,
-  and any commit since the item was written that may have moved its premise.
-- **Neighbours.** Other items in this session's list and entries in the
-  standing findings documents ({{FINDING_DOCS}}) that share the footprint or
-  the decision.
-
-The brief also carries:
-
-- **What this session already landed**, by commit hash, with the rulings
-  carried forward from earlier items. The scout can read the history, but it
-  cannot tell which of it is this session's, or what was ruled along the way.
-- **The report instruction.** A Claude scout is told to write its whole report
-  to `notes/scout.md`, to edit nothing else, and to reply with nothing but
-  `Report written to notes/scout.md.` once it is (see A Claude agent writes its
-  own report to disk). Any other scout is told to edit nothing, and the
-  orchestrator writes its report to `notes/scout.md` from the run's final
-  message.
-- **An invitation to lateral findings.** Anything surprising it meets on the
-  way goes in the report under its own heading.
-
-It inventories; it does not rule. It says what exists, where, and why it bears
-on the item, never what the fix should be. So the brief carries nothing of the
-orchestrator's own view of the item - no suspected cause, no preferred shape, no
-guess at what the fix touches. A scout handed a hypothesis inventories the
-evidence for it, and the implementer then spars from a record that was steered
-before it was written.
+- **The rulings ledger**, by path (see The rulings ledger). The scout reads it
+  and carries into its report the landed commits and rulings that bear on the
+  item. It can read the history, but it cannot tell which of it is this
+  session's, or what was ruled along the way.
 
 Where the scout runs through `review`:
 
@@ -163,17 +127,16 @@ the brief adds only what the procedure leaves to whoever invokes it:
 
 - **The item**, named by its source. It reads the item itself; do not restate
   one it can read.
-- **The scout's report**, by path: `notes/scout.md`. Point at it rather than
-  restating it, and say it is an inventory to verify like any other claim, not
-  a ruling. It is a working file: the implementer leaves it out of the commit.
+- **The scout's report**, by path. The earlier landings and rulings it carries
+  forward from the ledger are ones the implementer may build on and must not
+  break, and may argue against but should not quietly reopen.
 - **The contract and reference documents the item rides on**, named - the
   scout's standing decisions are the first place to look for them. The spar
   procedure binds the implementer to the ones named at invocation, and this
   brief is the invocation.
 - **The spar partner's profile**, as settled with the user.
-- **What earlier items landed** that it may build on and must not break, and
-  the rulings already made that it may argue against but should not quietly
-  reopen.
+- **Its place in a chain**, if the item is one (see A chain, for an item too
+  large for one implementer).
 - **What the implementer is told** and **What the implementer owns**, below.
 
 Where the implementer runs through `review`:
@@ -188,30 +151,80 @@ argued its way through an item carries those positions into the next.
 
 When the implementer reports, confirm that its commit is on the main branch and
 that the report states the project's full unscoped gate green after its last
-edit. The implementer ran that gate alone in the tree, so the orchestrator does
-not re-run it. Then delete `notes/scout.md`.
+edit of any kind. The implementer ran that gate alone in the tree, so the
+orchestrator does not re-run it. Then delete the scout's report.
 
-An item whose report has no commit, or hedges on the gate, is not done. Launch a
-fresh implementer on the same item, with what the report says about where it
-stopped in the brief. The scout's report stays for it; there is no second scout.
+An item whose report has no commit is not done. Launch a fresh implementer on
+the same item, with what the report says about where it stopped in the brief.
+The scout's report stays for it; there is no second scout.
 
-Carry forward what the report says landed, what it reinterpreted, and what it
-ruled, for the briefs of the items that follow.
+An item whose commit is in but whose report hedges on the gate - a scoped check
+as its final word, or a full run followed by a later edit, however small - goes
+to a fresh green agent, per the roster, rather than to a fresh implementer: the
+gate is the only open question, and a cold implementer would spend hours
+re-establishing a commit that is almost certainly sound. Its brief names the
+commit and what the report says about the gate. It loops: run the project's
+full unscoped gate, fix everything it reports, and run the full gate again,
+until green, never a scoped or filtered command. Then, if it changed anything,
+it runs the project's formatter and lands its fixes in one commit of their own,
+on the main branch, with any lockfile that changed. A gate failure whose fix
+would reach into the item's design is not its to make: it stops uncommitted and
+reports, and the item goes to a fresh implementer with that report in the
+brief.
+
+Append to the rulings ledger what the report says landed, by commit, what it
+reinterpreted, and what it ruled.
 
 ### 5. Next
 
 Back to step 1. The session runs until the list is worked or the user stops it.
 When it ends, report what each item landed, by commit, and what remains, item
 by item - an item from pasted notes included, since its outcome lives nowhere
-else.
+else. Then delete the rulings ledger.
+
+## The rulings ledger
+
+The orchestrator keeps one file for the session, in the same kind of location
+as the scout's report - ignored by git and skipped by the project's checks -
+listing every item landed so far: its commit, what it reinterpreted, and the
+rulings it made that later items should not quietly reopen. It lives on disk
+rather than in the orchestrator's conversation so that a session that restarts
+does not lose it. The orchestrator writes it; every scout reads it, and forwards
+what bears on its own item.
+
+## A chain, for an item too large for one implementer
+
+Some items cannot land as one commit from one implementer - a consolidation
+across a whole subsystem, a rewrite with a long tail. Such an item runs as a
+chain of implementers sharing one design document. The user decides that an
+item is a chain, at step 1 or when an implementer's report proposes it; an
+implementer never starts one on its own.
+
+- **The first link designs.** Its implementer spars the design and writes
+  `notes/<item>-design.md`: the settled rulings, and a slice plan in which
+  every slice lands green on its own, each with its size. It lands the core
+  slice, with the design document in the commit.
+- **Each later link is an ordinary pass through steps 2 to 4,** with its own
+  scout and its own fresh implementer, whose brief names the slice and the
+  design document. It lands its slice green and brings the plan up to date.
+- **Deferrals are accounted for as they happen.** A slice that pushes work to a
+  later slice records it in that slice's plan, with its size, so the plan's
+  count is revised as the chain runs rather than discovered at the end. Without
+  this the last planned slice quietly becomes where every earlier one parks
+  what it did not finish, and the plan is wrong long before anyone can see it.
+- **A split is reported, not judged.** A slice that splits says in its report
+  whether the leftover is smaller and better defined than what it started
+  with. The orchestrator passes that to the user, who decides whether the chain
+  continues.
+- **The last link closes the chain.** It deletes the design document and closes
+  the item at its source.
 
 {{SHARED_SCOPE_CREEP}}
 
 Do this while picking, at step 1, and make the removal then, before the scout
 launches. The edit rides in the next implementer's commit, which takes the whole
-tree but the scout's report. An item that reaches an implementer gets built: the
-implementer is told to verify the premise, and "this is genuinely not
-implemented" verifies.
+tree. An item that reaches an implementer gets built: the implementer is told to
+verify the premise, and "this is genuinely not implemented" verifies.
 
 ## Selection rules
 
@@ -230,6 +243,14 @@ implemented" verifies.
 
 {{SHARED_PREMISE}}
 
+Two rules govern what lands:
+
+{{SHARED_LANDING_RULES}}
+
+{{PROJECT_IMPLEMENTER}}
+
+{{PROJECT_MEASURE}}
+
 ## What the implementer owns
 
 The implementer is alone in the tree, so everything that lands the item is its
@@ -245,20 +266,27 @@ originally made.
 
 {{SHARED_FINDING_DISCIPLINE}}
 
-**The commit.** It runs the project's formatter, then the project's full
-unscoped gate, and nothing narrower as the final word, until green. Then one
-commit for the item, on the main branch, with a substantive message: the code,
-the source edits, any contract document it corrected under the spar procedure,
-and whatever else is in the tree, the orchestrator's scope-creep removals
-included - everything but `notes/scout.md`. A red tree is never committed: if
-it cannot get the gate green, it stops uncommitted and says where it stands.
+**The commit.** It runs the project's formatter (e.g. `brokkr fmt`), then the
+project's full unscoped gate, and nothing narrower as the final word, until
+green. The final gate runs after the last edit of any kind - a comment or a
+document touched after a green run means running it again.
+
+{{PROJECT_GATE}}
+
+Then one commit for the item, on the main branch, with a substantive message:
+the code, the source edits, any contract document it corrected under the spar
+procedure, any lockfile that changed, whoever changed it, and whatever else is
+in the tree, the orchestrator's scope-creep removals included. A red tree is
+never committed: if it cannot get the gate green, it stops uncommitted and says
+where it stands.
 
 **bz.** It starts from the tickets the scout inventoried, and searches bz again
 before filing anything. Its bz writes follow the closing rules above, after the
 commit.
 
 Its report names the commit, states the gate result, and lists every item it
-closed, narrowed, filed or refused, and every bz ticket it touched.
+closed, narrowed, filed or refused, and every bz ticket it touched. It ends with
+the rulings it made that later items should not quietly reopen, for the ledger.
 
 ## Writing the briefs
 
@@ -266,7 +294,7 @@ closed, narrowed, filed or refused, and every bz ticket it touched.
 - **Invite lateral findings up front.** The scout reports them, and the
   implementer files them itself.
 - **Name the question, not the method.** The spar procedure is the
-  implementer's method; the five inventory questions are the scout's.
+  implementer's method; the inventory questions are the scout's.
 - {{SHARED_INSTRUCTION_FILES}}
 - **Pass what it cannot see, and nothing else.** The scout and the implementer
   read the item, and the implementer the spar procedure, for themselves.

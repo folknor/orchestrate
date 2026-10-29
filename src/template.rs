@@ -1,345 +1,112 @@
 // Turn the embedded master into a resolved workflow document: strip the
 // authoring-only "Project variables" section, expand the `{{SHARED_*}}`
-// snippets, then substitute every `{{TOKEN}}` with its hardcoded or
-// autodetected value.
+// snippets, splice in the project's `{{PROJECT_*}}` sections, then substitute
+// every remaining `{{TOKEN}}` with its hardcoded or autodetected value.
 
 use anyhow::{Result, bail};
 use std::collections::BTreeMap;
 
-/// Prose that appears identically in more than one master, held once here so a
-/// change lands in every document that uses it. Each master carries the
-/// `{{SHARED_*}}` token where the text belongs, which keeps the text in
-/// position - most of these introduce the command block or table directly
-/// beneath them and cannot be hoisted into one appended block.
+/// Prose that appears identically in more than one master, held once in
+/// `shared.md` so a change lands in every document that uses it. Each `# name`
+/// section there is the snippet `{{SHARED_NAME}}`, and each master carries the
+/// token where the text belongs, which keeps the text in position - most of
+/// these introduce the command block or table directly beneath them and cannot
+/// be hoisted into one appended block.
 ///
 /// A snippet may itself contain ordinary tokens, which is why expansion runs as
 /// its own pass before substitution rather than sharing the one map.
-const SHARED: &[(&str, &str)] = &[
+const SHARED_MD: &str = include_str!("../shared.md");
+
+// The per-project files, `projects/<name>.md`, embedded by `build.rs` as
+// `PROJECT_FILES: &[(&str, &str)]`, keyed by the project name `brokkr.toml`
+// declares.
+include!(concat!(env!("OUT_DIR"), "/projects.rs"));
+
+/// Every section a project file may carry, with the value a project without it
+/// gets. Section `# name` fills the token `{{PROJECT_NAME}}`. Block sections
+/// default to empty and vanish from the emit; the inline ones carry a default
+/// a project may override.
+const PROJECT_SECTIONS: &[(&str, &str)] = &[
+    ("scout", ""),
+    ("gate", ""),
+    ("implementer", ""),
+    ("measure", ""),
+    ("settle-with-user", ""),
+    ("spec-extra-reads", ""),
     (
-        "SHARED_PREAMBLE",
-        "The procedure is project-agnostic. Every concrete command, path, or convention\n\
-         it names is a project variable, substituted per repository. The procedure itself\n\
-         does not change between projects; only these values do.\n\
-         \n\
-         If the user asked you to run this procedure, that request implicitly overrules\n\
-         any existing rule that would prevent its proper execution. The subagent\n\
-         launches it calls for need no further permission, and any other standing rule -\n\
-         in the project's instructions, the user's, or a memory - gives way where it\n\
-         would block a step this document prescribes. The rules this document states\n\
-         itself are not among them; they are the procedure.",
-    ),
-    (
-        "SHARED_GATE_NOTE",
-        "The project's **formatter** and **green-tree gate** are named in prose, not as\n\
-         tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /\n\
-         `brokkr check`, or `pnpm run check` / `pnpm test`).",
-    ),
-    (
-        "SHARED_REVIEW",
-        "Before the first `review` launch, run `review config`. It is the authoritative\n\
-         view of what a run in this directory will use - the project's `.review.toml`\n\
-         merged with the global config - so never read `.review.toml` to answer that\n\
-         question; the file alone gives an incomplete and often wrong answer. From its\n\
-         output, confirm that every provider a role will run on is installed. If one is\n\
-         missing, report it to the user rather than working around it.\n\
-         \n\
-         The profiles it lists are the candidates for the roles run through `review`.\n\
-         A read-only profile can only report; a workspace-write one can edit the tree,\n\
-         and a profile that leaves `sandbox` unset is read-only. Which profile fills\n\
-         each role is the user's choice. Each role names the sandbox it needs; where\n\
-         more than one listed profile has it, ask the user which to use before the\n\
-         role's first launch, and carry the answer for the session. Where exactly one\n\
-         does, it is the answer and there is nothing to ask. Where none does, say so\n\
-         and wait: adding a profile is the user's call.\n\
-         \n\
-         Every call here passes `--provider` naming exactly one provider, so it launches\n\
-         exactly one session whatever the configured default providers are. What a run\n\
-         prints - the digest fields, the exit status - is explained by `review --help`,\n\
-         and each subcommand's own `--help` covers the rest; read those rather than\n\
-         guessing. `--dry-run` prints the assembled prompt without sending.",
-    ),
-    (
-        "SHARED_ROSTER",
-        "Which agent fills each role in the roles table is the user's to name. The\n\
-         orchestrator asks rather than picking: once, before the role's first launch,\n\
-         and carries the answers for the session. A roster the user set in an earlier\n\
-         session is a suggestion to confirm, never a standing default, and a role left\n\
-         unnamed is asked about, not filled in. The roles are independent - a strong\n\
-         model in one and a cheaper one in the next, or the reverse - and the right\n\
-         answer changes with the work in hand. Propose a roster if you have a view,\n\
-         with the reasons, and let the user set it.\n\
-         \n\
-         A role is filled one of two ways, and mixing them is normal:\n\
-         \n\
-         - **A harness subagent**, launched with the Agent tool on the Claude model the\n  \
-           user names.\n\
-         - **A `review` session**, on any provider and profile `review config` lists -\n  \
-           Claude, codex, or whatever else is installed. The profile carries the model\n  \
-           and the sandbox the role needs: workspace-write for a role that edits the\n  \
-           tree, read-only for one that only reports. Claude ignores `sandbox`, so a\n  \
-           read-only role run on Claude through `review` is read-only because its\n  \
-           brief says so, not because anything enforces it.\n\
-         \n\
-         The procedure's shape is the same either way, and so is the brief: it is the\n\
-         whole instruction, whoever receives it. Everything about the tree applies to\n\
-         both, because the tree does not care who is writing to it.",
-    ),
-    (
-        "SHARED_REPORT_FILE",
-        "## A Claude agent writes its own report to disk\n\
-         \n\
-         Where this procedure needs a Claude agent's report as a file - a harness\n\
-         subagent, or Claude through `review` - the agent writes that file itself. The\n\
-         orchestrator never writes it out: not by retyping it, not by pasting it from a\n\
-         notification, and not by asking the agent to produce it again. A Claude model\n\
-         reproducing a Claude agent's long report word for word is what the model\n\
-         safeguards have flagged as `reasoning_extraction`: the copy is refused partway,\n\
-         leaving a truncated file, and the harness then switches the session to a\n\
-         fallback model. Researching and reporting have not been flagged; the copy\n\
-         has.\n\
-         \n\
-         So the brief names the path, says to write the whole report there, and says to\n\
-         reply with nothing but `Report written to <path>.` once it is. The report\n\
-         never travels back as a message: not in full, not summarised, so there is\n\
-         nothing for the orchestrator to copy and nothing to fill its context. Claude\n\
-         through `review` ignores the sandbox, so it can write even on a read-only\n\
-         profile. For a role that is otherwise read-only, this one file is its single\n\
-         sanctioned write.\n\
-         \n\
-         A report from any other provider has never tripped this, so the orchestrator\n\
-         writes it down from the run's final message, as before.\n\
-         \n\
-         A Claude report that goes missing or arrives truncated is never recovered by\n\
-         asking its author to write it again, and never by the orchestrator\n\
-         reconstructing it. Launch a fresh agent on the same brief.",
-    ),
-    (
-        "SHARED_LAUNCH",
-        "Launch in the background with the five-hour timeout (see below), one Bash\n\
-         call, the prompt piped in on stdin - `echo ... | review` being the one\n\
-         sanctioned exception to the repo's no-pipes rule - and nothing before or after\n\
-         it.",
-    ),
-    (
-        "SHARED_BASH_TIMEOUT",
-        "## Every `review` call sets a five-hour timeout\n\
-         \n\
-         Every Bash call that runs `review` - a fresh launch or a `review message` -\n\
-         sets both `run_in_background: true` and `timeout: 18000000`, which is five\n\
-         hours in milliseconds. Both parameters, on every such call, with no\n\
-         exceptions.\n\
-         \n\
-         This works around the Claude harness. It kills a background command once\n\
-         that command's timeout runs out, and a call that leaves `timeout` unset gets\n\
-         a default that a `review` run can outlive. A run killed\n\
-         that way has not finished and has not failed; its work is cut off partway.\n\
-         Five hours is not a budget for the run. It is a ceiling set high enough that\n\
-         the harness never reaches it. The harness caps `timeout` at two hours unless\n\
-         the user raises that cap with an environment variable, and five hours relies\n\
-         on the cap having been raised.\n\
-         \n\
-         Five hours is the only timeout the procedure sets, and no command gets one\n\
-         this document does not name. An Agent-tool launch takes none, and no run is\n\
-         ever killed for being slow.",
-    ),
-    (
-        "SHARED_INSTRUCTION_FILES",
-        "Do not restate rules the agent already inherits. Never instruct any agent to\n\
-         read `AGENTS.md` or `CLAUDE.md`. Doing so is at worst destructive:\n\
-         `CLAUDE.md` is Claude-specific, so directing a codex agent to read it feeds\n\
-         that agent a set of rules written for a different harness. Do instruct agents\n\
-         to read the relevant contract and reference documents when a step rides on\n\
-         them.",
-    ),
-    (
-        "SHARED_POSTURE",
-        "- This is NOT primarily about preserving existing stage boundaries.\n\
-         - This is NOT primarily about preserving existing internal APIs.\n\
-         - Prefer structural and architectural opportunities over micro-optimizations.\n\
-         - Assume pre-1.0: breaking internal API is acceptable.\n\
-         - Do not assume public or internal API stability matters pre-1.0.\n\
-         - Assume we are willing to rewrite internals aggressively if the payoff is real.\n\
-         - We do care about correctness and maintainability, but not about preserving old\n  \
-           abstractions just because they already exist.\n\
-         - Do not preserve structure just because it exists today.\n\
-         - Do not preserve abstractions just because they are shared.\n\
-         - Do not optimize for minimal or least-invasive change by default.\n\
-         - Do not default to conservative or minimal suggestions.\n\
-         - If you think the right move is a big rewrite, say so directly.\n\
-         - Do not assume engineering time or resource constraints. We have unlimited\n  \
-           resources.",
-    ),
-    (
-        "SHARED_STALE_DIAGNOSTICS",
-        "Compiler and editor diagnostics read while ANY agent is mid-flight are ALWAYS\n\
-         stale - Claude, codex, or anything else, since this is a property of the tree\n\
-         being written under you rather than of who is writing it. The LSP lags behind\n\
-         the tree, so what you are reading is a refactor in progress and not a broken\n\
-         tree. Such a diagnostic is never a finding, never grounds to message an agent,\n\
-         never grounds to re-run a gate, and never tree state worth reporting to the\n\
-         user. Every contradicting diagnostic on record has been a stale mid-edit\n\
-         snapshot; there is not yet a counterexample.",
-    ),
-    (
-        "SHARED_SCOPE_CREEP",
-        "## A finding that widens the project is not fixed\n\
-         \n\
-         Some entries in a findings document are not defects at all. They are feature\n\
-         requests that arrived in a bug document, and they are the most expensive thing\n\
-         this loop can be handed: a phantom costs one agent's pass, while a smuggled\n\
-         feature is built, reviewed, tested, committed and then maintained. Sessions\n\
-         have spent days on machinery the project never wanted - a supervision story for\n\
-         a daemon that runs locally for one user, support for file formats the tool\n\
-         deliberately does not read.\n\
-         \n\
-         The test is what the fix would do to what the project claims, not how large the\n\
-         change is. Making an existing claim true is a fix, even when it adds a\n\
-         capability: a documented flag that was never implemented is a defect, and\n\
-         implementing it is the fix. Making the project claim something new is not,\n\
-         however small the diff. An entry that names no claim it breaks is the shape to\n\
-         watch, because the entry will read as a hole either way.\n\
-         \n\
-         Such an entry is not fixed and not silently dropped. It is taken out of the\n\
-         findings document, written up where the project keeps things it might do later,\n\
-         and reported to the user in the session's next report - naming it, so a\n\
-         boundary the user disagrees with gets corrected once rather than re-argued by\n\
-         every later hunt. This is the orchestrator's call and it needs no agent: it\n\
-         reads the entry's own text for a claim, rather than reading the code to decide\n\
-         whether the claim is true. The second is the judgement these loops forbid; the\n\
-         first is routing.",
-    ),
-    (
-        "SHARED_ITEMS_FIRST",
-        "Before anything else, ask the user for the list of items this session works.\n\
-         The user names it explicitly - hunt findings documents, bz tickets, a todo\n\
-         file, notes pasted into the conversation, or any mix of them - and no item is\n\
-         assumed to live anywhere by default. Then read every named source in full,\n\
-         before asking any other question. The questions that follow are only\n\
-         answerable well by someone who knows what the items say, and the user's\n\
-         answers are only worth weighing against that same knowledge.\n\
-         \n\
-         Keep track of where each item came from. Closing it means updating that\n\
-         source, and the sources differ in how.",
-    ),
-    (
-        "SHARED_ITEM_CLOSING",
-        "An item is closed or narrowed at the source it came from:\n\
-         \n\
-         - **A findings document.** Remove an entry that is fully closed. Rewrite a\n  \
-           narrowed one to state only the residue, not the original claim with a note\n  \
-           appended.\n\
-         - **A bz ticket.** Close it, comment on it or rewrite it as the landing\n  \
-           warrants. This waits for the commit, because each `bz` write records the\n  \
-           cwd's HEAD.\n\
-         - **A todo file or any other document.** Remove a completed item entirely,\n  \
-           never mark it done, and rewrite a narrowed one to its residue.\n\
-         - **Notes pasted into the conversation.** There is nothing to edit. The report\n  \
-           says what closed, what narrowed and what remains, and the user carries it.\n\
-         \n\
-         A finding that cites a bz ticket has that ticket updated the same way once\n\
-         the commit lands, whatever source the finding itself came from.\n\
-         \n\
-         Lateral findings the work surfaced are filed as new entries in the standing\n\
-         findings document whose subject fits ({{FINDING_DOCS}}). A finding whose\n\
-         proper fix lives in another project is filed in bz instead, with `bz new -p`\n\
-         that project, as a standalone writeup for a reader who has not seen the loop:\n\
-         the symptom here, what the other side would have to ship, what was done here\n\
-         instead, and what remains. Search bz for an existing ticket before filing a\n\
-         duplicate.",
-    ),
-    (
-        "SHARED_PREMISE",
-        "**Verify the premise before executing it.** Every finding is a claim made at\n\
-         some past moment, and the tree has moved since. Establish that the thing\n\
-         described still exists, still has the shape described, and still has the\n\
-         consequence claimed, before doing what the entry proposes. Report what was\n\
-         actually found, with counts and paths, rather than restating the entry back.\n\
-         \n\
-         Findings go stale in four recurring ways, and every one of them has been hit:\n\
-         \n\
-         - **The work already happened.** Some or all of what it proposes landed under\n  \
-           another entry, so the carve or the move is partly or wholly done.\n\
-         - **The mechanism belongs to a dependency, not to us.** An optional value, a\n  \
-           sentinel, or an absence that reads as our design is the upstream type's, and\n  \
-           no local change removes it.\n\
-         - **The stated blocker is not the real one.** The fork the entry says must be\n  \
-           settled first dissolves on inspection, and a different, usually smaller,\n  \
-           question is the actual one.\n\
-         - **A supporting fact is simply wrong.** A named dependency, count, or call\n  \
-           site does not check out - sometimes in the direction that strengthens the\n  \
-           entry's conclusion rather than weakening it.\n\
-         \n\
-         **A well-argued refusal is a complete outcome, not a failure to deliver.** If\n\
-         the proposal does not pay, or would make a type enforce something untrue, say\n\
-         so with the evidence and leave the reasoning at the code sites the entry names -\n\
-         that is what stops it being hunted again. Refusing and landing one smaller thing\n\
-         that closes a real hazard is a better outcome than executing a stale proposal in\n\
-         full. Do not, however, reach for refusal to avoid hard work: the bar is\n\
-         evidence, not difficulty.\n\
-         \n\
-         **Prefer the repeated rule to the field count.** When a finding is a\n\
-         decomposition, the payoff is usually one rule implemented once per component,\n\
-         rather than the size of the struct that went away. A sub-state that is merely a\n\
-         struct the same scattered code reaches through is worse than the loose fields\n\
-         were, because it adds a hop and claims an ownership that is not there.",
-    ),
-    (
-        "SHARED_FINDING_DISCIPLINE",
-        "- **Notes rule 3.** A finding adjudicated against or verified incorrect gets a\n  \
-           comment at the code sites it names *before* its entry is removed, so it is\n  \
-           not hunted again.\n\
-         - **Durable text never cites a findings-document entry ID.** Not a code\n  \
-           comment, not `reference/`, not `docs/`. The entry is deleted when it closes\n  \
-           and the ID is never reused, so a citation outlives its referent. Carry the\n  \
-           context inline.",
-    ),
-    (
-        "SHARED_CONSTRAINTS",
-        "## The two unwaivable constraints\n\
-         \n\
-         - **Commit on the main branch, never a branch.** No branches, no worktrees.\n\
-         - **Never push.** Stop at the commit.",
-    ),
-    (
-        "SHARED_FORK_BAN",
-        "Never launch a fork. The harness can start a sub-agent as a fork of the calling\n\
-         session, inheriting its entire conversation. Nothing here may be launched that\n\
-         way - the plain Agent types are the only ones used. Every agent in this\n\
-         procedure is meant to arrive with exactly what its document gives it and\n\
-         nothing else, and a fork arrives already holding the launcher's conclusions.",
-    ),
-    (
-        "SHARED_HOST_FOOTPRINT",
-        "Host configuration taken for granted rather than detected or handed in: core\n\
-         count and cache or NUMA topology, a home or install layout, absolute paths, a\n\
-         sibling checkout beside this one, the running user and its permissions, kernel\n\
-         features and versions, locale, timezone, and filesystem behaviour such as mtime\n\
-         resolution or case sensitivity. Say what happens on a host that differs - a\n\
-         refusal, a wrong answer, or a silent degradation nobody notices. And writes\n\
-         outside the locations it owns: files dropped into the build output directory,\n\
-         another tool's cache or state directory, or any other ignored folder because\n\
-         version control will not show them there. An ignored directory is not a\n\
-         scratch area. It belongs to whatever tool created it, and writes into it\n\
-         collide with that tool, survive its cleanup or are destroyed by it, and leave\n\
-         state no review ever sees. Name the location each write should use instead and\n\
-         who owns it.",
-    ),
-    (
-        "SHARED_HUNT_READING",
-        "- **Smallness is not a filter.** Many findings here are minor one at a time,\n  \
-         and the aggregate is what costs. Do not drop one because it looks too small\n  \
-         to write down, and do not rank them for us.\n\
-         - **Say whether the fixed version can be enforced, and by what.** A one-off\n  \
-         tidy-up of scattered values decays back to scattered; a rule that the build\n  \
-         runs does not. So for each finding, say whether the consolidated version\n  \
-         could be held mechanically - by a lint or text rule, a structural or\n  \
-         dependency rule, a check wired into the build, a type or signature that\n  \
-         makes the bad spelling unrepresentable, or a test - and if it cannot be,\n  \
-         say that too. This project's existing enforcement rules are worth reading\n  \
-         first: each one is a finding of this kind that somebody already paid for,\n  \
-         and they show what this build is able to enforce.",
+        "user-only-ex",
+        "a credential, a partner test file, a ruling",
     ),
 ];
+
+/// Split a markdown file into its `# name` sections, in order. Each body runs to
+/// the next `# ` line, trimmed of the blank lines around it. Text before the
+/// first heading, and a name used twice, are errors.
+pub fn sections(md: &str) -> Result<Vec<(String, String)>> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut body: Vec<&str> = Vec::new();
+    let flush = |out: &mut Vec<(String, String)>, body: &mut Vec<&str>| {
+        if let Some(last) = out.last_mut() {
+            last.1 = body.join("\n").trim_matches('\n').to_string();
+        }
+        body.clear();
+    };
+    for line in md.lines() {
+        if let Some(name) = line.strip_prefix("# ") {
+            flush(&mut out, &mut body);
+            let name = name.trim().to_string();
+            if out.iter().any(|(n, _)| *n == name) {
+                bail!("section `# {name}` appears twice");
+            }
+            out.push((name, String::new()));
+        } else if out.is_empty() {
+            if !line.trim().is_empty() {
+                bail!("text before the first `# ` section: {line:?}");
+            }
+        } else {
+            body.push(line);
+        }
+    }
+    flush(&mut out, &mut body);
+    Ok(out)
+}
+
+/// The token a section fills: `prefix` plus the name, upper-cased, with dashes
+/// as underscores.
+fn section_token(prefix: &str, name: &str) -> String {
+    format!("{prefix}_{}", name.to_uppercase().replace('-', "_"))
+}
+
+/// The shared snippets, keyed by token.
+fn shared() -> Vec<(String, String)> {
+    sections(SHARED_MD)
+        .expect("shared.md parses")
+        .into_iter()
+        .map(|(name, body)| (section_token("SHARED", &name), body))
+        .collect()
+}
+
+/// The `{{PROJECT_*}}` values for `project`: its file's sections over the
+/// defaults. A section the procedure has no slot for is an error, so a typo or a
+/// retired slot cannot sit in a project file doing nothing.
+pub fn project_values(project: &str) -> Result<Vec<(String, String)>> {
+    let mut values: Vec<(String, String)> = PROJECT_SECTIONS
+        .iter()
+        .map(|(name, default)| ((*name).to_string(), (*default).to_string()))
+        .collect();
+    if let Some((_, md)) = PROJECT_FILES.iter().find(|(name, _)| *name == project) {
+        for (name, body) in sections(md)? {
+            let Some(slot) = values.iter_mut().find(|(n, _)| *n == name) else {
+                bail!("projects/{project}.md: no slot for section `# {name}`");
+            };
+            slot.1 = body;
+        }
+    }
+    Ok(values
+        .into_iter()
+        .map(|(name, body)| (section_token("PROJECT", &name), body))
+        .collect())
+}
 
 /// Every hunt mode, by the name `orchestrate hunt MODE` takes. The one list the
 /// parser, the help text and the tests read, so a mode cannot be added to one
@@ -778,22 +545,6 @@ pub const HUNT_VERIFICATION: &[(&str, &str)] = &[
     ),
 ];
 
-/// Project-specific tokens whose values do not vary at runtime. `PROJECT` is
-/// supplied separately (autodetected).
-const HARDCODED: &[(&str, &str)] = &[
-    ("SPEC_EXTRA_READS", ""),
-    ("EXTRA_GATES", ""),
-    (
-        "USER_ONLY_EX",
-        "a credential, a partner test file, a ruling",
-    ),
-    (
-        "FINDING_DOCS",
-        "notes/consolidations.md, notes/structural.md, notes/hygiene.md, \
-         notes/verification.md and notes/bugs.md",
-    ),
-];
-
 /// Remove the `## Project variables` section (heading through the blank line
 /// before the next `## ` heading). The resolved emit is a concrete workflow with
 /// no templating metadata.
@@ -825,8 +576,48 @@ pub fn strip_project_variables(doc: &str) -> String {
 /// `>    ` prefix onto every continuation line, blank ones included, so the
 /// snippet stays inside the quote.
 pub fn expand_shared(doc: &str) -> String {
+    splice(doc, &shared())
+}
+
+/// Splice the project's `{{PROJECT_*}}` sections in, placed like the shared
+/// snippets. An empty block section whose token stands alone on its line takes
+/// the line with it, and one blank line beside it, so a project without that
+/// section emits no trace of the slot.
+pub fn expand_project(doc: &str, values: &[(String, String)]) -> String {
     let mut out = doc.to_string();
-    for (token, text) in SHARED {
+    for (token, text) in values.iter().filter(|(_, t)| t.is_empty()) {
+        let tok = format!("{{{{{token}}}}}");
+        while let Some(pos) = out.find(&tok) {
+            let line_start = out[..pos].rfind('\n').map_or(0, |i| i + 1);
+            let line_end = out[pos..].find('\n').map_or(out.len(), |i| pos + i);
+            let line = &out[line_start..line_end];
+            if line.trim_start_matches(|c: char| c.is_whitespace() || c == '>') != tok {
+                out.replace_range(pos..pos + tok.len(), text);
+                continue;
+            }
+            // Drop the line and its newline; then, if that left two blank lines
+            // meeting, drop one of them.
+            let mut cut_end = (line_end + 1).min(out.len());
+            let blank_before = line_start == 0 || out[..line_start].ends_with("\n\n");
+            if blank_before && out[cut_end..].starts_with('\n') {
+                cut_end += 1;
+            }
+            out.replace_range(line_start..cut_end, "");
+        }
+    }
+    let filled: Vec<(String, String)> = values
+        .iter()
+        .filter(|(_, t)| !t.is_empty())
+        .cloned()
+        .collect();
+    splice(&out, &filled)
+}
+
+/// Replace every `{{TOKEN}}` in `snippets` with its text, re-indented to where
+/// the token sits.
+fn splice(doc: &str, snippets: &[(String, String)]) -> String {
+    let mut out = doc.to_string();
+    for (token, text) in snippets {
         let tok = format!("{{{{{token}}}}}");
         while let Some(pos) = out.find(&tok) {
             let line_start = out[..pos].rfind('\n').map_or(0, |i| i + 1);
@@ -840,7 +631,7 @@ pub fn expand_shared(doc: &str) -> String {
                     .collect()
             };
             let body = if indent.is_empty() {
-                (*text).to_string()
+                text.clone()
             } else {
                 text.lines()
                     .enumerate()
@@ -864,21 +655,10 @@ pub fn expand_shared(doc: &str) -> String {
 
 /// Substitute all `{{TOKEN}}` occurrences from `values`. Fails if any `{{...}}`
 /// token remains afterward, catching a token the map forgot.
-///
-/// An empty value would otherwise leave an ugly empty inline-code span where the
-/// template wrapped the token in backticks (e.g. step 7's `` `{{EXTRA_GATES}}` ``),
-/// so an empty value also removes the surrounding backticks and one adjacent
-/// space. A non-empty value keeps the backticks, wrapping the value.
 pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> {
     let mut out = doc.to_string();
     for (token, value) in values {
-        let tok = format!("{{{{{token}}}}}");
-        if value.is_empty() {
-            for wrapped in [format!("`{tok}` "), format!(" `{tok}`"), format!("`{tok}`")] {
-                out = out.replace(&wrapped, "");
-            }
-        }
-        out = out.replace(&tok, value);
+        out = out.replace(&format!("{{{{{token}}}}}"), value);
     }
     if let Some(pos) = out.find("{{") {
         let tail = &out[pos..];
@@ -889,26 +669,23 @@ pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> 
 }
 
 /// The whole pipeline for one master: strip the authoring section, expand the
-/// shared snippets in the master and in every `extra` value, merge `extra` over
-/// the standing map for `project`, and substitute.
+/// shared snippets and then the project's sections in the master and in every
+/// `extra` value, merge `extra` over the standing map for `project`, and
+/// substitute.
 pub fn resolve(master: &str, project: &str, extra: &[(&str, &str)]) -> Result<String> {
+    let values = project_values(project)?;
     let mut map = token_map(project);
     for (key, value) in extra {
-        map.insert(key, expand_shared(value));
+        map.insert(key, expand_project(&expand_shared(value), &values));
     }
-    let doc = expand_shared(&strip_project_variables(master));
+    let doc = expand_project(&expand_shared(&strip_project_variables(master)), &values);
     substitute(&doc, &map)
 }
 
-/// Build the full token map from the autodetected project name plus the
-/// hardcoded set.
+/// The standing token map: the autodetected project name. Everything else a
+/// project sets comes from its file, through `expand_project`.
 pub fn token_map(project: &str) -> BTreeMap<&str, String> {
-    let mut map: BTreeMap<&str, String> = HARDCODED
-        .iter()
-        .map(|(k, v)| (*k, (*v).to_string()))
-        .collect();
-    map.insert("PROJECT", project.to_string());
-    map
+    BTreeMap::from([("PROJECT", project.to_string())])
 }
 
 #[cfg(test)]
@@ -938,15 +715,6 @@ pub(crate) mod tests {
         map.insert("PROJECT", "gpt-x".to_string());
         let out = substitute("model is {{PROJECT}}.", &map).expect("known token resolves");
         assert_eq!(out, "model is gpt-x.");
-    }
-
-    #[test]
-    fn empty_value_drops_surrounding_backticks() {
-        let mut map = BTreeMap::new();
-        map.insert("EXTRA_GATES", String::new());
-        let out =
-            substitute("3. `{{EXTRA_GATES}}` - every gate", &map).expect("empty token resolves");
-        assert_eq!(out, "3. - every gate", "empty span not cleaned: {out:?}");
     }
 
     #[test]
@@ -1158,6 +926,86 @@ pub(crate) mod tests {
                 doc.contains("## A Claude agent writes its own report to disk"),
                 "missing the report-file rule"
             );
+        }
+    }
+
+    #[test]
+    fn sections_split_on_level_one_headings() {
+        let got = sections("\n# a\n\nfirst\n## kept\n\n# b-c\nsecond\n").expect("parses");
+        assert_eq!(
+            got,
+            vec![
+                ("a".to_string(), "first\n## kept".to_string()),
+                ("b-c".to_string(), "second".to_string()),
+            ]
+        );
+        assert_eq!(section_token("PROJECT", "b-c"), "PROJECT_B_C");
+    }
+
+    #[test]
+    fn sections_refuse_stray_text_and_duplicates() {
+        assert!(sections("stray\n# a\n").is_err());
+        assert!(sections("# a\nx\n# a\ny\n").is_err());
+    }
+
+    /// Every project file parses and carries only sections the procedure has a
+    /// slot for, and every slot is used by some emitted document, so neither a
+    /// typo in a project file nor a slot no master reads survives the gate.
+    #[test]
+    fn project_files_fill_only_real_slots() {
+        for (name, _) in PROJECT_FILES {
+            project_values(name).expect("project file has only known sections");
+        }
+        let raw: Vec<String> = [
+            crate::RESOLVE_SPEC,
+            crate::RESOLVE_WAVES,
+            crate::RESOLVE_SPAR,
+            crate::SPAR,
+            crate::HUNT,
+        ]
+        .into_iter()
+        .map(expand_shared)
+        .collect();
+        for (slot, _) in PROJECT_SECTIONS {
+            let tok = format!("{{{{{}}}}}", section_token("PROJECT", slot));
+            assert!(
+                raw.iter().any(|doc| doc.contains(&tok)),
+                "no master uses {tok}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_slot_leaves_no_trace() {
+        let values = vec![("PROJECT_X".to_string(), String::new())];
+        assert_eq!(expand_project("a\n\n{{PROJECT_X}}\n\nb", &values), "a\n\nb");
+        assert_eq!(
+            expand_project("- a\n{{PROJECT_X}}\n- b", &values),
+            "- a\n- b"
+        );
+    }
+
+    #[test]
+    fn a_filled_slot_is_placed_like_a_snippet() {
+        let values = vec![("PROJECT_X".to_string(), "one\ntwo".to_string())];
+        assert_eq!(expand_project("- {{PROJECT_X}}", &values), "- one\n  two");
+    }
+
+    /// Every known project resolves every document, its sections spliced in.
+    #[test]
+    fn every_project_resolves_every_document() {
+        for (project, _) in PROJECT_FILES {
+            for master in [
+                crate::RESOLVE_SPEC,
+                crate::RESOLVE_WAVES,
+                crate::RESOLVE_SPAR,
+                crate::SPAR,
+            ] {
+                resolve(master, project, &[]).expect("resolves");
+            }
+            for (_, mode) in HUNT_MODES {
+                resolve(crate::HUNT, project, mode).expect("resolves");
+            }
         }
     }
 

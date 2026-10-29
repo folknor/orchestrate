@@ -6,12 +6,6 @@ they collide, one review, one green pass, one commit per wave.
 
 {{SHARED_PREAMBLE}}
 
-## Project variables
-
-| Token | Meaning | Example |
-|---|---|---|
-| `{{FINDING_DOCS}}` | The standing findings documents a hunt files into, where lateral findings go | `notes/consolidations.md`, `notes/structural.md`, `notes/hygiene.md`, `notes/verification.md`, `notes/bugs.md` |
-
 {{SHARED_GATE_NOTE}}
 
 ## Roles
@@ -107,6 +101,8 @@ however it is launched, are this loop's: disjoint footprints, no formatter, no
 test or build run outside the green agent and a single-fixer wave, no commits,
 and a failure outside its own files left alone.
 
+{{PROJECT_SETTLE_WITH_USER}}
+
 {{SHARED_REVIEW}}
 
 The one part that is not a preference: whatever fills a role, it is a fresh agent
@@ -151,6 +147,10 @@ Tell each fixer how to validate, because the default a capable agent reaches for
 the fixer's alone, so it may run the project's full unscoped gate as often as it
 needs, and nothing narrower, and should report the gate green. Formatting and
 commits are still the orchestrator's.
+
+Every fixer is also told the two rules that govern what lands:
+
+{{SHARED_LANDING_RULES}}
 
 {{SHARED_LAUNCH}}
 
@@ -251,6 +251,8 @@ The green agent loops: run the project's full unscoped gate, fix everything it
 reports, and run the full gate again, until green. It never runs a scoped or
 filtered test command. Between gate runs it only reads and edits.
 
+{{PROJECT_GATE}}
+
 These are the only test runs in the wave, bar a lone fixer's own gates. The
 orchestrator does not re-run the gate to confirm the result, the reviewer does
 not run it, and the fixers of a multi-fixer wave do not run it.
@@ -260,7 +262,7 @@ reported.
 ### 7. Commit
 
 The orchestrator commits. One commit per wave, substantive message, on the main
-branch.
+branch, with any lockfile that changed, whoever changed it.
 
 Then the bz half of step 2: every ticket the wave closed or narrowed, whether
 it was an item's source or cited by one, is updated now - closed, commented on

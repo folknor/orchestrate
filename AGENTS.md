@@ -4,15 +4,16 @@
 
 The workflow documents live at the repo root. Each is a template: the tool
 strips its `## Project variables` section, expands the `{{SHARED_*}}` snippets
-held in `src/template.rs`, substitutes the tokens, and prints the resolved
+held in `shared.md`, splices in the `{{PROJECT_*}}` sections of the project's
+`projects/<name>.md`, substitutes the tokens, and prints the resolved
 document. The masters are the product; `src/` is only the machinery that
 resolves them.
 
 | Master | Verb | What it is |
 |---|---|---|
 | `resolve-waves.master.md` | `orchestrate resolve waves` | The workhorse. Triages an item list with the user into new features, items too deep for a wave, wave items and items not worth doing; tags each wave item easy, medium or complex on its face and assigns it to one of two fixer tiers by complexity, not size; then works them in waves: parallel fixers over disjoint footprints, a reconciliation where they collide, one review, one green pass, one commit per wave. |
-| `orchestrate.master.md` | `orchestrate resolve spec` | One deep item at a time, spec first. A fixed sequence of steps per item, verbatim prompts, orchestrator owns every commit. |
-| `resolve-spar.master.md` | `orchestrate resolve spar` | One deep item at a time, sparred. A scout inventories the item's context (bz, standing procedure and decisions, the commits behind the footprint), then a fresh implementer works under `orchestrate spar`, with its own codex partner as the gate on every decision, and lands the item itself: sources, bz, gate and commit. No reviewer, no green agent. |
+| `orchestrate.master.md` | `orchestrate resolve spec` | One deep item at a time, spec first. A scout inventories the item's context, then a fixed sequence of steps per item, verbatim prompts, orchestrator owns every commit. |
+| `resolve-spar.master.md` | `orchestrate resolve spar` | One deep item at a time, sparred. A scout inventories the item's context (bz, standing procedure and decisions, the history, implementations and tests behind the footprint), then a fresh implementer works under `orchestrate spar`, with its own codex partner as the gate on every decision, and lands the item itself: sources, bz, gate and commit. No reviewer; a green agent only where a landed commit's report hedges on the gate. An item too large for one implementer runs as a chain of them over a shared design document. |
 | `hunt.master.md` | `orchestrate hunt MODE` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. `defect` asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or rests on an assumption about its host, `verification` asks what makes the tests and checks misleading, entangled or needlessly expensive. |
 | `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
 
@@ -25,9 +26,18 @@ otherwise run directly on hand-picked items. The `resolve` and `hunt` modes are 
 whole procedure and each `hunt` mode a different question, so defaulting would
 hand the caller the wrong workflow to run a session under.
 
-Prose that appears in more than one master lives once in `SHARED` in
-`src/template.rs`, never duplicated into the masters. Edit it there, and every
-document carrying the token gets the change.
+Prose that appears in more than one master lives once in `shared.md`, never
+duplicated into the masters: each `# name` section is the snippet
+`{{SHARED_NAME}}`. Edit it there, and every document carrying the token gets the
+change.
+
+What differs between projects lives in `projects/<name>.md`, named for the
+project `brokkr.toml` declares: each `# name` section fills the master's
+`{{PROJECT_NAME}}` slot, and a project without a file, or without a section,
+gets the slot's default from `PROJECT_SECTIONS` in `src/template.rs`. A section
+with no slot, or a slot no master uses, fails the gate. Generic procedure goes
+in the masters or `shared.md`; only what is true of one project goes in its
+file.
 
 ## Mods
 

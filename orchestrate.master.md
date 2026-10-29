@@ -10,11 +10,13 @@ after the fact.
 
 ## Project variables
 
+Set per project in the matching section of `projects/<name>.md`.
+
 | Token | Meaning | Example |
 |---|---|---|
-| `{{SPEC_EXTRA_READS}}` | Extra docs the step-1 spec author must read | `reference/testing.md`, `investigations/INV###` (may be empty) |
-| `{{EXTRA_GATES}}` | Any project-specific step-7 gates | `brokkr service-test <s>` / `sync-bench`; `pnpm run lint:regression`; TV-parity (may be empty) |
-| `{{USER_ONLY_EX}}` | Examples of a blocker only the user can produce | "TV fieldwork", "a credential, a partner test file, a ruling" |
+| `{{PROJECT_SPEC_EXTRA_READS}}` | Extra docs the step-1 spec author must read | `, reference/testing.md` (empty by default) |
+| `{{PROJECT_GATE}}` | Gates the project adds to step 7's green-tree gate | `brokkr corpus --all` for a change that reaches the corpus (empty by default) |
+| `{{PROJECT_USER_ONLY_EX}}` | Examples of a blocker only the user can produce | "TV fieldwork", "a credential, a partner test file, a ruling" |
 
 {{SHARED_GATE_NOTE}}
 
@@ -23,7 +25,7 @@ after the fact.
 | Role | Step | Writes |
 |---|---|---|
 | Orchestrator | all | The commits and bz tickets, and nothing else |
-| Ticket scout | 0 | A Claude scout, its own report file; otherwise nothing |
+| Scout | 0 | A Claude scout, its own report file; otherwise nothing |
 | Spec author | 1 | The spec document |
 | Critics, two of them | 2 | A Claude critic, its own report file; otherwise nothing |
 | Consolidator | 3 | The spec document |
@@ -52,8 +54,11 @@ after the fact.
 
 {{SHARED_ROSTER}}
 
-Settle it once the goal is confirmed (see Input). Every critic's profile, where
-it runs through `review`, is read-only; every other role's is workspace-write.
+Settle it once the goal is confirmed (see Input). Every critic's profile, and
+the scout's, where they run through `review`, is read-only; every other role's
+is workspace-write.
+
+{{PROJECT_SETTLE_WITH_USER}}
 
 ### Launching through `review`
 
@@ -145,10 +150,11 @@ settling the roster, like every other role's.
    run any command, make any edit, and commit as it sees fit.
 3. **The spec author spars the design.** The step-1 prompt is replaced by:
 
-   > Read X, the bz ticket report at T, and
-   > reference/technical-implementation-spec.md{{SPEC_EXTRA_READS}}. Let the
-   > tickets inform the design if appropriate. If they give you reason to doubt
-   > X should be built as described, write no spec and report why. Otherwise,
+   > Read X, the scout's report at T, and
+   > reference/technical-implementation-spec.md{{PROJECT_SPEC_EXTRA_READS}}. T
+   > is an inventory to verify like any other claim, not a ruling; let it
+   > inform the design if appropriate. If it gives you reason to doubt X should
+   > be built as described, write no spec and report why. Otherwise,
    > work in two stages. First, decide the design. X can be built in more than
    > one shape, so lay out the candidate shapes, then run orchestrate spar and
    > argue them with review -p P --provider codex until one shape is chosen.
@@ -223,7 +229,10 @@ Run the steps in order (step 3 closes with a spec-commit, 3b). Never skip a
 step, never reorder, never merge two steps into one launch. Use the prompts below
 verbatim - substitute X, Y and R, change nothing else, add nothing. Do not enrich a
 prompt with context from the conversation, the item's source, or a previous
-step's output; the documents carry all context by design. One step's artifact
+step's output; the documents carry all context by design. Step 0 is the one
+exception: the scout's brief is composed to the inventory it describes rather
+than given verbatim, and it carries nothing of the orchestrator's view either.
+One step's artifact
 must exist and be complete before the next step launches. If a step fails, rerun
 that step - do not improvise a recovery that bypasses it.
 
@@ -259,31 +268,24 @@ free.
 
 ### 0. Scout
 
-Launch the ticket scout, background:
+{{SHARED_SCOUT}}
 
-> Search bz for open and closed tickets related to X, other than X itself, and
-> write what you find,
-> with each ticket's number and why it relates, to T. Do not edit any other file
-> or any bz tickets. When T is written, reply with nothing but: Report written
-> to T. Do not launch any sub-agents.
-
-where X is a reference to where the item lives, not the item's text - e.g. "item
-N in `TODO.md`" or a bz ticket ID, in whatever form the item's source makes
-addressable. The agent reads the item at the source. Nothing more. T is the
-scout's report file, beside where the spec will go. A Claude scout writes T
-itself (see A Claude agent writes its own report to disk); for any other scout,
-drop the reply line from the prompt and the orchestrator writes its report
-verbatim to T.
+Here the report is T, and the item is named as X: a reference to where the item
+lives, not the item's text - e.g. "item N in `TODO.md`" or a bz ticket ID, in
+whatever form the item's source makes addressable. The scout reads the item at
+the source. Its brief also tells it to edit no bz tickets and to launch no
+sub-agents.
 
 ### 1. Spec
 
 Once T is on disk and whole, launch the spec author, background:
 
-> Read X, the bz ticket report at T, and
-> reference/technical-implementation-spec.md{{SPEC_EXTRA_READS}}. Let the
-> tickets inform the design if appropriate. If they give you reason to doubt X
-> should be built as described, write no spec and report why. Otherwise write a
-> new implementation spec document. Do not commit. Do not launch any sub-agents.
+> Read X, the scout's report at T, and
+> reference/technical-implementation-spec.md{{PROJECT_SPEC_EXTRA_READS}}. T is
+> an inventory to verify like any other claim, not a ruling; let it inform the
+> design if appropriate. If it gives you reason to doubt X should be built as
+> described, write no spec and report why. Otherwise write a new implementation
+> spec document. Do not commit. Do not launch any sub-agents.
 
 An author that writes no spec has raised a fork: the orchestrator takes its
 reasoning to the adjudicator if modifier 2 is in force, otherwise to the user
@@ -438,18 +440,21 @@ The orchestrator, in the main session:
 
 1. Run the project's formatter (e.g. `brokkr fmt`, `pnpm run check`).
 2. Run the project's green-tree gate (e.g. `brokkr check`, `pnpm test`).
-3. `{{EXTRA_GATES}}` - every harness gate the spec named in its verification
-   section, run with the EXACT command the spec gave. A spec that named no such
-   gate runs only steps 1-2.
+3. Every harness gate the spec named in its verification section, run with the
+   EXACT command the spec gave. A spec that named no such gate runs only steps
+   1-2, and the project's own gates below.
 4. `git rm` the spec document (tracked since step 3b; the orchestrator manages
    spec-doc lifecycle; durable findings settle into the item's source and git
    history per repo convention). The removal lands inside the same commit as the
    code.
 5. Commit (the code plus the spec removal, one commit). Stage `Cargo.lock` (or
    the project's lockfile) if it changed, even if you did not change it yourself.
-   Write a substantive, engineering-focused message. Never stage T.
+   Write a substantive, engineering-focused message.
 
-No further validation - fmt, check, and the spec's named gates, then commit.
+{{PROJECT_GATE}}
+
+No further validation - fmt, check, the project's gates and the spec's named
+gates, then commit.
 
 ### 8. Update bz
 
@@ -550,7 +555,7 @@ for hours. You keep reporting and keep advancing whatever can advance. Never
 idle waiting for the user to answer an escalation - the loop stops only when the
 work is done or the user says stop.
 
-An item can block on something only the user can produce ({{USER_ONLY_EX}}).
+An item can block on something only the user can produce ({{PROJECT_USER_ONLY_EX}}).
 That wait begins ONLY at a clean checkpoint: bring the item to a green boundary
 first - land what is landable as a committed, gate-passing unit; revert what is
 not - so the tree is clean before the loop goes quiet. The user may be back in
