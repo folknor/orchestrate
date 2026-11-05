@@ -50,6 +50,8 @@ Set per project in the matching section of `projects/<name>.md`.
   the spec is real, a modest implementer just lays bricks. Needing a brilliant
   implementer means the spec failed, not the implementer.
 
+{{SHARED_ORCHESTRATOR_READS}}
+
 ### The roster
 
 {{SHARED_ROSTER}}

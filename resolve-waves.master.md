@@ -18,6 +18,8 @@ they collide, one review, one green pass, one commit per wave.
 | Reviewer | One fresh agent per wave, background | Nothing. Reads the diff and edits |
 | Green agent | One fresh agent per wave, background | The full gate, repeatedly, until green |
 
+{{SHARED_ORCHESTRATOR_READS}}
+
 {{SHARED_FORK_BAN}}
 
 Every agent in a wave is fresh. None of them is a fork, and the reviewer least of

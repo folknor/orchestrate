@@ -394,6 +394,16 @@ is an inventory to verify like any other claim, not a ruling.
 - **Commit on the main branch, never a branch.** No branches, no worktrees.
 - **Never push.** Stop at the commit.
 
+# orchestrator-reads
+
+The orchestrator reads the items and the reports agents hand back to it, and
+nothing else - no code, no docs, no scout reports. It runs for days, and
+everything it reads is carried, and paid for, for the rest of the session. It
+judges items on their face, which is all routing needs. It never knows more
+than that face, so it never tells an agent how to judge or resolve an item: the
+agents it launches are the ones that read deeply, and their judgement is not to
+be pre-empted by someone who has read less.
+
 # fork-ban
 
 Never launch a fork. The harness can start a sub-agent as a fork of the calling

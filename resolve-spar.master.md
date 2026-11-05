@@ -40,6 +40,8 @@ never launches it, never messages it and never reads its sessions. Its worth is
 that it arrives cold to every argument, and an orchestrator steering it would
 spend the gate without passing through it.
 
+{{SHARED_ORCHESTRATOR_READS}}
+
 {{SHARED_FORK_BAN}}
 
 ## The items come first
@@ -123,21 +125,23 @@ already running, and keep it going until the implementer reports.
 One fresh implementer, per the roster, in the background. Its brief tells it to
 run `orchestrate spar` and work under the document that prints. That procedure
 is its whole method - the free rein, the codex gate, the standing rules - and
-the brief adds only what the procedure leaves to whoever invokes it:
+the brief carries exactly these parts:
 
 - **The item**, named by its source. It reads the item itself; do not restate
   one it can read.
-- **The scout's report**, by path. The earlier landings and rulings it carries
-  forward from the ledger are ones the implementer may build on and must not
-  break, and may argue against but should not quietly reopen.
-- **The contract and reference documents the item rides on**, named - the
-  scout's standing decisions are the first place to look for them. The spar
-  procedure binds the implementer to the ones named at invocation, and this
-  brief is the invocation.
+- **The scout's report**, by path, an inventory to verify like any other claim.
 - **The spar partner's profile**, as settled with the user.
 - **Its place in a chain**, if the item is one (see A chain, for an item too
   large for one implementer).
-- **What the implementer is told** and **What the implementer owns**, below.
+- **Where an earlier implementer stopped**, if this is a relaunch (step 4): what
+  its report says, as the report says it.
+- **What the implementer is told** and **What the implementer owns**, below,
+  verbatim.
+
+Nothing else goes in. The orchestrator writes no sentence of its own about the
+item - not its premise, its cause or its history, and not how to verify,
+measure or fix it. Whatever bears on the item reaches the implementer through
+the scout's report, the user's rulings included, by way of the ledger.
 
 Where the implementer runs through `review`:
 
@@ -187,7 +191,8 @@ else. Then delete the rulings ledger.
 The orchestrator keeps one file for the session, in the same kind of location
 as the scout's report - ignored by git and skipped by the project's checks -
 listing every item landed so far: its commit, what it reinterpreted, and the
-rulings it made that later items should not quietly reopen. It lives on disk
+rulings it made that later items should not quietly reopen, and every ruling
+the user makes during the session, as the user gave it. It lives on disk
 rather than in the orchestrator's conversation so that a session that restarts
 does not lose it. The orchestrator writes it; every scout reads it, and forwards
 what bears on its own item.
