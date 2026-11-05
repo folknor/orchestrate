@@ -329,9 +329,13 @@ The brief sets the bar for finishing, since a scout's own sense of enough is
 what returns a shallow inventory:
 
 - **An absence names its scope.** "Nothing exists" states where it searched.
-  A search left unfinished goes under an "Unchecked" heading as a gap, never
-  as an absence, and never as a "check whether ..." handed on to whoever reads
-  the report.
+- **A search that can be finished is finished.** A search that failed - a
+  shell error, a capped output - is re-run until it returns, and a question one
+  read or one search away is answered. "Unchecked" is only for what cannot be
+  finished, each with the reason, and never as an absence, and never as a
+  "check whether ..." handed on to whoever reads the report. An instruction in
+  this brief is not optional, and deferring one to "Unchecked" is not finishing
+  it.
 - **Every file that matters is read.** A file in the footprint, or named in a
   ruling the report quotes, is read. "Not read" stands only for a file too
   large to read, with that reason given.
@@ -339,9 +343,14 @@ what returns a shallow inventory:
   fixed, deliberately accepted or superseded.
 - **Every finding says where it came from:** the item's own text, or verified
   independently in source, commits or documents.
+- **A quote is in the source it cites.** Text in quotation marks is copied
+  from the file, commit or ticket named beside it, never reconstructed or
+  paraphrased into quotes.
 - **It ends with a checklist.** One line per inventory category, with its
   evidence or its stated gap, written after a pass over the whole report for
-  contradictions between its parts.
+  contradictions between its parts. Each line names the search or read whose
+  output backs it, so a claimed absence can be checked against what the
+  command actually returned.
 
 The brief also carries:
 
@@ -354,7 +363,12 @@ The brief also carries:
   way goes in the report under its own heading.
 
 It inventories; it does not rule. It says what exists, where, and why it bears
-on the item, never what the fix should be. So the brief carries nothing of the
+on the item, never what the fix should be. Nor does it do the implementer's
+work: it does not size the problem, test the item's premise or its proposed
+approaches, investigate how the project's users exercise the code, or plan how
+to measure the change. Nor does it trim what may turn out not to bear on the
+item: the implementer judges relevance, and an extra paragraph costs minutes
+where a missing fact costs rework. So the brief carries nothing of the
 orchestrator's own view of the item - no suspected cause, no preferred shape, no
 guess at what the fix touches. A scout handed a hypothesis inventories the
 evidence for it, and the agent that works the item then starts from a record
