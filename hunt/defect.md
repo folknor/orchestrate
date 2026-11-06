@@ -2,6 +2,10 @@
 
 bug-hunt
 
+# reference-docs
+
+{{SHARED_HUNT_REFERENCE_DOCS}}
+
 # filing
 
 Findings go into `notes/bugs-*.md`, in the shape `orchestrate resolve waves`

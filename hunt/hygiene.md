@@ -2,6 +2,10 @@
 
 hygiene-hunt
 
+# reference-docs
+
+{{SHARED_HUNT_REFERENCE_DOCS}}
+
 # purpose
 
 The standing procedure for producing a hygiene reading of a codebase: the values

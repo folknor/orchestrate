@@ -14,6 +14,10 @@ rather than a corner of another one. Like the other modes it is the phase before
 something that lands commits, and for these findings that is usually
 `orchestrate resolve waves`.
 
+# reference-docs
+
+{{SHARED_HUNT_REFERENCE_DOCS}}
+
 # posture-note
 
 One line of it has to be read in this mode's terms, and say so when you state

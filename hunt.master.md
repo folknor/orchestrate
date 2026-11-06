@@ -18,6 +18,7 @@ put to the hunters, and how their findings are consolidated and where they land.
 | Design | `orchestrate hunt design` | What in this scope is in the wrong shape, or in the wrong place? |
 | Hygiene | `orchestrate hunt hygiene` | What in this scope has more than one owner, or rests on an assumption about its host? |
 | Verification | `orchestrate hunt verification` | What makes this scope's tests and checks misleading, entangled, or more expensive than they need to be? |
+| Performance | `orchestrate hunt performance` | Where does this scope's hot path spend its time, and what redesign would stop it? |
 
 They are separate hunts, never one hunt carrying two briefs. A hunter asked for
 both a defect question and a structural one returns defects, because a defect is
@@ -50,12 +51,16 @@ Get an overview of the codebase and its natural seams and groupings. Cheaply:
 directory layout, crate or module boundaries, entry points, the shape of the
 public surface. Do not read everything. The goal is a partition, not knowledge.
 
-Cut along seams the code already has - a crate, a subsystem, a layer, a protocol
-boundary. Groupings that cross-cut real seams produce hunters that cannot tell
-what is in scope, and two hunters that report the same finding twice.
+Cut along seams the code already has - a crate, a subsystem, a layer, a stage
+of a pipeline, a protocol boundary. Groupings that cross-cut real seams produce
+hunters that cannot tell what is in scope, and two hunters that report the same
+finding twice.
 
 Every grouping is a `[$SCOPE]`: what it covers, where it lives, and where its
-boundaries are.
+boundaries are. Present the scopes to the user before going further. The
+partition decides what every hunter reads and what nobody reads, and the user
+knows where the code's real seams and blind spots are better than a cheap map
+does. Adjust it to what the user says.
 
 ## 2. Ask the user who hunts
 
@@ -71,9 +76,10 @@ but launching the wrong roster is the expensive mistake.
 ## 3. Draft the prompt template
 
 One template, shared by every hunter, with a `[$SCOPE]` section that varies per
-grouping. **The user approves the template. The user does not approve the
-`[$SCOPE]` fills** - those are mechanical, and routing them through a human
-serialises the whole phase for nothing.
+grouping. **The user approves the template.** The `[$SCOPE]` fills are written
+from the scopes the user already saw in step 1 and are not sent back for a
+second approval - routing each one through a human serialises the whole phase
+for nothing.
 
 The template opens with one or two sentences saying what the project is and what
 it does, because a hunter that has to infer the domain from the code will infer
@@ -98,16 +104,12 @@ Rules for the template:
   describe the procedure for finding out.
 - **Do not prescribe tools.**
 - {{SHARED_INSTRUCTION_FILES}}
-- **Name the reference documents, and say what standing they have.** They record
-  how the system is built today and why, so a hunter reading them understands the
-  reasoning behind the current shape. Say that in the template, and say the other
-  half too: they describe what is, not what should be, and are open to the same
-  challenge as the code. A document handed over without that second half reads as
-  a ruling, and a hunter will not argue with a ruling.
 - **End with the scope.** Everything above it is identical across the wave, which
   is what makes the readings comparable. For a Claude hunter, the scope fill also
   names its report path, `notes/hunt-<scope>.md`, and says to reply with nothing
   but `Report written to notes/hunt-<scope>.md.` once it is (see step 5).
+
+{{HUNT_REFERENCE_DOCS}}
 
 State these to the hunters explicitly, verbatim in substance:
 

@@ -32,6 +32,15 @@ fixes, `orchestrate resolve spar`, `orchestrate resolve spec` or
 `orchestrate spar` for the ones that are a rewrite - and all of those start
 from a document saying what should change and where.
 
+# reference-docs
+
+{{SHARED_HUNT_CODE_ONLY}}
+
+One piece of history is the exception, and it is the one the brief below
+names: commits where the repo has already made the move being asked for. Those
+are a worked example of the target shape rather than an argument for the
+current one, so they are named in the template and the hunter reads them.
+
 # posture-note
 
 This is the mode the block was written for, and it is the one where it gets

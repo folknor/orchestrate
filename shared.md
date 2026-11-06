@@ -428,6 +428,30 @@ collide with that tool, survive its cleanup or are destroyed by it, and leave
 state no review ever sees. Name the location each write should use instead and
 who owns it.
 
+# hunt-reference-docs
+
+**Name the reference documents, and say what standing they have.** They record
+how the system is built today and why, so a hunter reading them understands the
+reasoning behind the current shape. Say that in the template, and say the other
+half too: they describe what is, not what should be, and are open to the same
+challenge as the code. A document handed over without that second half reads as
+a ruling, and a hunter will not argue with a ruling.
+
+# hunt-code-only
+
+**Tell the hunters to read code, not documents or history.** The template
+names no reference documents, and says so: the hunters are told not to read
+the project's markdown documents, its git history or its record of earlier
+attempts at the same kind of change. This overrides the rule above about
+reading the relevant contract and reference documents; the one contract a
+hunter needs is the observable one, and the template states it in its opening
+sentences. A reading of this kind anchors on what is already written down: the
+documents are the argument for the current shape, and a hunter that has read
+them reads the code through them. An attempt that was abandoned was rarely
+attempted properly, and a hunter that has read it reports the reasons it
+failed rather than the opportunity. The code is the only input, along with the
+internal APIs it is not yet taking advantage of.
+
 # hunt-reading
 
 - **Smallness is not a filter.** Many findings here are minor one at a time,

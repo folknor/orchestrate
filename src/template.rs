@@ -129,7 +129,10 @@ pub fn hunt_modes() -> impl Iterator<Item = &'static str> {
 /// apart from design for a related reason: its findings are individually small
 /// and lose every contest with a structural argument when the two share a
 /// brief. Verification is kept apart from hygiene so one hunter follows the
-/// whole trail from a test file to the artifact it ran against.
+/// whole trail from a test file to the artifact it ran against. Performance is
+/// kept apart from design because its claims are settled by a benchmark rather
+/// than an argument, and its hunters are kept away from the history of earlier
+/// attempts that the other modes read.
 pub fn hunt_mode(name: &str) -> Option<Vec<(String, String)>> {
     let (_, md) = HUNT_FILES.iter().find(|(n, _)| *n == name)?;
     Some(
