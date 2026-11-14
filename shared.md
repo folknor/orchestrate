@@ -329,6 +329,11 @@ item's own text that bears on resolving it:
   expressions, for new code of the same shape, each hit dated against the item
   since it may have moved the premise. A claim that something was introduced
   in a commit comes from searching history for it, not from a diffstat.
+- **Churn.** For each file in the footprint, how many commits touched it over
+  the project's history, and how many of those were fixes, set beside the
+  busiest files in the repository, so the implementer can see whether the
+  footprint is a place that keeps breaking. Fix commits are counted by message
+  and are labelled as such, since a message mentioning a fix is not always one.
 - **Implementations.** For each implementation in the footprint: its callers,
   the conditions that select it, its documented contract, and where it came
   from.
