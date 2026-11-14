@@ -28,6 +28,7 @@ include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
 /// a project may override.
 const PROJECT_SECTIONS: &[(&str, &str)] = &[
     ("scout", ""),
+    ("bz-scope", ""),
     ("gate", ""),
     ("implementer", ""),
     ("measure", ""),

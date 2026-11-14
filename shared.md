@@ -293,20 +293,38 @@ Its brief names the item and asks for an inventory of everything outside the
 item's own text that bears on resolving it:
 
 - **bz.** Open and closed tickets touching the item: its symptom, its footprint,
-  the decision it turns on. Each by ID, with what in it matters here.
+  the decision it turns on. Each by ID, with what in it matters here. Titles and
+  comments are both searched, in this project's tracker and any listed below.
+  {{PROJECT_BZ_SCOPE}}
+- **Provenance.** The primary record behind the item, followed from whatever
+  the item cites: the raw report of a hunt it names, read from history at least
+  in the sections bearing on the item; the verdicts, user rulings and sessions a
+  todo entry cites; the comments and links of a ticket. A filed entry is a
+  compression of that record, and the record keeps what it dropped. A cited
+  record that no longer exists counts as a deleted `notes/` file. An item with
+  no record behind it, such as one named in conversation, says so.
+- **Item drift.** Where the item's own text lives in a tracked file, its entry
+  diffed from the commit that filed it to HEAD, each rewrite reported. A claim
+  that something drifted is recounted at the filing commit first, so a
+  correction of the original text is not reported as a change in the code.
 - **Standing procedure.** The documented ways this project does the kind of
   thing the fix will do - how it adds a dependency, migrates a format, retires
   a flag, writes a test of this kind - and the enforcement rules (lints, text
-  rules, checks wired into the build) that cover the footprint.
+  rules, checks wired into the build) that cover the footprint. Rules the
+  implementer already inherits from the project's agent instructions are not
+  restated; this is the procedure it would not otherwise see.
 - **Standing decisions.** The documents in `docs/` and `reference/`, and any
   other contract or decision document, that constrain the item or that the
   obvious fix would contradict, by path and section, with the ruling quoted
-  where it is short. Every hit for the item's key terms is listed, the
-  irrelevant ones included, so the coverage can be audited.
+  where it is short. Every hit the searches for the item's key terms returned
+  is listed, the irrelevant ones included, so the coverage can be audited.
 - **History.** The full log of every source file in the footprint, with every
   commit that touched the relevant code accounted for, not only the ones the
   item names: the commit that introduced the shape the item complains about,
-  earlier attempts at the same fix, reverts, and later changes of policy. Then
+  earlier attempts at the same fix, reverts, and later changes of policy. A
+  function's history is every change inside its line range, not the commits
+  that mention its name: a search on a name or expression cannot see an
+  algorithm changing inside a name that stayed put. Then
   a sweep from when the item was written to HEAD, searching for its key
   expressions, for new code of the same shape, each hit dated against the item
   since it may have moved the premise. A claim that something was introduced
@@ -322,6 +340,11 @@ item's own text that bears on resolving it:
   `notes/` file the item cites that no longer exists was deleted on purpose;
   it is read from history at the commit before its deletion, never reported
   missing.
+- **Settled work.** The transient documents in `notes/` - findings, bugs,
+  todo - delete an entry once it closes, so its settlement survives only in
+  history. Every removed entry whose sites overlap the footprint, whatever
+  document held it and whether or not the item came from one, with the commit
+  that removed it and what landed there.
 
 {{PROJECT_SCOUT}}
 
@@ -336,9 +359,15 @@ what returns a shallow inventory:
   "check whether ..." handed on to whoever reads the report. An instruction in
   this brief is not optional, and deferring one to "Unchecked" is not finishing
   it.
-- **Every file that matters is read.** A file in the footprint, or named in a
-  ruling the report quotes, is read. "Not read" stands only for a file too
-  large to read, with that reason given.
+- **Every file that matters is read in full.** A file in the footprint, or
+  named in a ruling the report quotes, is read whole; its length is never a
+  reason to leave it unread. "Not read" stands only for a file that cannot be
+  read at all, with the reason given.
+- **Lists are best effort.** A sweep or a list of sites is labelled best
+  effort; the report never claims one is exhaustive.
+- **The present is checked at HEAD.** A claim about the current tree - moved
+  to, now lives in, still exists, deleted - is checked against HEAD, never
+  inferred from a commit message or a diff.
 - **Every historical finding is followed to how it settled:** still open,
   fixed, deliberately accepted or superseded.
 - **Every finding says where it came from:** the item's own text, or verified
@@ -350,7 +379,9 @@ what returns a shallow inventory:
   evidence or its stated gap, written after a pass over the whole report for
   contradictions between its parts. Each line names the search or read whose
   output backs it, so a claimed absence can be checked against what the
-  command actually returned.
+  command actually returned. A line reads Done only when every read and search
+  its category requires is finished; otherwise it reads Incomplete and names
+  what remains.
 
 The brief also carries:
 
