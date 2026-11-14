@@ -32,6 +32,7 @@ the rewrites, and the items whose fix is a decision before it is an edit.
 | Orchestrator | Main session | The rolling `orchestrate flush 3300` and the scope-creep removals. Picks the items, writes the briefs, confirms each landing |
 | Scout | One fresh agent per item, background | Nothing. Reads the tree, its history and bz, and writes its own report |
 | Implementer | One fresh agent per item, background | Anything `orchestrate spar` allows, and owns the item's source edits, its bz writes and its commit |
+| Link implementer | One fresh agent per mechanical link of a chain, or per item easy and mechanical on its face, background | Anything it needs to build its work. Owns a link's edits and the design document's plan, or a mechanical item's edits, bz writes and commit |
 | Spar partner | A codex session the implementer launches and argues with | Nothing. Reads the tree and argues |
 | Green agent | One fresh agent per item that needs one, background | The full gate, repeatedly, until green, and the commit of what it fixed |
 
@@ -53,7 +54,7 @@ spend the gate without passing through it.
 {{SHARED_ROSTER}}
 
 Ask once, at the start, after the items are read, and before the first item.
-Four roles carry a note on what the answer covers:
+These roles carry a note on what the answer covers:
 
 - **The scout only reads and reports.** Run through `review`, it takes a
   read-only profile and launches as
@@ -67,6 +68,14 @@ Four roles carry a note on what the answer covers:
   `review config` lists. The implementer runs in the background and has no way
   to ask the user, so the orchestrator settles the partner's profile with the
   user here, alongside the implementer's, and passes it in every brief.
+- **The link implementer builds what is already settled** - a chain's design,
+  or an item easy and mechanical on its face (step 1). It is its own role: it
+  carries out decisions more than it makes them, so the user may name a
+  different model for it than for the implementer. It is settled here with the
+  rest, whatever the list looks like, since a chain or a mechanical item can
+  arrive mid-session and the session does not stop to ask. Run through `review`, it
+  takes a workspace-write profile and launches as
+  `echo '<brief>' | review -p <profile> --provider <provider>`.
 - **The green agent runs the gate and edits the tree.** Run through `review`,
   it takes a workspace-write profile and launches as
   `echo '<brief>' | review -p <profile> --provider <provider>`.
@@ -100,6 +109,18 @@ full.
 
 Pick the next item per Selection rules, at the confirmed count, and screen it
 for scope creep (see below).
+
+An item the orchestrator judges, on its face, easy and mechanical - its fix
+stated or obvious, no decision in it - skips steps 2 and 3 and goes straight to
+a fresh link implementer, per the roster, with no scout. Its brief carries the
+item by its source, What a link implementer is told, and What the implementer
+owns, both verbatim; there is no design document, so the item's own text is
+what it builds against, and the decisions it may make or hand back are the
+item's. It lands the item as an implementer would, and step 4 confirms it the
+same way. If it hands a decision back, the item returns to step 2 and runs the
+ordinary way, with its report in the implementer's brief. The judgement is on
+the face, like every pick: an item that would take reading the code to call
+easy is not one.
 
 ### 2. Launch the scout
 
@@ -153,6 +174,10 @@ argued its way through an item carries those positions into the next.
 
 ### 4. Confirm the landing
 
+An implementer whose report makes its item a chain, and every link after it,
+is not confirmed here: the chain runs on to its green agent per A chain, and
+only that agent's commit is confirmed like an item's.
+
 When the implementer reports, confirm that its commit is on the main branch and
 that the report states the project's full unscoped gate green after its last
 edit of any kind. The implementer ran that gate alone in the tree, so the
@@ -177,7 +202,8 @@ reports, and the item goes to a fresh implementer with that report in the
 brief.
 
 Append to the rulings ledger what the report says landed, by commit, what it
-reinterpreted, and what it ruled.
+reinterpreted, and what it ruled. Then queue what the report surfaced (see
+Residuals and laterals join the queue).
 
 ### 5. Next
 
@@ -185,6 +211,34 @@ Back to step 1. The session runs until the list is worked or the user stops it.
 When it ends, report what each item landed, by commit, and what remains, item
 by item - an item from pasted notes included, since its outcome lives nowhere
 else. Then delete the rulings ledger.
+
+## Residuals and laterals join the queue
+
+The session's list is not fixed at the start. Every sensible residual and
+lateral the session surfaces is queued in this loop, behind the items already
+on it, and worked like them:
+
+- **A residual** is what remains of an item that narrowed rather than closed:
+  the rewritten entry, the commented ticket.
+- **A lateral** is a finding the work met outside its item, which the agent that
+  met it filed per the closing rules.
+
+Either one reaches the queue as the entry its agent filed or rewrote, so it has
+a source to be read at and closed at like any other item. A report that names a
+residual or a lateral it did not file has the orchestrator file it, per the
+closing rules, from the report's own words, before queueing it.
+
+Sensible is judged on the entry's face, as Selection rules judge every item,
+and the scope-creep screen applies to it at step 1 like any other. Left out:
+an entry filed in another project's bz, which that project's own loop works,
+and one a report states was refused or adjudicated against. A queued entry
+goes in the rulings ledger with the report that surfaced it, so a session that
+restarts keeps its queue.
+
+Queued entries come from every report the loop receives - implementers, link
+implementers and green agents alike - and from a scout's lateral findings once
+the implementer has filed them. The session runs until the queue is worked or
+the user stops it, and its closing report lists what was queued and from where.
 
 ## The rulings ledger
 
@@ -199,30 +253,65 @@ what bears on its own item.
 
 ## A chain, for an item too large for one implementer
 
-Some items cannot land as one commit from one implementer - a consolidation
-across a whole subsystem, a rewrite with a long tail. Such an item runs as a
-chain of implementers sharing one design document. The user decides that an
-item is a chain, at step 1 or when an implementer's report proposes it; an
-implementer never starts one on its own.
+Some items cannot land from one implementer - a consolidation across a whole
+subsystem, a rewrite with a long tail. Such an item runs as a chain of links
+sharing one design document. The implementer decides that its item is a chain,
+under its spar gate like any other substantive decision, and says so in its
+report; the session does not stop to ask. The chain runs without the user from
+first link to last, and the session takes no other item until it ends: a link
+may leave its work uncommitted, and the next item's implementer commits the
+whole tree.
 
-- **The first link designs.** Its implementer spars the design and writes
-  `notes/<item>-design.md`: the settled rulings, and a slice plan in which
-  every slice lands green on its own, each with its size. It lands the core
-  slice, with the design document in the commit.
-- **Each later link is an ordinary pass through steps 2 to 4,** with its own
-  scout and its own fresh implementer, whose brief names the slice and the
-  design document. It lands its slice green and brings the plan up to date.
-- **Deferrals are accounted for as they happen.** A slice that pushes work to a
-  later slice records it in that slice's plan, with its size, so the plan's
-  count is revised as the chain runs rather than discovered at the end. Without
-  this the last planned slice quietly becomes where every earlier one parks
-  what it did not finish, and the plan is wrong long before anyone can see it.
-- **A split is reported, not judged.** A slice that splits says in its report
-  whether the leftover is smaller and better defined than what it started
-  with. The orchestrator passes that to the user, who decides whether the chain
-  continues.
-- **The last link closes the chain.** It deletes the design document and closes
-  the item at its source.
+- **The first link designs.** Its implementer, the item's ordinary one, spars
+  the design and writes `notes/<item>-design.md`: the settled rulings, and a
+  link plan, each link with its size, whose last link, N+1, is the green
+  agent. It builds its own share of the work.
+- **Later links are mechanical.** Each is one fresh link implementer, per the
+  roster: no scout, no review, no spar. Its brief carries the design document
+  by path, the link it builds, and What a link implementer is told, below,
+  verbatim. Whether it commits, and whether it leaves the tree green, is its own
+  call; its report says which, and what it built.
+- **Unfinished work goes back into the plan.** A link that cannot finish its
+  share writes the leftover into the design document as work for a later link,
+  the next planned one or a new one, with its size. The plan's count is revised
+  as the chain runs rather than discovered at the end, so the last link never
+  becomes where every earlier one parked what it did not finish.
+- **A decision a link hands back goes to a spar implementer.** Where a link
+  finds a ruling of the design wrong against the code, or meets a decision the
+  design did not foresee and judges it not one to settle alone, or where the
+  chain is not converging - a leftover no
+  smaller or better defined than the work it came from, or a plan that grew two
+  links in a row - the next link is a fresh implementer under `orchestrate
+  spar`, not a link implementer. It settles the question, amends the design
+  document, and builds its share; mechanical links resume after it.
+- **Link N+1 is the green agent, and it closes the chain.** It loops the full
+  unscoped gate until green, fixing whatever it reports, deletes the design
+  document, runs the formatter, and commits whatever is uncommitted, on the
+  main branch, with any lockfile that changed. Then it closes the item at its
+  source. A gate failure whose fix reaches into the design is not its to make:
+  it stops uncommitted, and the next link is a spar implementer with its report
+  in the brief, then a fresh green agent.
+
+Every link's report goes into the rulings ledger like an item's.
+
+### What a link implementer is told
+
+It builds the link the design document names, as the design settles it. A
+decision the design did not account for is its to judge, either way. It may
+make it, in keeping with the design's rulings, and write it into the design
+document beside them, with its reason, so later links build on it rather than
+re-deciding it. Or it may judge the decision too large or too uncertain to
+settle alone - one it would want argued before acting on - and hand it back:
+it stops, writes the open decision into the design document with what it knows
+of it, and says so in its report. Handing one back is not a failure; it is
+what sends the decision to a spar implementer, and either answer is a sound
+one. It does not overturn a ruling: a link that finds one wrong against the
+code hands it back the same way. Whenever it stops, what it built before
+stopping is written into the plan. It updates the plan with what its link built and any leftover,
+by the rule above. It may commit its work, and run the gate, as it judges; it
+is alone in the tree. Its report says what it built, the decisions it made,
+the decision it handed back if any, whether it committed, the gate state it left, and what it put back into the
+plan.
 
 {{SHARED_SCOPE_CREEP}}
 
