@@ -41,20 +41,20 @@ against yourself.
 
 Your sparring partner is a fresh codex session:
 
-    echo '<prompt>' | review -p <spar-profile> --provider codex
+    echo '<prompt>' | hrafnar -p <spar-profile> --harness codex
 
 There is no `-a`, so nothing is prepended and your prompt is the whole
-instruction. `<spar-profile>` is a read-only profile from what `review config`
+instruction. `<spar-profile>` is a read-only profile from what `hrafnar list`
 lists - the partner reads and reasons, it does not edit.
 
-{{SHARED_REVIEW}}
+{{SHARED_HRAFNAR}}
 
 {{SHARED_LAUNCH}}
 
 Continue the same session to carry on the argument, with the ID printed above
 the partner's response:
 
-    echo '<reply>' | review message <ID>
+    echo '<reply>' | hrafnar message <ID>
 
 Send it only once the partner's run has exited: a message to a codex session
 with a turn still in flight interrupts that turn, and whatever it had not
@@ -63,8 +63,8 @@ finished is lost.
 A continued session keeps its full context, its sandbox and its model, and its
 cache is warm, so the tenth exchange costs a fraction of the first. This is the
 mechanism the whole procedure rests on: use it freely. It holds only while the
-cache is warm, though, and `review` refuses to continue a session that has sat
-idle past the cutoff `review message --help` gives. When that happens the
+cache is warm, though, and `hrafnar` refuses to continue a session that has sat
+idle past the cutoff `hrafnar message --help` gives. When that happens the
 argument is not over: start a fresh session and restate where it stands - the
 question, the positions, what has been conceded - so the new partner picks it up
 rather than starting it again. Keep the gap between exchanges short, and the

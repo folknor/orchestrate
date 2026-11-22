@@ -17,27 +17,35 @@ The project's **formatter** and **green-tree gate** are named in prose, not as
 tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /
 `brokkr check`, or `pnpm run check` / `pnpm test`).
 
-# review
+# hrafnar
 
-Before the first `review` launch, run `review config`. It is the authoritative
-view of what a run in this directory will use - the project's `.review.toml`
-merged with the global config - so never read `.review.toml` to answer that
-question; the file alone gives an incomplete and often wrong answer. From its
-output, confirm that every provider a role will run on is installed. If one is
-missing, report it to the user rather than working around it.
+Before the first `hrafnar` launch, run `hrafnar list`. It is the authoritative
+view of what a run in this directory will use - the project's `.hrafnar.toml`
+merged with the global config - so never read `.hrafnar.toml` to answer that
+question; the file alone gives an incomplete and often wrong answer;
+`hrafnar list --all` adds where each value came from. From its output, confirm
+that every provider a role will run on is installed. If one is missing, report
+it to the user rather than working around it. `hrafnar` calls a provider a
+harness, and its flag is `--harness`; these documents keep "provider" so it does
+not blur with the Claude Code harness that runs the orchestrator.
 
-The profiles it lists are the candidates for the roles run through `review`.
-A read-only profile can only report; a workspace-write one can edit the tree,
-and a profile that leaves `sandbox` unset is read-only. Which profile fills
+The profiles it lists are the candidates for the roles run through `hrafnar`.
+A profile holds one entry per provider that can serve it. On codex or grok, a
+read-only entry can only report; a workspace-write one can edit the tree, and
+an entry that leaves `sandbox` unset is read-only. A Claude or maki entry
+carries no `sandbox`: what it may touch is decided by that tool's own
+permission settings, so treat it as able to write. Which profile fills
 each role is the user's choice. Each role names the sandbox it needs; where
 more than one listed profile has it, ask the user which to use before the
 role's first launch, and carry the answer for the session. Where exactly one
 does, it is the answer and there is nothing to ask. Where none does, say so
 and wait: adding a profile is the user's call.
 
-Every call here passes `--provider` naming exactly one provider, so it launches
-exactly one session whatever the configured default providers are. What a run
-prints - the digest fields, the exit status - is explained by `review --help`,
+Every run launches exactly one session. Every fresh launch here still passes
+`--harness` naming its provider, since a profile may define several and the
+default pick depends on the host's configuration and what it has installed.
+What a run
+prints - the digest fields, the exit status - is explained by `hrafnar --help`,
 and each subcommand's own `--help` covers the rest; read those rather than
 guessing. `--dry-run` prints the assembled prompt without sending.
 
@@ -56,11 +64,11 @@ A role is filled one of two ways, and mixing them is normal:
 
 - **A harness subagent**, launched with the Agent tool on the Claude model the
   user names.
-- **A `review` session**, on any provider and profile `review config` lists -
+- **A `hrafnar` session**, on any provider and profile `hrafnar list` lists -
   Claude, codex, or whatever else is installed. The profile carries the model
   and the sandbox the role needs: workspace-write for a role that edits the
-  tree, read-only for one that only reports. Claude ignores `sandbox`, so a
-  read-only role run on Claude through `review` is read-only because its
+  tree, read-only for one that only reports. A Claude entry has no `sandbox`,
+  so a read-only role run on Claude through `hrafnar` is read-only because its
   brief says so, not because anything enforces it.
 
 The procedure's shape is the same either way, and so is the brief: it is the
@@ -72,7 +80,7 @@ both, because the tree does not care who is writing to it.
 ## A Claude agent writes its own report to disk
 
 Where this procedure needs a Claude agent's report as a file - a harness
-subagent, or Claude through `review` - the agent writes that file itself. The
+subagent, or Claude through `hrafnar` - the agent writes that file itself. The
 orchestrator never writes it out: not by retyping it, not by pasting it from a
 notification, and not by asking the agent to produce it again. A Claude model
 reproducing a Claude agent's long report word for word is what the model
@@ -85,8 +93,7 @@ So the brief names the path, says to write the whole report there, and says to
 reply with nothing but `Report written to <path>.` once it is. The report
 never travels back as a message: not in full, not summarised, so there is
 nothing for the orchestrator to copy and nothing to fill its context. Claude
-through `review` ignores the sandbox, so it can write even on a read-only
-profile. For a role that is otherwise read-only, this one file is its single
+through `hrafnar` has no sandbox, so it can write whatever profile it runs on. For a role that is otherwise read-only, this one file is its single
 sanctioned write.
 
 A report from any other provider has never tripped this, so the orchestrator
@@ -99,22 +106,22 @@ reconstructing it. Launch a fresh agent on the same brief.
 # launch
 
 Launch in the background with the five-hour timeout (see below), one Bash
-call, the prompt piped in on stdin - `echo ... | review` being the one
+call, the prompt piped in on stdin - `echo ... | hrafnar` being the one
 sanctioned exception to the repo's no-pipes rule - and nothing before or after
 it.
 
 # bash-timeout
 
-## Every `review` call sets a five-hour timeout
+## Every `hrafnar` call sets a five-hour timeout
 
-Every Bash call that runs `review` - a fresh launch or a `review message` -
+Every Bash call that runs `hrafnar` - a fresh launch or a `hrafnar message` -
 sets both `run_in_background: true` and `timeout: 18000000`, which is five
 hours in milliseconds. Both parameters, on every such call, with no
 exceptions.
 
 This works around the Claude harness. It kills a background command once
 that command's timeout runs out, and a call that leaves `timeout` unset gets
-a default that a `review` run can outlive. A run killed
+a default that a `hrafnar` run can outlive. A run killed
 that way has not finished and has not failed; its work is cut off partway.
 Five hours is not a budget for the run. It is a ceiling set high enough that
 the harness never reaches it. The harness caps `timeout` at two hours unless

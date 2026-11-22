@@ -94,9 +94,9 @@ rules).
 Ask once, at the start, after the triage, and before the first wave. The fixer
 role is two roles here, tier A and tier B, and each gets its own answer.
 
-Every role in this loop edits the tree, so one run through `review` takes a
+Every role in this loop edits the tree, so one run through `hrafnar` takes a
 workspace-write profile and launches as
-`echo '<brief>' | review -p <profile> --provider <provider>`; a read-only profile
+`echo '<brief>' | hrafnar -p <profile> --harness <harness>`; a read-only profile
 is for a reviewer the user wants reporting rather than fixing, which is a
 different job from the one step 4 describes. The tree rules every role carries,
 however it is launched, are this loop's: disjoint footprints, no formatter, no
@@ -105,7 +105,7 @@ and a failure outside its own files left alone.
 
 {{PROJECT_SETTLE_WITH_USER}}
 
-{{SHARED_REVIEW}}
+{{SHARED_HRAFNAR}}
 
 The one part that is not a preference: whatever fills a role, it is a fresh agent
 and never a fork, per the rule above.
@@ -368,7 +368,7 @@ it is a decision someone can actually take.
 - **Keep a rolling `orchestrate flush 3300` in the background** to hold the
   prompt cache alive across a long session, and restart it when it exits. Every
   flush call sets the same `run_in_background: true` and `timeout: 18000000` as
-  a `review` call, because the harness default would kill a `flush 3300` before
+  a `hrafnar` call, because the harness default would kill a `flush 3300` before
   it exits.
 
 {{SHARED_BASH_TIMEOUT}}

@@ -441,19 +441,19 @@ pub(crate) mod tests {
         out
     }
 
-    /// Every document sends the agent to `review config`, since that is the only
+    /// Every document sends the agent to `hrafnar list`, since that is the only
     /// place the available providers and profiles are resolved.
     #[test]
-    fn every_emit_sends_the_agent_to_review_config() {
+    fn every_emit_sends_the_agent_to_hrafnar_list() {
         for doc in every_emit() {
             assert!(
-                doc.contains("run `review config`"),
-                "missing review config: {doc}"
+                doc.contains("run `hrafnar list`"),
+                "missing hrafnar list: {doc}"
             );
         }
     }
 
-    /// Every document launches `review`, so every one carries the harness
+    /// Every document launches `hrafnar`, so every one carries the harness
     /// timeout workaround, and none keeps a blanket ban that contradicts it.
     #[test]
     fn every_emit_carries_the_bash_timeout_rule() {
@@ -469,35 +469,38 @@ pub(crate) mod tests {
         }
     }
 
-    /// `review` still accepts its old spellings with a warning, so a master that
-    /// kept one would run and nothing would notice. Every fresh launch pins a
-    /// provider, since a configured default may fan out to several. And no launch
-    /// passes an archetype: the brief is the whole instruction, so a persona
-    /// configured elsewhere would be a hidden one.
+    /// The launcher was renamed from `review` to `hrafnar`, and `--provider` to
+    /// `--harness`, so a master keeping an old spelling would send the agent to a
+    /// command that no longer exists. Every fresh launch pins a provider, since a
+    /// profile may define several and the default pick varies by host. And no
+    /// launch passes an archetype: the brief is the whole instruction, so a
+    /// persona configured elsewhere would be a hidden one.
     #[test]
-    fn every_launch_uses_current_review_syntax() {
+    fn every_launch_uses_current_hrafnar_syntax() {
         for doc in every_emit() {
             for stale in [
                 "--profile",
                 "--session",
-                "review bare",
-                "review bugs",
-                "review goal",
-                "review resume",
+                "--provider",
+                "| review",
+                "`review ",
+                "`review`",
+                ".review.toml",
+                "review config",
             ] {
-                assert!(!doc.contains(stale), "stale review syntax {stale:?}");
+                assert!(!doc.contains(stale), "stale launcher syntax {stale:?}");
             }
-            for line in doc.lines().filter(|l| l.contains("| review ")) {
+            for line in doc.lines().filter(|l| l.contains("| hrafnar ")) {
                 assert!(
                     !line.contains(" -a ") && !line.contains("--archetype"),
                     "launch with an archetype: {line:?}"
                 );
-                if line.contains("| review message") {
+                if line.contains("| hrafnar message") {
                     continue;
                 }
                 assert!(
-                    line.contains("--provider "),
-                    "launch without --provider: {line:?}"
+                    line.contains("--harness "),
+                    "launch without --harness: {line:?}"
                 );
             }
         }

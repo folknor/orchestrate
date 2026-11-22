@@ -56,16 +56,16 @@ spend the gate without passing through it.
 Ask once, at the start, after the items are read, and before the first item.
 These roles carry a note on what the answer covers:
 
-- **The scout only reads and reports.** Run through `review`, it takes a
+- **The scout only reads and reports.** Run through `hrafnar`, it takes a
   read-only profile and launches as
-  `echo '<brief>' | review -p <profile> --provider <provider>`.
+  `echo '<brief>' | hrafnar -p <profile> --harness <harness>`.
 - **The implementer edits the tree and launches its own partner.** Run through
-  `review`, it takes a workspace-write profile and launches as
-  `echo '<brief>' | review -p <profile> --provider <provider>`.
+  `hrafnar`, it takes a workspace-write profile and launches as
+  `echo '<brief>' | hrafnar -p <profile> --harness <harness>`.
 - **The spar partner is codex, and only its profile is the user's to pick.** The
   spar procedure exists to put a different model against the one doing the
   work, so the provider is fixed. The profile is a read-only one from what
-  `review config` lists. The implementer runs in the background and has no way
+  `hrafnar list` lists. The implementer runs in the background and has no way
   to ask the user, so the orchestrator settles the partner's profile with the
   user here, alongside the implementer's, and passes it in every brief.
 - **The link implementer builds what is already settled** - a chain's design,
@@ -73,16 +73,16 @@ These roles carry a note on what the answer covers:
   carries out decisions more than it makes them, so the user may name a
   different model for it than for the implementer. It is settled here with the
   rest, whatever the list looks like, since a chain or a mechanical item can
-  arrive mid-session and the session does not stop to ask. Run through `review`, it
+  arrive mid-session and the session does not stop to ask. Run through `hrafnar`, it
   takes a workspace-write profile and launches as
-  `echo '<brief>' | review -p <profile> --provider <provider>`.
-- **The green agent runs the gate and edits the tree.** Run through `review`,
+  `echo '<brief>' | hrafnar -p <profile> --harness <harness>`.
+- **The green agent runs the gate and edits the tree.** Run through `hrafnar`,
   it takes a workspace-write profile and launches as
-  `echo '<brief>' | review -p <profile> --provider <provider>`.
+  `echo '<brief>' | hrafnar -p <profile> --harness <harness>`.
 
 {{PROJECT_SETTLE_WITH_USER}}
 
-{{SHARED_REVIEW}}
+{{SHARED_HRAFNAR}}
 
 ## Items per implementer is the user's input
 
@@ -134,7 +134,7 @@ its brief carries one thing more:
   item. It can read the history, but it cannot tell which of it is this
   session's, or what was ruled along the way.
 
-Where the scout runs through `review`:
+Where the scout runs through `hrafnar`:
 
 {{SHARED_LAUNCH}}
 
@@ -164,7 +164,7 @@ item - not its premise, its cause or its history, and not how to verify,
 measure or fix it. Whatever bears on the item reaches the implementer through
 the scout's report, the user's rulings included, by way of the ledger.
 
-Where the implementer runs through `review`:
+Where the implementer runs through `hrafnar`:
 
 {{SHARED_LAUNCH}}
 
@@ -402,7 +402,7 @@ the rulings it made that later items should not quietly reopen, for the ledger.
   background** to hold its own prompt cache alive while an implementer works,
   and restarts it when it exits. An item under the spar procedure can run for
   hours. Every flush call sets the same `run_in_background: true` and
-  `timeout: 18000000` as a `review` call, because the harness default would
+  `timeout: 18000000` as a `hrafnar` call, because the harness default would
   kill a `flush 3300` before it exits.
 - **Mid-flight diagnostics are never findings.**
   {{SHARED_STALE_DIAGNOSTICS}}

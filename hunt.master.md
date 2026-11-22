@@ -38,12 +38,12 @@ with a finding that sounds bigger. Run the one you want.
   prompt template, gets it approved, launches the waves, and files what comes
   back. Writes no production code and no findings of its own.
 - **Hunter.** Reads one scope and reports on it. Never edits code. A hunter run
-  through `review` launches as
-  `echo '<prompt>' | review -p <hunt-profile> --provider <provider>` on a
+  through `hrafnar` launches as
+  `echo '<prompt>' | hrafnar -p <hunt-profile> --harness <harness>` on a
   read-only profile; a harness hunter is a background subagent, read-only because
   its brief says so. Either way its report reaches disk as step 5 describes.
 
-{{SHARED_REVIEW}}
+{{SHARED_HRAFNAR}}
 
 ## 1. Map the codebase
 
@@ -133,7 +133,7 @@ A forked hunter arrives carrying the orchestrator's map, the other hunters'
 scopes, and whatever the orchestrator already thinks about the code. The value
 of a wave is N independent readings, and a fork is not an independent reading.
 
-A hunter run through `review` goes out as its own call rather than occupying a
+A hunter run through `hrafnar` goes out as its own call rather than occupying a
 slot in the wave.
 
 {{SHARED_LAUNCH}}

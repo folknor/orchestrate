@@ -1020,3 +1020,22 @@ length.
 whoever changed it; a limit in a tool the project's instructions say it owns is
 filed in bz and not worked around; a change to a binding `docs/` or
 `reference/` contract updates the document in the same change.
+
+## `review` becomes `hrafnar` (ruled 2026-11-22)
+
+The launcher was renamed `hrafnar`, and the earlier rulings that name `review`
+now mean it. Its CLI changed with it, and the masters follow:
+
+- **`review config` is `hrafnar list`.** `hrafnar list --all` adds each value's
+  source. The project file is `.hrafnar.toml`; `hrafnar` still reads a
+  `.review.toml`, but this repo's was renamed.
+- **`--provider` is `--harness`.** `hrafnar` never fans out: every run is one
+  session on one harness, picked from the profile. Fresh launches still pin
+  `--harness`, since a profile may define several harnesses and the default
+  pick varies by host. The masters keep the word "provider" in prose so it
+  does not blur with the Claude Code harness that runs the orchestrator.
+- **Profiles hold one entry per harness.** A Claude or maki entry carries no
+  `sandbox`, so a read-only role on either is read-only only by its brief.
+- **`message`, `sessions`, `incidents` and `--help` kept their names**, and
+  `SHARED_REVIEW` is now `SHARED_HRAFNAR`. The gate rejects the old spellings
+  in any emit.

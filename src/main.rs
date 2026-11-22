@@ -13,8 +13,8 @@
 // mandatory adversarial review by codex.
 //
 // Project-specific tokens are hardcoded, and the project name is autodetected
-// from the nearest `brokkr.toml`. What `review` can launch is left out on
-// purpose: the documents send the agent to `review config` instead.
+// from the nearest `brokkr.toml`. What `hrafnar` can launch is left out on
+// purpose: the documents send the agent to `hrafnar list` instead.
 //
 // Output is the resolved raw markdown, plain ascii, always. The `flush`
 // subcommand is a wall-clock sleep, used as a keepalive by the masters that
@@ -175,8 +175,8 @@ fn print_help() {
          OPTIONS:\n    \
          -h, --help   Print this help.\n\n\
          Emit reads the project name from the nearest brokkr.toml, walking up from the\n\
-         working directory. The documents send the agent to `review config` for the\n\
-         providers and profiles available to `review`.",
+         working directory. The documents send the agent to `hrafnar list` for the\n\
+         providers and profiles available to `hrafnar`.",
         hunt_mode_names()
     );
 }

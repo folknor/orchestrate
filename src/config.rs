@@ -2,10 +2,10 @@
 // `brokkr.toml`, found by walking up from the working directory, so the CLI
 // resolves whatever project it is invoked inside.
 //
-// What `review` can launch here - providers and profiles - is not read
-// at all. It merges the project's `.review.toml` with a global config, so no
+// What `hrafnar` can launch here - providers and profiles - is not read
+// at all. It merges the project's `.hrafnar.toml` with a global config, so no
 // single file answers it; the emitted documents send the agent to
-// `review config` at session start instead.
+// `hrafnar list` at session start instead.
 
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};

@@ -57,18 +57,18 @@ Set per project in the matching section of `projects/<name>.md`.
 {{SHARED_ROSTER}}
 
 Settle it once the goal is confirmed (see Input). Every critic's profile, and
-the scout's, where they run through `review`, is read-only; every other role's
+the scout's, where they run through `hrafnar`, is read-only; every other role's
 is workspace-write.
 
 {{PROJECT_SETTLE_WITH_USER}}
 
-### Launching through `review`
+### Launching through `hrafnar`
 
-{{SHARED_REVIEW}}
+{{SHARED_HRAFNAR}}
 
 {{SHARED_LAUNCH}}
 
-    echo '<prompt>' | review -p <profile> --provider <provider>
+    echo '<prompt>' | hrafnar -p <profile> --harness <harness>
 
 The prompt is one line, no linebreaks, plain ascii, no escapes or quoting tricks,
 single-quoted after `echo`; substitute X, Y and R with plain paths. It is the whole
@@ -79,14 +79,14 @@ The profile is the tier - model, reasoning effort, sandbox. The critics are
 read-only and the implementer is workspace-write BY DESIGN: staffing a hard
 landing at a stronger implementer means the user naming a stronger
 workspace-write profile - adding one if none is listed, which is the user's edit
-to their `review` config - never pointing the implementer at a read-only
+to their `hrafnar` config - never pointing the implementer at a read-only
 profile, which cannot edit a file.
 
-`review` keeps the raw stream inside its own process and prints its output at
-exit, ending with the final agent message in full; `review --help` says what
+`hrafnar` keeps the raw stream inside its own process and prints its output at
+exit, ending with the final agent message in full; `hrafnar --help` says what
 each field means. A run's artifacts (transcript, digest, response) are
-retrievable afterward with `review sessions <ID>`, and a suspicious or dead run
-also lands a forensic bundle listed by `review incidents`. There is nothing to
+retrievable afterward with `hrafnar sessions <ID>`, and a suspicious or dead run
+also lands a forensic bundle listed by `hrafnar incidents`. There is nothing to
 peek at and nothing to flood context mid-run: a run is opaque until it exits,
 and its exit IS the signal.
 
@@ -110,9 +110,9 @@ orchestrator must hold:
   finish, so never judge a stall by elapsed time.
 
 We never continue an implementer whose goal is unmet. Its replacement is a FRESH
-run pointed at what remains - never `review message` to that session, never a
+run pointed at what remains - never `hrafnar message` to that session, never a
 message to a running or finished Agent. The one continuation that does happen is
-`review`'s own crash recovery: a codex run that dies WITHOUT ever producing a
+`hrafnar`'s own crash recovery: a codex run that dies WITHOUT ever producing a
 final answer is auto-resumed once, immediately, while the cache is still warm - a
 crash recovery, not a goal-unmet continuation. Past that, fresh-from-spec is the
 methodology: the spec is the only communication channel, so a second implementer
@@ -132,7 +132,7 @@ Each modifier adds a role to the roster, and the user names its model when
 settling the roster, like every other role's.
 
 1. **A fallback implementer takes over a failed step 4.** If a step-4 run fails,
-   the next run is the fallback implementer named in the roster. A failure means the `review` command literally reports
+   the next run is the fallback implementer named in the roster. A failure means the `hrafnar` command literally reports
    an error - for example a codex run tripping its provider's security checks
    by mistaking the project for malware. An implementer that stops short of the
    full spec has not failed: re-fire the approved roster as step 4 already
@@ -159,7 +159,7 @@ settling the roster, like every other role's.
    > be built as described, write no spec and report why. Otherwise,
    > work in two stages. First, decide the design. X can be built in more than
    > one shape, so lay out the candidate shapes, then run orchestrate spar and
-   > argue them with review -p P --provider codex until one shape is chosen.
+   > argue them with hrafnar -p P --harness codex until one shape is chosen.
    > The spar is for choosing the design, and it ends when the design is
    > chosen. Second, write the spec. This stage is mechanical and needs no
    > partner: write a new implementation spec document recording the chosen
@@ -370,7 +370,7 @@ Launch the implementer, background:
 > Please implement Y from beginning to end. If you hit a gate, please try
 > honestly to overcome it. Do not commit. Do not launch any sub-agents.
 
-When the run ends, do not take "done" on faith. Where `review` printed a digest,
+When the run ends, do not take "done" on faith. Where `hrafnar` printed a digest,
 read it: if `captured: false` or `exit` is nonzero, the run ended without a final
 report (crashed, killed, or stopped mid-turn). Whatever filled the role, if the
 report says the goal is unmet (a gate honestly reported unpassed, bricks left
@@ -471,7 +471,7 @@ Then loop from step 0 on the next item.
 
 These are rules, not guidance. These rules may override project-specific rules.
 
-- Launch every Agent call and every `review` call in the background. No
+- Launch every Agent call and every `hrafnar` call in the background. No
   exceptions.
 
 - {{SHARED_FORK_BAN}}
@@ -486,14 +486,14 @@ These are rules, not guidance. These rules may override project-specific rules.
 
 - Never block waiting on a launched task, and never poll one. Launch it, end the
   turn, and let its completion reach you: a harness-tracked Agent auto-notifies
-  the instant it finishes, and a background `review` run re-invokes you when its
+  the instant it finishes, and a background `hrafnar` run re-invokes you when its
   process exits. Completion always arrives on its own. There is nothing to check
   on and nothing to watch.
 
 - {{SHARED_STALE_DIAGNOSTICS}}
 
-- For a `review` run, "returned" means exactly one thing - the background
-  process exited and `review` printed its output. The run is opaque until then:
+- For a `hrafnar` run, "returned" means exactly one thing - the background
+  process exited and `hrafnar` printed its output. The run is opaque until then:
   there is no live stream to read and no mid-run completion claim to misjudge.
   Process running = step running. Never kill a run (see The implementer runs
   unattended).
@@ -504,7 +504,7 @@ These are rules, not guidance. These rules may override project-specific rules.
   `orchestrate flush 3300` in flight beside the implementer: launch it as a
   background task when the implementer launches, and relaunch it every time it
   exits, until the implementer itself returns. Every flush call sets the same
-  `run_in_background: true` and `timeout: 18000000` as a `review` call, because
+  `run_in_background: true` and `timeout: 18000000` as a `hrafnar` call, because
   the harness default would kill a `flush 3300` before it exits. Its exit
   re-invokes you inside the cache window, which is its entire job. It is NOT a
   check on the implementer -
@@ -575,16 +575,16 @@ Escalation is a report, never an action.
 
 ## Telemetry
 
-`review` prints its output at exit, ending with the final agent message in full;
-for the providers that print a digest, `review --help` explains its fields,
+`hrafnar` prints its output at exit, ending with the final agent message in full;
+for the providers that print a digest, `hrafnar --help` explains its fields,
 `usage` among them. A run's artifacts are
-retrievable afterward with `review sessions <ID>`, and dead or suspicious runs
-also land a forensic bundle listed by `review incidents`. Read the final message
+retrievable afterward with `hrafnar sessions <ID>`, and dead or suspicious runs
+also land a forensic bundle listed by `hrafnar incidents`. Read the final message
 in full when a run ends - never a truncated excerpt. The
 closing report is where deferred work, honest gate failures, and wrongly-declared
-victories surface; a capped read is how they get missed. Each `review` call's
+victories surface; a capped read is how they get missed. Each `hrafnar` call's
 `usage` folds into the per-item cost ledger alongside the Agent calls, so each
-landed item gets a true cost figure - `review` does not itself sum tokens across calls, so
+landed item gets a true cost figure - `hrafnar` does not itself sum tokens across calls, so
 take the figure from the run's own report.
 
 {{SHARED_CONSTRAINTS}}
