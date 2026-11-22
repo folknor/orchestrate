@@ -19,12 +19,14 @@ export const register: Register = on => {
     const taskId = ran.result.backgroundTaskId
     if (taskId === undefined) return ran
 
-    // Parallel calls in one turn can race; retry on a version miss.
+    // A subagent's transcript stores no tool results, so the task id cannot be
+    // read back from its messages later; the tool-use id can, and places the
+    // start. Parallel calls in one turn can race; retry on a version miss.
     for (let attempt = 0; attempt < 5; attempt++) {
-      const held = await $.state.get({ plugin: 'reap-subagent-tasks', key: 'tasks', id: agentId })
+      const held = await $.state.get({ plugin: 'reap-subagent-tasks', key: 'started', id: agentId })
       const written = await $.state.set(
-        { plugin: 'reap-subagent-tasks', key: 'tasks', id: agentId },
-        [...(held.value ?? []), taskId],
+        { plugin: 'reap-subagent-tasks', key: 'started', id: agentId },
+        [...(held.value ?? []), { task: taskId, toolUse: e.tool_use_id }],
         { ifVersion: held.version },
       )
       if (written.isSet) break
@@ -34,20 +36,34 @@ export const register: Register = on => {
 
   on('classic.SubagentStop', async ($, e, next) => {
     const result = await next(e)
-    const started = await $.state.get({ plugin: 'reap-subagent-tasks', key: 'tasks', id: e.agent_id })
-    const mine = started.value ?? []
-    const live = (e.background_tasks ?? []).filter(task => mine.includes(task.id))
-    if (live.length === 0) return result
+    const key = { plugin: 'reap-subagent-tasks', key: 'started', id: e.agent_id } as const
+    const started = await $.state.get(key)
+    const liveIds = new Set((e.background_tasks ?? []).map(task => task.id))
+    const mine = (started.value ?? []).filter(entry => liveIds.has(entry.task))
+    // Forget tasks that have ended; a lost race only delays the pruning.
+    if (mine.length !== (started.value ?? []).length) {
+      await $.state.set(key, mine, { ifVersion: started.version })
+    }
+    if (mine.length === 0) return result
 
     // An agent that ends its turn to wait on its own command before reporting
-    // is doing the right thing; only a stop after the hand-back is a leak.
+    // is doing the right thing; only a stop after the hand-back is a leak. A
+    // resumed agent carries the hand-back of its earlier run in the same
+    // transcript, so the hand-back counts only if it follows the start of every
+    // live task: one started after it belongs to the new run.
     const messages = await $.session.messages({ agentId: e.agent_id })
     if (!Array.isArray(messages)) return result
-    const handedBack = messages.some(message =>
+    const handBack = messages.findLastIndex(message =>
       message.toolUses.some(use => use.tool === 'SubagentHandback'),
     )
-    if (!handedBack) return result
+    if (handBack === -1) return result
+    const toolUses = new Set(mine.map(entry => entry.toolUse))
+    const lastStart = messages.findLastIndex(message =>
+      message.toolUses.some(use => toolUses.has(use.tool_use_id)),
+    )
+    if (lastStart > handBack) return result
 
+    const live = (e.background_tasks ?? []).filter(task => mine.some(entry => entry.task === task.id))
     const list = live.map(task => `- ${task.id}: ${task.command ?? task.description}`).join('\n')
     // A `block` here is ignored once the agent has handed back, so wake it with
     // a message instead, as SendMessage would. Once per agent: a second stop
