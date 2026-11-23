@@ -227,7 +227,7 @@ Back to step 1. The session runs until the list is worked or the user stops it.
 When it ends, run the closing accounting (see The accounting), then report what
 each item landed, by commit, and what remains, item by item - an item from
 pasted notes included, since its outcome lives nowhere else. Then delete the
-rulings ledger.
+rulings ledger and the accountant reports.
 
 ## Every launch is described by its item
 
@@ -280,9 +280,20 @@ running agent reads.
   every agent launched for an item, and the codex sessions each ran, and
   `--grep` searches their transcripts.
 - **The scout reports' location** and **the rulings ledger**, by path.
+- **Every earlier accountant's report** in the session, by path, oldest first.
+- **The path for its own report**, in the same location, named `account-<n>.md`
+  by its place in the session's accountings, with the report instruction (see
+  A Claude agent writes its own report to disk). Accountant reports are never
+  deleted mid-session: each later accountant reads them all. They go with the
+  rulings ledger when the session ends.
 - **What the accountant is told**, below, verbatim.
 
 ### What the accountant is told
+
+Read the earlier accountants' reports first. What they filed is already filed:
+a lateral that repeats one of their filings is accounted for as already filed,
+where, not filed again, and the same holds between the reports in your own
+window.
 
 For every scout report in the location whose item the ledger records as
 landed, account for each lateral finding it numbers. Each ends as exactly one
