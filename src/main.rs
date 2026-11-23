@@ -6,7 +6,10 @@
 // and `resolve spar` take what the triage sets aside as too deep for a wave, one
 // item at a time: `spec` writes, critiques and then builds a spec, and `spar` has
 // a scout inventory the item's context before an implementer works it under
-// `spar`, so the review happens before the code rather than after it. `hunt` is
+// `spar`, so the review happens before the code rather than after it. `resolve
+// swarm` is `resolve spar` with several items in flight at once over disjoint
+// footprints: its document layers on the spar loop's, which it tells the
+// orchestrator to run, and states only what sharing the tree changes. `hunt` is
 // the reconnaissance phase that produces the findings documents. `spar` itself
 // also stands alone: a brief
 // handed to a high-capability agent working with full autonomy under one gate,
@@ -47,6 +50,10 @@ pub const RESOLVE_WAVES: &str = include_str!("../resolve-waves.master.md");
 /// The authoring master for the one-item-at-a-time loop whose implementer works
 /// under the spar procedure, after a scout.
 pub const RESOLVE_SPAR: &str = include_str!("../resolve-spar.master.md");
+
+/// The authoring master for the spar loop run with several items in flight at
+/// once. It layers on `resolve spar`, which it tells the orchestrator to run.
+pub const RESOLVE_SWARM: &str = include_str!("../resolve-swarm.master.md");
 
 /// The authoring master for the reconnaissance phase that feeds the resolution
 /// loops. Emitted in one of the modes in `hunt/`.
@@ -110,8 +117,11 @@ fn parse_resolve(args: &[&str]) -> Result<Command> {
         Some("waves") => RESOLVE_WAVES,
         Some("spec") => RESOLVE_SPEC,
         Some("spar") => RESOLVE_SPAR,
-        Some(other) => bail!("unknown resolve mode: {other} (expected waves, spec or spar)"),
-        None => bail!("resolve: which loop? (waves, spec or spar)"),
+        Some("swarm") => RESOLVE_SWARM,
+        Some(other) => {
+            bail!("unknown resolve mode: {other} (expected waves, spec, spar or swarm)")
+        }
+        None => bail!("resolve: which loop? (waves, spec, spar or swarm)"),
     };
     emit(doc, Vec::new(), &args[1..])
 }
@@ -174,8 +184,9 @@ fn print_help() {
          USAGE:\n    \
          orchestrate resolve MODE  Emit a resolution loop, which lands the work.\n\
          \x20                         MODE is `waves` (triage, then parallel fixers in\n\
-         \x20                         waves), `spec` (one item, spec written first) or\n\
-         \x20                         `spar` (one item, scouted, built under spar).\n    \
+         \x20                         waves), `spec` (one item, spec written first),\n\
+         \x20                         `spar` (one item, scouted, built under spar) or\n\
+         \x20                         `swarm` (spar, several items in flight at once).\n    \
          orchestrate hunt MODE     Emit the reconnaissance loop that feeds `resolve`.\n\
          \x20                         MODE is {}.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \

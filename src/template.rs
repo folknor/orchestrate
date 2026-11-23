@@ -368,6 +368,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn embedded_resolve_swarm_master_fully_resolves() {
+        assert_resolves(crate::RESOLVE_SWARM);
+    }
+
+    /// The swarm document is a layer, not a procedure of its own: it must send
+    /// the orchestrator to the spar loop it layers on, or it is a list of
+    /// changes to nothing.
+    #[test]
+    fn resolve_swarm_runs_the_spar_loop_beneath_it() {
+        assert!(emit(crate::RESOLVE_SWARM, &[]).contains("Run `orchestrate resolve spar`"));
+    }
+
+    #[test]
     fn embedded_hunt_master_resolves_in_every_mode() {
         for (_, mode) in modes() {
             assert_resolves_with(crate::HUNT, &mode);
@@ -426,6 +439,15 @@ pub(crate) mod tests {
 
     /// Every emitted document, each hunt mode included.
     pub(crate) fn every_emit() -> Vec<String> {
+        let mut out = every_standalone_emit();
+        out.push(emit(crate::RESOLVE_SWARM, &[]));
+        out
+    }
+
+    /// Every emitted document that is a whole procedure on its own. The swarm
+    /// document is left out: it layers on the spar loop, whose document carries
+    /// the launch rules for it.
+    fn every_standalone_emit() -> Vec<String> {
         let mut out: Vec<String> = [
             crate::RESOLVE_SPEC,
             crate::RESOLVE_WAVES,
@@ -445,7 +467,7 @@ pub(crate) mod tests {
     /// place the available providers and profiles are resolved.
     #[test]
     fn every_emit_sends_the_agent_to_hrafnar_list() {
-        for doc in every_emit() {
+        for doc in every_standalone_emit() {
             assert!(
                 doc.contains("run `hrafnar list`"),
                 "missing hrafnar list: {doc}"
@@ -457,7 +479,7 @@ pub(crate) mod tests {
     /// timeout workaround, and none keeps a blanket ban that contradicts it.
     #[test]
     fn every_emit_carries_the_bash_timeout_rule() {
-        for doc in every_emit() {
+        for doc in every_standalone_emit() {
             assert!(
                 doc.contains("`timeout: 18000000`"),
                 "missing the bash timeout rule"
@@ -573,6 +595,7 @@ pub(crate) mod tests {
             crate::RESOLVE_SPEC,
             crate::RESOLVE_WAVES,
             crate::RESOLVE_SPAR,
+            crate::RESOLVE_SWARM,
             crate::SPAR,
             crate::HUNT,
         ]
@@ -612,6 +635,7 @@ pub(crate) mod tests {
                 crate::RESOLVE_SPEC,
                 crate::RESOLVE_WAVES,
                 crate::RESOLVE_SPAR,
+                crate::RESOLVE_SWARM,
                 crate::SPAR,
             ] {
                 resolve(master, project, &[]).expect("resolves");
