@@ -283,11 +283,12 @@ through an escalation wait, which keeps the conversation inside the cache window
 without a wakeup tool. The `flush` subcommand survived its original purpose in
 that new job.
 
-**Superseded in turn:** the rolling flush and the `flush` subcommand are gone.
-The `orchestrator-watch` mod, armed once per loop through its tool, wakes the
-main session after 55 minutes without a turn, and also reports a subagent past
-90% of its context window (see `SHARED_WATCH`). The five-hour-timeout ruling
-below now covers `hrafnar` calls alone.
+**Superseded in turn:** the rolling flush is gone from every master. The
+`orchestrator-watch` mod, armed once per loop through its tool, wakes the main
+session after 55 minutes without a turn, and also reports a subagent past 90% of
+its context window (see `SHARED_WATCH`). The `flush` subcommand stays, as a
+keepalive an orchestrator can run by hand; the masters no longer name it, so the
+five-hour-timeout ruling below now covers `hrafnar` calls alone in them.
 
 ## False completion notifications (ruled 2026-08-27)
 

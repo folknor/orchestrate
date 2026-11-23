@@ -1,4 +1,5 @@
 import type { Register } from 'claude-code'
+import type { WatchSettings } from '../types'
 
 // An orchestrator waits for hours on background subagents, and a main session
 // left untouched that long loses its prompt cache: the next turn pays a
@@ -9,16 +10,19 @@ import type { Register } from 'claude-code'
 // globally costs ordinary sessions nothing.
 
 const TICK_MS = 30_000
-// The prompt cache lives an hour; wake with a margin inside it.
-const KEEP_ALIVE_MS = 55 * 60_000
-// A subagent's tokenCount counts all its output on top of its last request's
-// input, so it runs a little ahead of the real fill.
-const CONTEXT_THRESHOLD = 0.9
+// The prompt cache lives an hour; wake with a margin inside it. A subagent's
+// tokenCount counts all its output on top of its last request's input, so it
+// runs a little ahead of the real fill.
+const DEFAULTS: WatchSettings = { keepAliveMinutes: 55, contextPercent: 90 }
 
 const LIVE = new Set(['pending', 'running', 'waiting', 'idle'])
 
 // A wake queued but not yet started; cleared when the next main turn ends.
 let isWakeQueued = false
+
+// A positive finite number from the tool's input, or the default.
+const positive = (value: unknown, fallback: number): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -30,10 +34,22 @@ export const register: Register = on => {
         'woken with a keep-alive prompt after 55 minutes without a turn, which ' +
         'keeps the prompt cache warm and asks nothing, and is told when any ' +
         'subagent passes 90% of its context window. Call it once, from the main ' +
-        'session, when an orchestration loop starts. `armed: false` disarms it.',
+        'session, when an orchestration loop starts. `armed: false` disarms it. ' +
+        'keepAliveMinutes and contextPercent exist only to test the mod with ' +
+        'small values; an orchestration loop never passes them.',
       inputSchema: {
         type: 'object',
-        properties: { armed: { type: 'boolean', description: 'true to arm, false to disarm' } },
+        properties: {
+          armed: { type: 'boolean', description: 'true to arm, false to disarm' },
+          keepAliveMinutes: {
+            type: 'number',
+            description: 'Testing only: minutes without a turn before a keep-alive (default 55)',
+          },
+          contextPercent: {
+            type: 'number',
+            description: 'Testing only: context fill that triggers a report (default 90)',
+          },
+        },
         required: ['armed'],
       },
       isDeferred: false,
@@ -43,11 +59,14 @@ export const register: Register = on => {
       void (async () => {
         const armed = await $.state.get({ plugin: 'orchestrator-watch', key: 'armed' })
         if (armed.value !== true) return
+        const settings =
+          (await $.state.get({ plugin: 'orchestrator-watch', key: 'settings' })).value ?? DEFAULTS
         const now = await $.clock.now()
 
         for (const agent of await $.agent.list()) {
           if (!LIVE.has(agent.status) || agent.contextWindowSize === undefined) continue
-          if (agent.tokenCount < CONTEXT_THRESHOLD * agent.contextWindowSize) continue
+          const percent = Math.round((100 * agent.tokenCount) / agent.contextWindowSize)
+          if (percent < settings.contextPercent) continue
           const warned = await $.state.get({
             plugin: 'orchestrator-watch',
             key: 'warned',
@@ -55,7 +74,6 @@ export const register: Register = on => {
           })
           if (warned.value === true) continue
           await $.state.set({ plugin: 'orchestrator-watch', key: 'warned', id: agent.id }, true)
-          const percent = Math.round((100 * agent.tokenCount) / agent.contextWindowSize)
           void $.prompt.submit({
             text:
               `Subagent "${agent.description}" (agent id ${agent.id}) is at ${percent}% ` +
@@ -66,10 +84,13 @@ export const register: Register = on => {
         }
 
         const last = await $.state.get({ plugin: 'orchestrator-watch', key: 'lastTurnEnd' })
-        if (isWakeQueued || now - (last.value ?? now) < KEEP_ALIVE_MS) return
+        const idleMs = now - (last.value ?? now)
+        if (isWakeQueued || idleMs < settings.keepAliveMinutes * 60_000) return
         isWakeQueued = true
         void $.prompt.submit({
-          text: 'Keep-alive flush triggered; the next one comes after 55 minutes without a turn.',
+          text:
+            'Keep-alive flush triggered; the next one comes after ' +
+            `${settings.keepAliveMinutes} minutes without a turn.`,
         })
       })().catch(error => $.ui.log(`orchestrator-watch: tick failed: ${String(error)}`))
     })
@@ -88,12 +109,23 @@ export const register: Register = on => {
 
   on('tool.run', { tool: 'mcp__orchestrator-watch__arm' }, async ($, e) => {
     if (e.agentId !== undefined) return { deny: 'Only the main session arms the watch.' }
-    const armed = (e as unknown as { armed?: unknown }).armed === true
+    const input = e as unknown as {
+      armed?: unknown
+      keepAliveMinutes?: unknown
+      contextPercent?: unknown
+    }
+    const armed = input.armed === true
+    const settings: WatchSettings = {
+      keepAliveMinutes: positive(input.keepAliveMinutes, DEFAULTS.keepAliveMinutes),
+      contextPercent: positive(input.contextPercent, DEFAULTS.contextPercent),
+    }
     await $.state.set({ plugin: 'orchestrator-watch', key: 'armed' }, armed)
+    await $.state.set({ plugin: 'orchestrator-watch', key: 'settings' }, settings)
     await $.state.set({ plugin: 'orchestrator-watch', key: 'lastTurnEnd' }, await $.clock.now())
     return {
       result: armed
-        ? 'Armed: keep-alive after 55 minutes without a turn, and a report when a subagent passes 90% of its context.'
+        ? `Armed: keep-alive after ${settings.keepAliveMinutes} minutes without a turn, and a ` +
+          `report when a subagent passes ${settings.contextPercent}% of its context.`
         : 'Disarmed.',
     }
   })

@@ -14,6 +14,16 @@ match = "last-line"
 stream = "stdout"
 stage = "pre-clippy"
 
+# The mods' own tests, run by Claude Code's plugin test kit against the engine with a mocked
+# clock. Its summary line carries a timing, so the sentinel is echoed only on exit 0.
+[[script_check]]
+name = "orchestrator-watch-tests"
+command = "claude plugin test mods/orchestrator-watch && echo plugin-tests-clean"
+expect = "plugin-tests-clean"
+match = "last-line"
+stream = "stdout"
+stage = "pre-clippy"
+
 [[script_check]]
 name = "oxfmt"
 command = "oxfmt --check mods && echo oxfmt-clean"
