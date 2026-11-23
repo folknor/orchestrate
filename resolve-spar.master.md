@@ -85,8 +85,7 @@ These roles carry a note on what the answer covers:
   run through `hrafnar` it takes a workspace-write profile and launches as
   `echo '<brief>' | hrafnar -p <profile> --harness <harness>`. It reads the
   session's subagent transcripts through `orchestrate transcripts <session>`, which only
-  a provider on the same host as the session can reach. The user also sets the
-  accounting window here (see The accounting).
+  a provider on the same host as the session can reach.
 
 {{PROJECT_SETTLE_WITH_USER}}
 
@@ -100,6 +99,13 @@ A session may change it later only when the user says so. More than one is
 legitimate when the items are one piece of work - a shared footprint, or one
 decision that settles several of them - and the implementer still works each to
 its own outcome.
+
+## The accounting window is the user's input
+
+In the same exchange, ask the user how many completed items each accountant
+covers (see The accounting), propose a number from what the list holds - fewer
+when the items are large - and carry the answer for the session. A chain counts
+as one item. A session may change it later only when the user says so.
 
 ## The item
 
@@ -259,9 +265,9 @@ accountant; so does one it could not finish. Two accountants therefore never
 share a report, and none needs telling what an earlier one covered. Only one
 runs at a time: the next launches only after the previous one has reported.
 
-**The window.** One accountant per window of completed items - five unless the
-user settles otherwise at the start, fewer when items are large. A chain counts
-as one item, completed when its green agent commits. Launch it at step 4 once
+**The window.** One accountant per window of completed items, at the size the
+user settled (see The accounting window is the user's input). A chain is
+completed when its green agent commits. Launch it at step 4 once
 the window fills, in the background; the loop goes on picking items while it
 works, since its writes are filings in `notes/` and deletions of reports no
 running agent reads.
