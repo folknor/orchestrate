@@ -35,7 +35,7 @@ the rewrites, and the items whose fix is a decision before it is an edit.
 | Link implementer | One fresh agent per mechanical link of a chain, or per item easy and mechanical on its face, background | Anything it needs to build its work. Owns a link's edits and the design document's plan, or a mechanical item's edits, bz writes and commit |
 | Spar partner | A codex session the implementer launches and argues with | Nothing. Reads the tree and argues |
 | Green agent | One fresh agent per item that needs one, background | The full gate, repeatedly, until green, and the commit of what it fixed |
-| Accountant | One fresh agent per accounting window, background | `orchestrate transcripts <session>` and reads. Files the laterals nobody filed, deletes the scout reports it has accounted for, and writes its own report |
+| Accountant | One fresh agent per accounting window, background | `orchestrate transcripts <session>` and reads. Judges every scout lateral and files the ones nobody filed, deletes the scout reports it has accounted for, and writes its own report |
 
 The spar partner is the implementer's, not the orchestrator's. The orchestrator
 never launches it, never messages it and never reads its sessions. Its worth is
@@ -251,11 +251,12 @@ accountant.
 
 ## The accounting
 
-Scout reports are the most thorough reading this loop does, and the laterals in
-them are worth nothing unless each one ends somewhere. The implementer is told
-to account for them, but nothing at step 4 can check that it did: a report
-saying "nothing else" passes. The orchestrator does not read scout reports, so
-the check is a separate agent's.
+Scout reports are the broadest reading this loop does, and the laterals in them
+are worth nothing unless each one ends somewhere. The scout reads mechanically,
+so no lateral is trusted on its face, and judging them is a cold job apart from
+the item's. The implementer, whose context is spent on the item, owes none of
+them an account. The orchestrator does not read scout reports, so the job is a
+separate agent's.
 
 **The queue is the scout reports on disk.** Step 4 leaves them in place. An
 accountant takes every scout report present whose item the ledger records as
@@ -299,12 +300,11 @@ For every scout report in the location whose item the ledger records as
 landed, account for each lateral finding it numbers. Each ends as exactly one
 of: absorbed by the item's commit, mistaken, not a defect, already filed (where),
 or filed now. Judge it against the item's commit, the sources and HEAD, not the
-commit alone, since later items may have moved the code. The implementer's
-report accounts for each lateral too, and the ledger and transcripts carry it;
-where yours and the implementer's disagree, or its count is not the scout's,
-say so. Read an implementer's transcript, or its spar partner's session through
-`hrafnar sessions <ID>`, only where that settles a lateral; they are too large
-to read whole, so search them.
+commit alone, since later items may have moved the code. Whether the commit
+absorbed it is yours to establish. Take the implementer's report as true of
+what it did and why; go to the commit's diff, and past that its transcript,
+only where the report leaves a lateral open. Search the transcripts, and the spar partner's sessions through
+`hrafnar sessions <ID>`, rather than reading them whole; they are too large.
 
 Check too that each item closed at its source - its entry removed, or rewritten
 to its residue - and that every ticket its scout listed was updated as the
@@ -495,15 +495,9 @@ where it stands.
 before filing anything. Its bz writes follow the closing rules above, after the
 commit.
 
-**The scout's laterals.** Every lateral finding the scout's report numbers is
-accounted for, one by one: absorbed into the commit, mistaken, not a defect,
-already filed (where), or filed now. A lateral with no outcome is one an
-accountant will find later.
-
 Its report names the commit, states the gate result, and lists every item it
-closed, narrowed, filed or refused, and every bz ticket it touched. It gives one
-line per scout lateral, by number, with its outcome, and the ID of every spar
-session it ran. It ends with the rulings it made that later items should not
+closed, narrowed, filed or refused, every bz ticket it touched, and the ID of
+every spar session it ran. It ends with the rulings it made that later items should not
 quietly reopen, for the ledger.
 
 ## Writing the briefs
