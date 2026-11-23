@@ -403,7 +403,9 @@ The brief also carries:
   report to disk). Any other scout is told to edit nothing, and the
   orchestrator writes its report to the path from the run's final message.
 - **An invitation to lateral findings.** Anything surprising it meets on the
-  way goes in the report under its own heading.
+  way goes in the report under its own heading, numbered L1, L2 and so on, with
+  the count stated in the checklist, so whoever accounts for them later checks
+  a count rather than a judgement.
 
 It inventories; it does not rule. It says what exists, where, and why it bears
 on the item, never what the fix should be. Nor does it do the implementer's

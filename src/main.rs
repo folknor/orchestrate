@@ -25,9 +25,14 @@
 // Agent's teardown window - and that bug no longer reproduces (retested
 // 2026-08-22, six zero-delay hand-offs, all clean), which is why the default is
 // 60 while the masters pass an explicit 3300.
+//
+// The `transcripts` subcommand is the one that reads rather than emits: it lists
+// the subagents a Claude Code session launched and the hrafnar sessions each ran,
+// for the agent that audits a resolve-spar session's scout laterals.
 
 mod config;
 mod template;
+mod transcripts;
 
 use anyhow::{Result, bail};
 use std::path::Path;
@@ -67,6 +72,8 @@ enum Command {
         doc: &'static str,
         extra: Vec<(String, String)>,
     },
+    /// List a session's subagents and their hrafnar sessions.
+    Transcripts(transcripts::Query),
 }
 
 fn main() -> Result<()> {
@@ -78,6 +85,7 @@ fn main() -> Result<()> {
             let cwd = std::env::current_dir()?;
             print!("{}", resolve(doc, &cwd, &extra)?);
         }
+        Command::Transcripts(query) => transcripts::run(&query)?,
     }
     Ok(())
 }
@@ -89,6 +97,7 @@ fn parse<S: AsRef<str>>(args: &[S]) -> Result<Command> {
         Some("resolve") => parse_resolve(&args[1..]),
         Some("hunt") => parse_hunt(&args[1..]),
         Some("spar") => emit(SPAR, Vec::new(), &args[1..]),
+        Some("transcripts") => Ok(Command::Transcripts(transcripts::parse(&args[1..])?)),
         None | Some("-h" | "--help") => Ok(Command::Help),
         Some(other) => bail!("unknown command: {other} (try --help)"),
     }
@@ -171,7 +180,13 @@ fn print_help() {
          orchestrate hunt MODE     Emit the reconnaissance loop that feeds `resolve`.\n\
          \x20                         MODE is {}.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
-         orchestrate flush [SECS]  Sleep SECS (default 60).\n\n\
+         orchestrate flush [SECS]  Sleep SECS (default 60).\n    \
+         orchestrate transcripts SESSION [ITEM...] [--grep PATTERN]\n\
+         \x20                         List the subagents a Claude Code session\n\
+         \x20                         launched - description, model, state, times,\n\
+         \x20                         transcript and the hrafnar sessions each ran -\n\
+         \x20                         or only those whose description names an ITEM.\n\
+         \x20                         --grep prints each message hit instead.\n\n\
          OPTIONS:\n    \
          -h, --help   Print this help.\n\n\
          Emit reads the project name from the nearest brokkr.toml, walking up from the\n\

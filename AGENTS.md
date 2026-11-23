@@ -13,7 +13,7 @@ resolves them.
 |---|---|---|
 | `resolve-waves.master.md` | `orchestrate resolve waves` | The workhorse. Triages an item list with the user into new features, items too deep for a wave, wave items and items not worth doing; tags each wave item easy, medium or complex on its face and assigns it to one of two fixer tiers by complexity, not size; then works them in waves: parallel fixers over disjoint footprints, a reconciliation where they collide, one review, one green pass, one commit per wave. |
 | `orchestrate.master.md` | `orchestrate resolve spec` | One deep item at a time, spec first. A scout inventories the item's context, then a fixed sequence of steps per item, verbatim prompts, orchestrator owns every commit. |
-| `resolve-spar.master.md` | `orchestrate resolve spar` | One deep item at a time, sparred. A scout inventories the item's context (bz, standing procedure and decisions, the history, implementations and tests behind the footprint), then a fresh implementer works under `orchestrate spar`, with its own codex partner as the gate on every decision, and lands the item itself: sources, bz, gate and commit. No reviewer; a green agent only where a landed commit's report hedges on the gate. An item too large for one implementer runs as a chain of them over a shared design document. |
+| `resolve-spar.master.md` | `orchestrate resolve spar` | One deep item at a time, sparred. A scout inventories the item's context (bz, standing procedure and decisions, the history, implementations and tests behind the footprint), then a fresh implementer works under `orchestrate spar`, with its own codex partner as the gate on every decision, and lands the item itself: sources, bz, gate and commit. No reviewer; a green agent only where a landed commit's report hedges on the gate. An item too large for one implementer runs as a chain of them over a shared design document. Every few items an accountant checks that each scout lateral ended somewhere, filing the ones nobody did. |
 | `hunt.master.md` | `orchestrate hunt MODE` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. `defect` asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or rests on an assumption about its host, `verification` asks what makes the tests and checks misleading, entangled or needlessly expensive, `performance` asks where the hot path spends its time and what redesign would stop it. |
 | `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
 
@@ -25,6 +25,13 @@ file, pasted notes - and closes each item at the source it came from.
 otherwise run directly on hand-picked items. The `resolve` and `hunt` modes are required: each `resolve` mode is a
 whole procedure and each `hunt` mode a different question, so defaulting would
 hand the caller the wrong workflow to run a session under.
+
+One verb emits nothing: `orchestrate transcripts SESSION [ITEM...] [--grep
+PATTERN]` (`src/transcripts.rs`) lists the subagents a Claude Code session
+launched, read from the harness's own `subagents/` directory, with the hrafnar
+sessions each ran, so `resolve spar`'s accountant can reach the transcripts
+behind an item. The harness's file layout is undocumented, so the command fails
+on a meta file missing a field it reads rather than guess.
 
 Prose that appears in more than one master lives once in `shared.md`, never
 duplicated into the masters: each `# name` section is the snippet

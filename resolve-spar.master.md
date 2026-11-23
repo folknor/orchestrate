@@ -35,6 +35,7 @@ the rewrites, and the items whose fix is a decision before it is an edit.
 | Link implementer | One fresh agent per mechanical link of a chain, or per item easy and mechanical on its face, background | Anything it needs to build its work. Owns a link's edits and the design document's plan, or a mechanical item's edits, bz writes and commit |
 | Spar partner | A codex session the implementer launches and argues with | Nothing. Reads the tree and argues |
 | Green agent | One fresh agent per item that needs one, background | The full gate, repeatedly, until green, and the commit of what it fixed |
+| Accountant | One fresh agent per accounting window, background | `orchestrate transcripts <session>` and reads. Files the laterals nobody filed, deletes the scout reports it has accounted for, and writes its own report |
 
 The spar partner is the implementer's, not the orchestrator's. The orchestrator
 never launches it, never messages it and never reads its sessions. Its worth is
@@ -79,6 +80,13 @@ These roles carry a note on what the answer covers:
 - **The green agent runs the gate and edits the tree.** Run through `hrafnar`,
   it takes a workspace-write profile and launches as
   `echo '<brief>' | hrafnar -p <profile> --harness <harness>`.
+- **The accountant reads scout reports, transcripts and history, and files.**
+  It writes to `notes/` and deletes the scout reports it has accounted for, so
+  run through `hrafnar` it takes a workspace-write profile and launches as
+  `echo '<brief>' | hrafnar -p <profile> --harness <harness>`. It reads the
+  session's subagent transcripts through `orchestrate transcripts <session>`, which only
+  a provider on the same host as the session can reach. The user also sets the
+  accounting window here (see The accounting).
 
 {{PROJECT_SETTLE_WITH_USER}}
 
@@ -181,7 +189,8 @@ only that agent's commit is confirmed like an item's.
 When the implementer reports, confirm that its commit is on the main branch and
 that the report states the project's full unscoped gate green after its last
 edit of any kind. The implementer ran that gate alone in the tree, so the
-orchestrator does not re-run it. Then delete the scout's report.
+orchestrator does not re-run it. The scout's report stays where it is: the
+accountant reads it and deletes it (see The accounting).
 
 An item whose report has no commit is not done. Launch a fresh implementer on
 the same item, with what the report says about where it stopped in the brief.
@@ -203,14 +212,105 @@ brief.
 
 Append to the rulings ledger what the report says landed, by commit, what it
 reinterpreted, and what it ruled. Then queue what the report surfaced (see
-Residuals and laterals join the queue).
+Residuals and laterals join the queue), and launch an accountant if the window
+is full (see The accounting).
 
 ### 5. Next
 
 Back to step 1. The session runs until the list is worked or the user stops it.
-When it ends, report what each item landed, by commit, and what remains, item
-by item - an item from pasted notes included, since its outcome lives nowhere
-else. Then delete the rulings ledger.
+When it ends, run the closing accounting (see The accounting), then report what
+each item landed, by commit, and what remains, item by item - an item from
+pasted notes included, since its outcome lives nowhere else. Then delete the
+rulings ledger.
+
+## Every launch is described by its item
+
+The harness records each agent's launch description, and the accountant finds
+an item's agents by it, so the description is fixed. Every launch in this loop
+uses one of these, with the item ID written exactly as the queue names it, a
+merged item's `+` included:
+
+- `Scout <ID>`
+- `Implement <ID>`, for an implementer and a relaunch alike
+- `Link <n> of <ID>`, for a link implementer, and `Implement <ID>` for a
+  mechanical item's
+- `Green <ID>`
+- `Account <ID> <ID> ...`, naming every item whose scout report it was handed
+  for
+
+An item from pasted notes has no ID, so the orchestrator gives it one at step 1,
+short and unique in the session, and uses it for its launches and its scout
+report's name. A launch described any other way is invisible to the
+accountant.
+
+## The accounting
+
+Scout reports are the most thorough reading this loop does, and the laterals in
+them are worth nothing unless each one ends somewhere. The implementer is told
+to account for them, but nothing at step 4 can check that it did: a report
+saying "nothing else" passes. The orchestrator does not read scout reports, so
+the check is a separate agent's.
+
+**The queue is the scout reports on disk.** Step 4 leaves them in place. An
+accountant takes every scout report present whose item the ledger records as
+landed, by commit, and deletes each one it has fully accounted for. A report
+whose item has no commit yet stays, for the relaunched implementer and a later
+accountant; so does one it could not finish. Two accountants therefore never
+share a report, and none needs telling what an earlier one covered. Only one
+runs at a time: the next launches only after the previous one has reported.
+
+**The window.** One accountant per window of completed items - five unless the
+user settles otherwise at the start, fewer when items are large. A chain counts
+as one item, completed when its green agent commits. Launch it at step 4 once
+the window fills, in the background; the loop goes on picking items while it
+works, since its writes are filings in `notes/` and deletions of reports no
+running agent reads.
+
+**Its brief carries:**
+
+- **The session ID** of the orchestrator's own Claude Code session: the
+  directory named after it in the output path the harness returns for every
+  background launch. With it, `orchestrate transcripts <session> <ID>` lists
+  every agent launched for an item, and the codex sessions each ran, and
+  `--grep` searches their transcripts.
+- **The scout reports' location** and **the rulings ledger**, by path.
+- **What the accountant is told**, below, verbatim.
+
+### What the accountant is told
+
+For every scout report in the location whose item the ledger records as
+landed, account for each lateral finding it numbers. Each ends as exactly one
+of: absorbed by the item's commit, mistaken, not a defect, already filed (where),
+or filed now. Judge it against the item's commit, the sources and HEAD, not the
+commit alone, since later items may have moved the code. The implementer's
+report accounts for each lateral too, and the ledger and transcripts carry it;
+where yours and the implementer's disagree, or its count is not the scout's,
+say so. Read an implementer's transcript, or its spar partner's session through
+`hrafnar sessions <ID>`, only where that settles a lateral; they are too large
+to read whole, so search them.
+
+Check too that each item closed at its source - its entry removed, or rewritten
+to its residue - and that every ticket its scout listed was updated as the
+closing rules require.
+
+It files; it does not fix. A lateral nobody filed is filed now, per the closing
+rules, in the findings document in `notes/` whose subject fits, after searching
+for an existing entry. It edits nothing else, commits nothing, and deletes each
+scout report once every lateral in it has an outcome. Its report lists, per
+item, each lateral by number with its outcome and where it was filed, then the
+items whose closing was incomplete, then every entry it filed.
+
+**Its report goes in the ledger.** One line per item - accounted, with counts by
+outcome - and every entry it filed is queued like any lateral (see Residuals and
+laterals join the queue). Its `notes/` edits ride in the next implementer's
+commit, like the scope-creep removals.
+
+**The closing accounting.** When the session ends, an accountant runs over every
+report still on disk, whatever the window holds. Its filings have no implementer
+to ride with, so its brief also tells it to run the project's formatter and full
+gate, and to commit them in one commit of their own, on the main branch. A
+report left behind because its item has no commit is listed in the closing
+report as unaccounted.
 
 ## Residuals and laterals join the queue
 
@@ -236,8 +336,8 @@ goes in the rulings ledger with the report that surfaced it, so a session that
 restarts keeps its queue.
 
 Queued entries come from every report the loop receives - implementers, link
-implementers and green agents alike - and from a scout's lateral findings once
-the implementer has filed them. The session runs until the queue is worked or
+implementers, green agents and accountants alike - and from a scout's lateral
+findings once the implementer or an accountant has filed them. The session runs until the queue is worked or
 the user stops it, and its closing report lists what was queued and from where.
 
 ## The rulings ledger
@@ -378,15 +478,22 @@ where it stands.
 before filing anything. Its bz writes follow the closing rules above, after the
 commit.
 
+**The scout's laterals.** Every lateral finding the scout's report numbers is
+accounted for, one by one: absorbed into the commit, mistaken, not a defect,
+already filed (where), or filed now. A lateral with no outcome is one an
+accountant will find later.
+
 Its report names the commit, states the gate result, and lists every item it
-closed, narrowed, filed or refused, and every bz ticket it touched. It ends with
-the rulings it made that later items should not quietly reopen, for the ledger.
+closed, narrowed, filed or refused, and every bz ticket it touched. It gives one
+line per scout lateral, by number, with its outcome, and the ID of every spar
+session it ran. It ends with the rulings it made that later items should not
+quietly reopen, for the ledger.
 
 ## Writing the briefs
 
 - **Scope the investigation, not the report.**
-- **Invite lateral findings up front.** The scout reports them, and the
-  implementer files them itself.
+- **Invite lateral findings up front.** The scout reports them, the
+  implementer files them itself, and the accountant checks that it did.
 - **Name the question, not the method.** The spar procedure is the
   implementer's method; the inventory questions are the scout's.
 - {{SHARED_INSTRUCTION_FILES}}
