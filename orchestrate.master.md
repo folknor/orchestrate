@@ -52,6 +52,13 @@ Set per project in the matching section of `projects/<name>.md`.
 
 {{SHARED_ORCHESTRATOR_READS}}
 
+The spec loop makes one exception: the orchestrator reads the scout's report T,
+because step 8 updates the tickets T names and judges how the landing bears on
+each. A spec session works a handful of items, not the hundreds a wave or spar
+session does, so one report per item costs little of the context the session
+has to last. What it reads there never reaches a prompt: every step's prompt
+stays verbatim.
+
 ### The roster
 
 {{SHARED_ROSTER}}
@@ -292,8 +299,8 @@ Once T is on disk and whole, launch the spec author, background:
 An author that writes no spec has raised a fork: the orchestrator takes its
 reasoning to the adjudicator if modifier 2 is in force, otherwise to the user
 (see Escalation), and reruns step 1 once the ruling is in. The orchestrator
-reads T whenever it sees fit; T stays untracked until step 8, which acts on it
-and then deletes it.
+may read T at any point (see Roles); T stays untracked until step 8, which acts
+on it and then deletes it.
 
 ### 2. Critique - two reviewers, both, every time
 
