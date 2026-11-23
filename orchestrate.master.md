@@ -498,20 +498,12 @@ These are rules, not guidance. These rules may override project-specific rules.
   Process running = step running. Never kill a run (see The implementer runs
   unattended).
 
-- Step 4 routinely runs for hours, and a conversation left untouched that long
-  goes cold - the prompt cache lapses and the next turn pays a full-context
-  re-read, which is real money. So for the whole of step 4, keep a rolling
-  `orchestrate flush 3300` in flight beside the implementer: launch it as a
-  background task when the implementer launches, and relaunch it every time it
-  exits, until the implementer itself returns. Every flush call sets the same
-  `run_in_background: true` and `timeout: 18000000` as a `hrafnar` call, because
-  the harness default would kill a `flush 3300` before it exits. Its exit
-  re-invokes you inside the cache window, which is its entire job. It is NOT a
-  check on the implementer -
-  that run notifies you on its own - so a flush exit never licenses a judgment
-  about the run's health.
+- Step 4 routinely runs for hours. Arm the watch before the first item (see
+  The orchestrator watch keeps the session warm), and it keeps the conversation
+  inside the cache window for the whole of it. The implementer's run notifies
+  you on its own when it ends.
 
-- On every wake, a flush exit included, write something visible in the session -
+- On every wake, a keep-alive included, write something visible in the session -
   one short line is enough ("step 4 still running, 40 min in"). Never wake
   silently: the user reads the session to see the loop is alive, and a silent
   wake is indistinguishable from a dead one.
@@ -523,6 +515,8 @@ These are rules, not guidance. These rules may override project-specific rules.
   recorded step 4 to date was 2 hours and 40 minutes.
 
 {{SHARED_BASH_TIMEOUT}}
+
+{{SHARED_WATCH}}
 
 {{SHARED_REPORT_FILE}}
 
@@ -565,11 +559,9 @@ eighteen hours; idling a dirty tree across that gap turns the resume into a
 full-context cold re-read costing hundreds of thousands of tokens for nothing.
 
 Once clean: surface the exact ask (what to produce, how, what arrives where),
-then wait on a rolling `orchestrate flush 3300` - nothing else is in flight to
-wake you, so that sleep is what keeps the loop alive and the conversation warm
-across the gap. Relaunch it on each exit and resume the moment the dependency
-lands. Never sleep longer than 3300 seconds in one go: the cache window is an
-hour, and a beat outside it defeats the purpose of beating at all.
+then end the turn and let the watch's keep-alive carry the wait - nothing else
+is in flight to wake you, so it is what keeps the loop alive and the
+conversation warm across the gap. Resume the moment the dependency lands.
 
 Escalation is a report, never an action.
 

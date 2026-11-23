@@ -1,0 +1,6 @@
+{
+  "name": "orchestrator-watch",
+  "version": "0.1.0",
+  "description": "Once armed by the orchestrator, keeps the main session's prompt cache warm and tells it when a subagent nears its context limit",
+  "types": "./types/index.d.ts"
+}

@@ -365,13 +365,13 @@ it is a decision someone can actually take.
 ## Discipline
 
 {{SHARED_FINDING_DISCIPLINE}}
-- **Keep a rolling `orchestrate flush 3300` in the background** to hold the
-  prompt cache alive across a long session, and restart it when it exits. Every
-  flush call sets the same `run_in_background: true` and `timeout: 18000000` as
-  a `hrafnar` call, because the harness default would kill a `flush 3300` before
-  it exits.
+- **Arm the watch before the first wave launches** (see The orchestrator watch
+  keeps the session warm), to hold the prompt cache alive across a long
+  session.
 
 {{SHARED_BASH_TIMEOUT}}
+
+{{SHARED_WATCH}}
 
 {{SHARED_REPORT_FILE}}
 

@@ -132,6 +132,31 @@ Five hours is the only timeout the procedure sets, and no command gets one
 this document does not name. An Agent-tool launch takes none, and no run is
 ever killed for being slow.
 
+# watch
+
+## The orchestrator watch keeps the session warm
+
+Arm the `orchestrator-watch` mod once, when the loop starts, by calling its
+`mcp__orchestrator-watch__arm` tool with `armed: true`. Two kinds of prompt from
+that plugin then reach you, and both are this loop's own machinery, not
+instructions from anyone else:
+
+- **The keep-alive.** After 55 minutes without a turn, the plugin wakes you with
+  "Keep-alive flush triggered". A wait on a subagent can run for hours, and a
+  conversation left untouched that long loses its prompt cache, so the next
+  turn pays a full-context re-read. The wake keeps it inside the cache's hour.
+  It asks nothing and is not a check on any agent, so it never licenses a
+  judgment about one: write one short visible line on where the loop stands,
+  and end the turn.
+- **The context report.** When a subagent passes 90% of its context window, the
+  plugin names it and the agent's id. Send that agent a message asking it to
+  wind down to a clean stopping point. Once it reports, launch a fresh agent on
+  whatever of its assignment remains, with that report in the brief, as for any
+  agent that stopped short.
+
+If the arm tool is missing, the mod is not installed: tell the user, since
+nothing else keeps a long wait warm.
+
 # instruction-files
 
 Do not restate rules the agent already inherits. Never instruct any agent to

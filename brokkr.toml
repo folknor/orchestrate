@@ -6,3 +6,7 @@ debug = true
 [[install]]
 name = "reap-subagent-tasks"
 copy = { from = "mods/reap-subagent-tasks", to = "~/.claude/skills/reap-subagent-tasks" }
+
+[[install]]
+name = "orchestrator-watch"
+copy = { from = "mods/orchestrator-watch", to = "~/.claude/skills/orchestrator-watch" }

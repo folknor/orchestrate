@@ -16,15 +16,9 @@
 // from the nearest `brokkr.toml`. What `hrafnar` can launch is left out on
 // purpose: the documents send the agent to `hrafnar list` instead.
 //
-// Output is the resolved raw markdown, plain ascii, always. The `flush`
-// subcommand is a wall-clock sleep, used as a keepalive by the masters that
-// carry long waits: the orchestrator rolls a background `flush 3300` through
-// them so a multi-hour gap does not let the conversation fall out of the prompt
-// cache. Its original purpose was different - a 60s pause working around a
-// Claude harness bug that mis-parented an Agent launched into a just-finished
-// Agent's teardown window - and that bug no longer reproduces (retested
-// 2026-08-22, six zero-delay hand-offs, all clean), which is why the default is
-// 60 while the masters pass an explicit 3300.
+// Output is the resolved raw markdown, plain ascii, always. Keeping a long wait
+// inside the prompt cache is the `orchestrator-watch` mod's job, not a
+// subcommand's.
 //
 // The `transcripts` subcommand is the one that reads rather than emits: it lists
 // the subagents a Claude Code session launched and the hrafnar sessions each ran,
@@ -36,7 +30,6 @@ mod transcripts;
 
 use anyhow::{Result, bail};
 use std::path::Path;
-use std::time::Duration;
 
 /// The authoring master for the spec loop, embedded at build time.
 pub const RESOLVE_SPEC: &str = include_str!("../orchestrate.master.md");
@@ -56,17 +49,12 @@ pub const HUNT: &str = include_str!("../hunt.master.md");
 /// The authoring master for the design spar that settles a fix shape before code.
 pub const SPAR: &str = include_str!("../spar.master.md");
 
-/// Default flush duration, matching the value the workflow document specifies.
-const FLUSH_DEFAULT_SECS: u64 = 60;
-
 /// What one invocation asks for. Parsing is kept apart from acting on it so the
 /// emitted documents can be checked against the same parser: every
 /// `orchestrate ...` command a document tells an agent to run must parse.
 #[derive(Debug)]
 enum Command {
     Help,
-    /// Sleep this many wall-clock seconds.
-    Flush(u64),
     /// Emit `doc`, with `extra` merged over the standing token map.
     Emit {
         doc: &'static str,
@@ -80,7 +68,6 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match parse(&args)? {
         Command::Help => print_help(),
-        Command::Flush(secs) => std::thread::sleep(Duration::from_secs(secs)),
         Command::Emit { doc, extra } => {
             let cwd = std::env::current_dir()?;
             print!("{}", resolve(doc, &cwd, &extra)?);
@@ -93,7 +80,6 @@ fn main() -> Result<()> {
 fn parse<S: AsRef<str>>(args: &[S]) -> Result<Command> {
     let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
     match args.first().copied() {
-        Some("flush") => parse_flush(&args[1..]),
         Some("resolve") => parse_resolve(&args[1..]),
         Some("hunt") => parse_hunt(&args[1..]),
         Some("spar") => emit(SPAR, Vec::new(), &args[1..]),
@@ -149,18 +135,6 @@ fn hunt_mode_names() -> String {
     }
 }
 
-/// `[SECS]` wall-clock seconds to sleep (default 60).
-fn parse_flush(args: &[&str]) -> Result<Command> {
-    let secs = match args {
-        [] => FLUSH_DEFAULT_SECS,
-        [n] => n.parse::<u64>().map_err(|_| {
-            anyhow::anyhow!("flush: SECS must be a non-negative integer, got `{n}`")
-        })?,
-        _ => bail!("flush: expected at most one argument (SECS)"),
-    };
-    Ok(Command::Flush(secs))
-}
-
 /// Strip the authoring metadata and substitute every token for `start`'s
 /// project. `extra` carries per-invocation tokens (the hunt's mode set) and is
 /// merged over the standing map.
@@ -180,7 +154,6 @@ fn print_help() {
          orchestrate hunt MODE     Emit the reconnaissance loop that feeds `resolve`.\n\
          \x20                         MODE is {}.\n    \
          orchestrate spar          Emit the design spar that settles a fix shape.\n    \
-         orchestrate flush [SECS]  Sleep SECS (default 60).\n    \
          orchestrate transcripts SESSION [ITEM...] [--grep PATTERN]\n\
          \x20                         List the subagents a Claude Code session\n\
          \x20                         launched - description, model, state, times,\n\
@@ -199,24 +172,6 @@ fn print_help() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn flush_parses_its_seconds() {
-        let cmd = parse(&["flush", "0"]).expect("zero-second flush should parse");
-        assert!(matches!(cmd, Command::Flush(0)), "got {cmd:?}");
-    }
-
-    #[test]
-    fn flush_rejects_non_integer() {
-        let err = parse(&["flush", "soon"]).expect_err("non-integer must be rejected");
-        assert!(err.to_string().contains("soon"), "err: {err}");
-    }
-
-    #[test]
-    fn flush_rejects_extra_args() {
-        let err = parse(&["flush", "1", "2"]).expect_err("extra args must be rejected");
-        assert!(err.to_string().contains("at most one"), "err: {err}");
-    }
 
     /// Every `orchestrate ...` code span in an emitted document, as the
     /// argument list after the program name.
@@ -248,7 +203,7 @@ mod tests {
             }
         }
         // Guards the scan itself: a scanner that matched nothing would pass.
-        for expected in ["flush 3300", "hunt design", "resolve waves", "spar"] {
+        for expected in ["hunt design", "resolve waves", "spar"] {
             assert!(
                 seen.iter().any(|s| s == expected),
                 "scan did not find `orchestrate {expected}`; saw {seen:?}"
@@ -275,6 +230,8 @@ mod tests {
     fn a_retired_name_does_not_parse() {
         for retired in [
             &["bugs"][..],
+            &["flush"],
+            &["flush", "3300"],
             &["resolve", "full"],
             &["resolve", "light"],
             &["resolve", "serial"],

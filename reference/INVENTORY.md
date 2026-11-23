@@ -280,8 +280,14 @@ flush is gone from every master. The prompt-cache TTL is now an hour rather than
 five minutes, so the 270-second `ScheduleWakeup` heartbeat is gone too; the
 masters instead roll a background `orchestrate flush 3300` through step 4 and
 through an escalation wait, which keeps the conversation inside the cache window
-without a wakeup tool. The `flush` subcommand survives its original purpose in
+without a wakeup tool. The `flush` subcommand survived its original purpose in
 that new job.
+
+**Superseded in turn:** the rolling flush and the `flush` subcommand are gone.
+The `orchestrator-watch` mod, armed once per loop through its tool, wakes the
+main session after 55 minutes without a turn, and also reports a subagent past
+90% of its context window (see `SHARED_WATCH`). The five-hour-timeout ruling
+below now covers `hrafnar` calls alone.
 
 ## False completion notifications (ruled 2026-08-27)
 

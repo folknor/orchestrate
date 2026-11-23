@@ -29,7 +29,7 @@ the rewrites, and the items whose fix is a decision before it is an edit.
 
 | Role | Who | Runs |
 |---|---|---|
-| Orchestrator | Main session | The rolling `orchestrate flush 3300` and the scope-creep removals. Picks the items, writes the briefs, confirms each landing |
+| Orchestrator | Main session | The orchestrator watch and the scope-creep removals. Picks the items, writes the briefs, confirms each landing |
 | Scout | One fresh agent per item, background | Nothing. Reads the tree, its history and bz, and writes its own report |
 | Implementer | One fresh agent per item, background | Anything `orchestrate spar` allows, and owns the item's source edits, its bz writes and its commit |
 | Link implementer | One fresh agent per mechanical link of a chain, or per item easy and mechanical on its face, background | Anything it needs to build its work. Owns a link's edits and the design document's plan, or a mechanical item's edits, bz writes and commit |
@@ -151,9 +151,6 @@ its brief carries one thing more:
 Where the scout runs through `hrafnar`:
 
 {{SHARED_LAUNCH}}
-
-Start the rolling flush (see Discipline) as the scout launches, if one is not
-already running, and keep it going until the implementer reports.
 
 ### 3. Launch the implementer
 
@@ -516,16 +513,15 @@ quietly reopen, for the ledger.
 
 ## Discipline
 
-- **The orchestrator keeps a rolling `orchestrate flush 3300` in the
-  background** to hold its own prompt cache alive while an implementer works,
-  and restarts it when it exits. An item under the spar procedure can run for
-  hours. Every flush call sets the same `run_in_background: true` and
-  `timeout: 18000000` as a `hrafnar` call, because the harness default would
-  kill a `flush 3300` before it exits.
+- **The orchestrator arms the watch before the first scout launches** (see
+  The orchestrator watch keeps the session warm). An item under the spar
+  procedure can run for hours.
 - **Mid-flight diagnostics are never findings.**
   {{SHARED_STALE_DIAGNOSTICS}}
 
 {{SHARED_BASH_TIMEOUT}}
+
+{{SHARED_WATCH}}
 
 {{SHARED_REPORT_FILE}}
 
