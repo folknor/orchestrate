@@ -3,6 +3,25 @@ project = "orchestrate"
 [test]
 debug = true
 
+# The mods' TypeScript: lint against .oxlintrc.json, warnings failing the check like errors, and a
+# format check against .oxfmtrc.json. Neither tool prints a fixed success line, so each sentinel
+# is echoed only when its tool exits 0.
+[[script_check]]
+name = "oxlint"
+command = "oxlint --deny-warnings mods && echo oxlint-clean"
+expect = "oxlint-clean"
+match = "last-line"
+stream = "stdout"
+stage = "pre-clippy"
+
+[[script_check]]
+name = "oxfmt"
+command = "oxfmt --check mods && echo oxfmt-clean"
+expect = "oxfmt-clean"
+match = "last-line"
+stream = "stdout"
+stage = "pre-clippy"
+
 [[install]]
 name = "reap-subagent-tasks"
 copy = { from = "mods/reap-subagent-tasks", to = "~/.claude/skills/reap-subagent-tasks" }

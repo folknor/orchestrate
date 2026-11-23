@@ -63,7 +63,9 @@ export const register: Register = on => {
     )
     if (lastStart > handBack) return result
 
-    const live = (e.background_tasks ?? []).filter(task => mine.some(entry => entry.task === task.id))
+    const live = (e.background_tasks ?? []).filter(task =>
+      mine.some(entry => entry.task === task.id),
+    )
     const list = live.map(task => `- ${task.id}: ${task.command ?? task.description}`).join('\n')
     // A `block` here is ignored once the agent has handed back, so wake it with
     // a message instead, as SendMessage would. Once per agent: a second stop

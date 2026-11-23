@@ -48,7 +48,11 @@ export const register: Register = on => {
         for (const agent of await $.agent.list()) {
           if (!LIVE.has(agent.status) || agent.contextWindowSize === undefined) continue
           if (agent.tokenCount < CONTEXT_THRESHOLD * agent.contextWindowSize) continue
-          const warned = await $.state.get({ plugin: 'orchestrator-watch', key: 'warned', id: agent.id })
+          const warned = await $.state.get({
+            plugin: 'orchestrator-watch',
+            key: 'warned',
+            id: agent.id,
+          })
           if (warned.value === true) continue
           await $.state.set({ plugin: 'orchestrator-watch', key: 'warned', id: agent.id }, true)
           const percent = Math.round((100 * agent.tokenCount) / agent.contextWindowSize)
