@@ -66,6 +66,11 @@ moved to one owner at every site that spells it - is easy. A three-line fix
 that turns on a subtle invariant is complex. The amount of work never moves an
 item between tags.
 
+The tags are the orchestrator's own bookkeeping for building scopes, and they
+stay with it: never print them to the user - not in the triage proposal, not in
+a wave plan, not in a report. The user sees the tiers a wave launches, never
+the tag behind an item.
+
 ### Two fixer tiers
 
 Fixers come in two tiers, each on a model the user names (see the roster), and a
