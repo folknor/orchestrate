@@ -10,10 +10,6 @@
 // base, `uses` naming installed bases, commands colliding across packages)
 // belong to whatever loads the installed set.
 
-// Not wired into the command line yet; the next step of the package
-// restructuring calls into this module and removes this allow.
-#![allow(dead_code)]
-
 use crate::template::sections;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -43,6 +39,8 @@ pub type Files = BTreeMap<String, String>;
 /// A `# name` section file, in order: (section name, body).
 pub type Sections = Vec<(String, String)>;
 
+// `version` and `values` are read only by tests until `list` and overlays land.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
     pub name: String,
@@ -59,6 +57,8 @@ pub struct Package {
     pub values: Sections,
 }
 
+// The overlay's fields are read only by tests until overlays are loaded.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Base,
@@ -83,6 +83,8 @@ pub struct Procedure {
 
 /// A procedure run in one of several modes, the mode named by the word after
 /// its command. Each mode file's `# name` section fills `{{PREFIX_NAME}}`.
+// `dir` is for `list`, which does not exist yet.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Modes {
     /// Directory of the mode files within the package.
@@ -93,6 +95,8 @@ pub struct Modes {
     pub modes: BTreeMap<String, Sections>,
 }
 
+// `doc` is for `list`, which does not exist yet.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Slot {
     /// The value a project that does not fill the slot gets; may be empty.
@@ -152,6 +156,9 @@ struct ManifestSlot {
 // ---------------------------------------------------------------- reading
 
 /// Read the package at `path`, a directory or an uncompressed tar.
+// Installed packages are not loaded yet; `install`, `check` and the XDG
+// layer will call this.
+#[allow(dead_code)]
 pub fn read(path: &Path) -> Result<Package> {
     let files = read_files(path)?;
     parse(files).with_context(|| format!("package {}", path.display()))
@@ -292,6 +299,60 @@ fn admit(files: &mut Files, total: &mut u64, rel: String, size: u64, bytes: Vec<
     }
     files.insert(rel, text);
     Ok(())
+}
+
+/// The packages built into the binary: each directory directly under
+/// `procedures/` is one, parsed through `parse` like an installed package.
+pub fn bundled() -> Result<Vec<Package>> {
+    bundled_from(crate::embedded::PROCEDURE_FILES)
+}
+
+fn bundled_from(entries: &[(&str, &str)]) -> Result<Vec<Package>> {
+    let mut by_dir: BTreeMap<&str, Files> = BTreeMap::new();
+    for (path, text) in entries {
+        let Some((dir, rel)) = path.split_once('/') else {
+            bail!("procedures/{path}: a bundled file must sit inside a package directory");
+        };
+        by_dir
+            .entry(dir)
+            .or_default()
+            .insert(rel.to_string(), (*text).to_string());
+    }
+    by_dir
+        .into_iter()
+        .map(|(dir, files)| {
+            let pkg = parse(files).with_context(|| format!("bundled package procedures/{dir}"))?;
+            if pkg.name != dir {
+                bail!("bundled package procedures/{dir} is named `{}`", pkg.name);
+            }
+            Ok(pkg)
+        })
+        .collect()
+}
+
+impl Package {
+    /// The procedure `command` selects, exactly.
+    #[cfg(test)]
+    pub fn procedure(&self, command: &[String]) -> Option<&Procedure> {
+        self.procedures.iter().find(|p| p.command == command)
+    }
+}
+
+impl Modes {
+    /// The mode named `name`, as `{{PREFIX_*}}` values.
+    pub fn values(&self, name: &str) -> Option<Vec<(String, String)>> {
+        let secs = self.modes.get(name)?;
+        Some(
+            secs.iter()
+                .map(|(key, body)| {
+                    (
+                        crate::template::section_token(&self.prefix, key),
+                        body.clone(),
+                    )
+                })
+                .collect(),
+        )
+    }
 }
 
 // ---------------------------------------------------------------- parsing

@@ -8,18 +8,6 @@ after the fact.
 
 {{SHARED_PREAMBLE}}
 
-## Project variables
-
-Set per project in the matching section of `projects/<name>.md`.
-
-| Token | Meaning | Example |
-|---|---|---|
-| `{{PROJECT_SPEC_EXTRA_READS}}` | Extra docs the step-1 spec author must read | `, reference/testing.md` (empty by default) |
-| `{{PROJECT_GATE}}` | Gates the project adds to step 7's green-tree gate | `brokkr corpus --all` for a change that reaches the corpus (empty by default) |
-| `{{PROJECT_USER_ONLY_EX}}` | Examples of a blocker only the user can produce | "TV fieldwork", "a credential, a partner test file, a ruling" |
-
-{{SHARED_GATE_NOTE}}
-
 ## Roles
 
 | Role | Step | Writes |

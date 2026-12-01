@@ -1,0 +1,70 @@
+format = 1
+
+[package]
+name = "core"
+kind = "base"
+version = "0.1.0"
+
+[[procedure]]
+command = ["resolve", "waves"]
+source = "resolve-waves.md"
+summary = "Triage an item list, then work it in waves of parallel fixers."
+
+[[procedure]]
+command = ["resolve", "spec"]
+source = "resolve-spec.md"
+summary = "One deep item at a time, spec written and critiqued first."
+
+[[procedure]]
+command = ["resolve", "spar"]
+source = "resolve-spar.md"
+summary = "One deep item at a time, scouted, then built under spar."
+
+[[procedure]]
+command = ["resolve", "swarm"]
+source = "resolve-swarm.md"
+summary = "The spar loop with several items in flight at once."
+
+[[procedure]]
+command = ["hunt"]
+source = "hunt.md"
+summary = "The reconnaissance loop that feeds resolve; findings only."
+modes = "hunt"
+mode-prefix = "HUNT"
+
+[[procedure]]
+command = ["spar"]
+source = "spar.md"
+summary = "The design spar that settles a fix shape, codex as the gate."
+
+[slots.scout]
+default = ""
+doc = "What the scout of an item inventories beyond the generic list: project documents, tools and history worth reading first."
+
+[slots.bz-scope]
+default = ""
+doc = "How the project's bz tickets are scoped and found, for agents that file or close them."
+
+[slots.gate]
+default = ""
+doc = "Gates the project adds to the green-tree gate before a commit, and when each applies."
+
+[slots.implementer]
+default = ""
+doc = "Project rules for the resolve-spar implementer while it works an item."
+
+[slots.measure]
+default = ""
+doc = "How the resolve-spar implementer measures a change whose claim is performance."
+
+[slots.settle-with-user]
+default = ""
+doc = "Questions the orchestrator settles with the user before work starts, beyond the generic ones."
+
+[slots.spec-extra-reads]
+default = ""
+doc = "Extra documents the spec author and the implementer must read, inline after the standing list, as `, reference/testing.md`."
+
+[slots.user-only-ex]
+default = "a credential, a partner test file, a ruling"
+doc = "Examples of a blocker only the user can produce, inline in prose."

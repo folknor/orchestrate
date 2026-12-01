@@ -1,44 +1,17 @@
-// Turn the embedded master into a resolved workflow document: strip the
-// authoring-only "Project variables" section, expand the `{{SHARED_*}}`
-// snippets, splice in the project's `{{PROJECT_*}}` sections, then substitute
-// every remaining `{{TOKEN}}` with its hardcoded or autodetected value.
+// Turn a package's procedure into a resolved workflow document: expand the
+// `{{SHARED_*}}` snippets, splice in the project's `{{PROJECT_*}}` slot values,
+// then substitute every remaining `{{TOKEN}}` with its autodetected value.
+//
+// Scope of a package's names, chosen as the simplest rule that keeps every
+// bundled emit unchanged: a procedure and its mode files expand the shared
+// snippets of their own package plus those of every base it lists in `uses`,
+// and splice the slots declared by the same set. A name declared twice across
+// that set is an error rather than a silent precedence. `{{PROJECT}}` is not a
+// slot: the resolver supplies it, as the project name.
 
-use anyhow::{Result, bail};
+use crate::package::{Package, Procedure, Slot};
+use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
-
-/// Prose that appears identically in more than one master, held once in
-/// `shared.md` so a change lands in every document that uses it. Each `# name`
-/// section there is the snippet `{{SHARED_NAME}}`, and each master carries the
-/// token where the text belongs, which keeps the text in position - most of
-/// these introduce the command block or table directly beneath them and cannot
-/// be hoisted into one appended block.
-///
-/// A snippet may itself contain ordinary tokens, which is why expansion runs as
-/// its own pass before substitution rather than sharing the one map.
-const SHARED_MD: &str = include_str!("../shared.md");
-
-// Embedded by `build.rs`, each keyed by file stem: `PROJECT_FILES`, the
-// `projects/<name>.md` files, keyed by the project name `brokkr.toml`
-// declares; and `HUNT_FILES`, the `hunt/<mode>.md` files, keyed by mode.
-include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
-
-/// Every section a project file may carry, with the value a project without it
-/// gets. Section `# name` fills the token `{{PROJECT_NAME}}`. Block sections
-/// default to empty and vanish from the emit; the inline ones carry a default
-/// a project may override.
-const PROJECT_SECTIONS: &[(&str, &str)] = &[
-    ("scout", ""),
-    ("bz-scope", ""),
-    ("gate", ""),
-    ("implementer", ""),
-    ("measure", ""),
-    ("settle-with-user", ""),
-    ("spec-extra-reads", ""),
-    (
-        "user-only-ex",
-        "a credential, a partner test file, a ruling",
-    ),
-];
 
 /// Split a markdown file into its `# name` sections, in order. Each body runs to
 /// the next `# ` line, trimmed of the blank lines around it. Text before the
@@ -74,29 +47,77 @@ pub fn sections(md: &str) -> Result<Vec<(String, String)>> {
 
 /// The token a section fills: `prefix` plus the name, upper-cased, with dashes
 /// as underscores.
-fn section_token(prefix: &str, name: &str) -> String {
+pub fn section_token(prefix: &str, name: &str) -> String {
     format!("{prefix}_{}", name.to_uppercase().replace('-', "_"))
 }
 
-/// The shared snippets, keyed by token.
-fn shared() -> Vec<(String, String)> {
-    sections(SHARED_MD)
-        .expect("shared.md parses")
-        .into_iter()
-        .map(|(name, body)| (section_token("SHARED", &name), body))
-        .collect()
+/// `pkg` followed by every base it `uses`, looked up in `packages`.
+fn scope<'a>(packages: &'a [Package], pkg: &'a Package) -> Result<Vec<&'a Package>> {
+    let mut out = vec![pkg];
+    for used in &pkg.uses {
+        let Some(base) = packages.iter().find(|p| p.name == *used) else {
+            bail!(
+                "package `{}` uses `{used}`, which is not installed",
+                pkg.name
+            );
+        };
+        out.push(base);
+    }
+    Ok(out)
 }
 
-/// The `{{PROJECT_*}}` values for `project`: its file's sections over the
-/// defaults. A section the procedure has no slot for is an error, so a typo or a
-/// retired slot cannot sit in a project file doing nothing.
-pub fn project_values(project: &str) -> Result<Vec<(String, String)>> {
-    let mut values: Vec<(String, String)> = PROJECT_SECTIONS
-        .iter()
-        .map(|(name, default)| ((*name).to_string(), (*default).to_string()))
+/// The shared snippets `pkg`'s procedures may expand, keyed by token.
+///
+/// Prose that appears identically in more than one procedure is held once in a
+/// package's `shared.md`, so a change lands in every document that uses it.
+/// Each `# name` section there is the snippet `{{SHARED_NAME}}`, and each master
+/// carries the token where the text belongs, which keeps the text in position.
+/// A snippet may itself contain ordinary tokens, which is why expansion runs as
+/// its own pass before substitution rather than sharing the one map.
+pub fn snippets(packages: &[Package], pkg: &Package) -> Result<Vec<(String, String)>> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for p in scope(packages, pkg)? {
+        for (name, body) in &p.shared {
+            let token = section_token("SHARED", name);
+            if out.iter().any(|(t, _)| *t == token) {
+                bail!("shared snippet `{name}` of `{}` is declared twice", p.name);
+            }
+            out.push((token, body.clone()));
+        }
+    }
+    Ok(out)
+}
+
+/// The slots `pkg`'s procedures may splice, by name.
+fn slots<'a>(packages: &'a [Package], pkg: &'a Package) -> Result<BTreeMap<&'a str, &'a Slot>> {
+    let mut out = BTreeMap::new();
+    for p in scope(packages, pkg)? {
+        for (name, slot) in &p.slots {
+            if out.insert(name.as_str(), slot).is_some() {
+                bail!("slot `{name}` of `{}` is declared twice", p.name);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The `{{PROJECT_*}}` values for `project`: its file's sections over the slot
+/// defaults. A section with no slot is an error, so a typo or a retired slot
+/// cannot sit in a project file doing nothing.
+pub fn project_values(
+    packages: &[Package],
+    pkg: &Package,
+    project: &str,
+) -> Result<Vec<(String, String)>> {
+    let mut values: Vec<(String, String)> = slots(packages, pkg)?
+        .into_iter()
+        .map(|(name, slot)| (name.to_string(), slot.default.clone()))
         .collect();
-    if let Some((_, md)) = PROJECT_FILES.iter().find(|(name, _)| *name == project) {
-        for (name, body) in sections(md)? {
+    if let Some((_, md)) = crate::embedded::PROJECT_FILES
+        .iter()
+        .find(|(name, _)| *name == project)
+    {
+        for (name, body) in sections(md).with_context(|| format!("projects/{project}.md"))? {
             let Some(slot) = values.iter_mut().find(|(n, _)| *n == name) else {
                 bail!("projects/{project}.md: no slot for section `# {name}`");
             };
@@ -107,60 +128,6 @@ pub fn project_values(project: &str) -> Result<Vec<(String, String)>> {
         .into_iter()
         .map(|(name, body)| (section_token("PROJECT", &name), body))
         .collect())
-}
-
-/// Every hunt mode, by the name `orchestrate hunt MODE` takes: one file per mode
-/// in `hunt/`, which the parser, the help text and the tests all read, so a mode
-/// cannot be added to one of them and missed by another.
-pub fn hunt_modes() -> impl Iterator<Item = &'static str> {
-    HUNT_FILES.iter().map(|(name, _)| *name)
-}
-
-/// The mode-specific half of `hunt.master.md`, as `{{HUNT_*}}` values: each
-/// `# name` section of `hunt/<mode>.md` fills `{{HUNT_NAME}}`. One hunt
-/// procedure serves several questions - what is wrong, what is in the wrong
-/// shape or place, what has more than one owner, what makes the evidence
-/// untrustworthy - and the only differences are the brief put to the hunters,
-/// and how their findings are consolidated and where they land. A mode's values
-/// may carry `{{SHARED_*}}` tokens, expanded like the master's own.
-///
-/// The modes are never run as one hunt with two briefs. A hunter given both
-/// returns defects: a defect is concrete and a structural claim is an argument,
-/// and a reader under a mixed brief takes the cheaper of the two. Hygiene is kept
-/// apart from design for a related reason: its findings are individually small
-/// and lose every contest with a structural argument when the two share a
-/// brief. Verification is kept apart from hygiene so one hunter follows the
-/// whole trail from a test file to the artifact it ran against. Performance is
-/// kept apart from design because its claims are settled by a benchmark rather
-/// than an argument, and its hunters are kept away from the history of earlier
-/// attempts that the other modes read.
-pub fn hunt_mode(name: &str) -> Option<Vec<(String, String)>> {
-    let (_, md) = HUNT_FILES.iter().find(|(n, _)| *n == name)?;
-    Some(
-        sections(md)
-            .expect("hunt mode file parses")
-            .into_iter()
-            .map(|(name, body)| (section_token("HUNT", &name), body))
-            .collect(),
-    )
-}
-
-/// Remove the `## Project variables` section (heading through the blank line
-/// before the next `## ` heading). The resolved emit is a concrete workflow with
-/// no templating metadata.
-pub fn strip_project_variables(doc: &str) -> String {
-    const HEADING: &str = "## Project variables";
-    let Some(start) = doc.find(HEADING) else {
-        return doc.to_string();
-    };
-    // Find the next level-2 heading after the section start.
-    let after = &doc[start + HEADING.len()..];
-    let Some(rel_next) = after.find("\n## ") else {
-        return doc[..start].to_string();
-    };
-    // +1 skips the leading '\n' so the next heading starts at column 0.
-    let next = start + HEADING.len() + rel_next + 1;
-    format!("{}{}", &doc[..start], &doc[next..])
 }
 
 /// Expand every `{{SHARED_*}}` snippet in place. Runs before `substitute`, so a
@@ -175,8 +142,8 @@ pub fn strip_project_variables(doc: &str) -> String {
 /// its dash. A token inside a blockquote, as in a hunt brief, carries the whole
 /// `>    ` prefix onto every continuation line, blank ones included, so the
 /// snippet stays inside the quote.
-pub fn expand_shared(doc: &str) -> String {
-    splice(doc, &shared())
+pub fn expand_shared(doc: &str, snippets: &[(String, String)]) -> String {
+    splice(doc, snippets)
 }
 
 /// Splice the project's `{{PROJECT_*}}` sections in, placed like the shared
@@ -268,45 +235,149 @@ pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> 
     Ok(out)
 }
 
-/// The whole pipeline for one master: strip the authoring section, expand the
-/// shared snippets and then the project's sections in the master and in every
-/// `extra` value, merge `extra` over the standing map for `project`, and
-/// substitute.
-pub fn resolve(master: &str, project: &str, extra: &[(String, String)]) -> Result<String> {
-    let values = project_values(project)?;
+/// The whole pipeline for one procedure of `pkg`, in `mode` if it has modes:
+/// expand the shared snippets and then the project's slot values in the master
+/// and in every mode value, merge the mode values over the standing map for
+/// `project`, and substitute.
+///
+/// One procedure may serve several questions, each a mode file whose `# name`
+/// sections fill the master's `{{PREFIX_NAME}}` tokens. The hunt is the bundled
+/// case: the modes differ only in the brief put to the hunters and in how their
+/// findings are consolidated and where they land. Its modes are never run as
+/// one hunt with two briefs: a hunter given both returns the cheaper, more
+/// concrete kind of finding, and a mode whose findings are individually small
+/// loses every contest with a structural argument sharing its brief.
+pub fn resolve(
+    packages: &[Package],
+    pkg: &Package,
+    procedure: &Procedure,
+    mode: Option<&str>,
+    project: &str,
+) -> Result<String> {
+    let extra = match (&procedure.modes, mode) {
+        (None, None) => Vec::new(),
+        (Some(modes), Some(name)) => modes
+            .values(name)
+            .with_context(|| format!("{}: no mode `{name}`", procedure.command.join(" ")))?,
+        (Some(_), None) => bail!("{}: a mode is required", procedure.command.join(" ")),
+        (None, Some(name)) => bail!(
+            "{}: takes no mode, got `{name}`",
+            procedure.command.join(" ")
+        ),
+    };
+    let shared = snippets(packages, pkg)?;
+    let values = project_values(packages, pkg, project)?;
     let mut map = token_map(project);
-    for (key, value) in extra {
-        map.insert(key.as_str(), expand_project(&expand_shared(value), &values));
+    for (key, value) in &extra {
+        map.insert(
+            key.as_str(),
+            expand_project(&expand_shared(value, &shared), &values),
+        );
     }
-    let doc = expand_project(&expand_shared(&strip_project_variables(master)), &values);
-    substitute(&doc, &map)
+    let doc = expand_project(&expand_shared(&procedure.text, &shared), &values);
+    substitute(&doc, &map).with_context(|| format!("resolving {}", procedure.source))
 }
 
 /// The standing token map: the autodetected project name. Everything else a
-/// project sets comes from its file, through `expand_project`.
+/// project sets comes from its slot values, through `expand_project`.
 pub fn token_map(project: &str) -> BTreeMap<&str, String> {
     BTreeMap::from([("PROJECT", project.to_string())])
+}
+
+/// Slots of `pkg` that none of its procedures or mode files carries, once its
+/// shared snippets are expanded: a slot nothing reads would accept a project's
+/// value and silently drop it. Test-only until packages are checked at load.
+#[cfg(test)]
+pub fn unused_slots(packages: &[Package], pkg: &Package) -> Result<Vec<String>> {
+    let shared = snippets(packages, pkg)?;
+    let mut raw: Vec<String> = Vec::new();
+    for p in &pkg.procedures {
+        raw.push(expand_shared(&p.text, &shared));
+        for secs in p.modes.iter().flat_map(|m| m.modes.values()) {
+            for (_, body) in secs {
+                raw.push(expand_shared(body, &shared));
+            }
+        }
+    }
+    Ok(pkg
+        .slots
+        .keys()
+        .filter(|slot| {
+            let tok = format!("{{{{{}}}}}", section_token("PROJECT", slot));
+            !raw.iter().any(|doc| doc.contains(&tok))
+        })
+        .cloned()
+        .collect())
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::package;
 
-    #[test]
-    fn strips_project_variables_section() {
-        let doc =
-            "# Title\n\nintro\n\n## Project variables\n\n| a | b |\n\ntext\n\n## Roles\n\nbody\n";
-        let out = strip_project_variables(doc);
-        assert!(
-            !out.contains("Project variables"),
-            "section not stripped: {out:?}"
-        );
-        assert!(out.contains("## Roles"), "following section lost: {out:?}");
-        assert!(out.contains("intro"), "preceding content lost: {out:?}");
-        assert!(
-            out.contains("## Roles\n\nbody"),
-            "Roles must sit flush: {out:?}"
-        );
+    pub(crate) fn bundled() -> Vec<Package> {
+        package::bundled().expect("bundled packages parse")
+    }
+
+    fn core_snippets() -> Vec<(String, String)> {
+        let all = bundled();
+        let core = all
+            .iter()
+            .find(|p| p.name == "core")
+            .expect("core is bundled");
+        snippets(&all, core).expect("core snippets")
+    }
+
+    /// Emit `command` of the core package for `project`, in `mode`.
+    fn emit_for(command: &str, mode: Option<&str>, project: &str) -> Result<String> {
+        let all = bundled();
+        let core = all
+            .iter()
+            .find(|p| p.name == "core")
+            .expect("core is bundled");
+        let words: Vec<String> = command.split(' ').map(str::to_string).collect();
+        let proc = core.procedure(&words).expect("procedure exists");
+        resolve(&all, core, proc, mode, project)
+    }
+
+    fn emit(command: &str, mode: Option<&str>) -> String {
+        emit_for(command, mode, "orchestrate").expect("procedure should fully resolve")
+    }
+
+    /// Every procedure of every bundled package, in every mode it has, as
+    /// (package, command, mode).
+    fn every_invocation() -> Vec<(String, String, Option<String>)> {
+        let mut out = Vec::new();
+        for pkg in bundled() {
+            for p in &pkg.procedures {
+                let cmd = p.command.join(" ");
+                match &p.modes {
+                    None => out.push((pkg.name.clone(), cmd, None)),
+                    Some(m) => {
+                        for name in m.modes.keys() {
+                            out.push((pkg.name.clone(), cmd.clone(), Some(name.clone())));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn hunt_modes() -> Vec<String> {
+        let all = bundled();
+        let core = all
+            .iter()
+            .find(|p| p.name == "core")
+            .expect("core is bundled");
+        let hunt = core.procedure(&["hunt".to_string()]).expect("hunt exists");
+        hunt.modes
+            .as_ref()
+            .expect("hunt has modes")
+            .modes
+            .keys()
+            .cloned()
+            .collect()
     }
 
     #[test]
@@ -319,14 +390,14 @@ pub(crate) mod tests {
 
     #[test]
     fn shared_snippet_expands() {
-        let out = expand_shared("a {{SHARED_LAUNCH}} b");
+        let out = expand_shared("a {{SHARED_LAUNCH}} b", &core_snippets());
         assert!(out.contains("no-pipes"), "snippet not expanded: {out:?}");
         assert!(!out.contains("{{SHARED_LAUNCH}}"), "token left: {out:?}");
     }
 
     #[test]
     fn shared_snippet_indents_under_a_bullet() {
-        let out = expand_shared("- {{SHARED_LAUNCH}}");
+        let out = expand_shared("- {{SHARED_LAUNCH}}", &core_snippets());
         let second = out.lines().nth(1).expect("snippet spans several lines");
         assert!(
             second.starts_with("  ") && !second.starts_with("   "),
@@ -336,7 +407,7 @@ pub(crate) mod tests {
 
     #[test]
     fn shared_snippet_flush_left_stays_flush() {
-        let out = expand_shared("{{SHARED_LAUNCH}}");
+        let out = expand_shared("{{SHARED_LAUNCH}}", &core_snippets());
         for line in out.lines() {
             assert!(
                 !line.starts_with(' '),
@@ -352,24 +423,28 @@ pub(crate) mod tests {
         assert!(err.to_string().contains("{{MISSING}}"), "err: {err}");
     }
 
+    /// Every procedure of every bundled package resolves in every mode, for
+    /// the project with no file and for every project file, to plain ascii.
     #[test]
-    fn embedded_resolve_spec_master_fully_resolves() {
-        assert_resolves(crate::RESOLVE_SPEC);
-    }
-
-    #[test]
-    fn embedded_resolve_waves_master_fully_resolves() {
-        assert_resolves(crate::RESOLVE_WAVES);
-    }
-
-    #[test]
-    fn embedded_resolve_spar_master_fully_resolves() {
-        assert_resolves(crate::RESOLVE_SPAR);
-    }
-
-    #[test]
-    fn embedded_resolve_swarm_master_fully_resolves() {
-        assert_resolves(crate::RESOLVE_SWARM);
+    fn every_procedure_resolves_for_every_project() {
+        let all = bundled();
+        let mut projects = vec!["orchestrate"];
+        projects.extend(crate::embedded::PROJECT_FILES.iter().map(|(n, _)| *n));
+        for (pkg, cmd, mode) in every_invocation() {
+            let pkg = all.iter().find(|p| p.name == pkg).expect("listed package");
+            let words: Vec<String> = cmd.split(' ').map(str::to_string).collect();
+            let proc = pkg.procedure(&words).expect("listed procedure");
+            for project in &projects {
+                let out = resolve(&all, pkg, proc, mode.as_deref(), project)
+                    .unwrap_or_else(|e| panic!("{cmd} {mode:?} for {project}: {e:#}"));
+                // Output is pure ascii: no escapes, and no gremlin characters
+                // (em-dash, smart quotes) that a hand edit could smuggle in.
+                assert!(!out.contains('\x1b'), "output must carry no ANSI escapes");
+                if let Some(ch) = out.chars().find(|c| !c.is_ascii()) {
+                    panic!("{cmd} {mode:?}: non-ascii character {ch:?}");
+                }
+            }
+        }
     }
 
     /// The swarm document is a layer, not a procedure of its own: it must send
@@ -377,28 +452,17 @@ pub(crate) mod tests {
     /// changes to nothing.
     #[test]
     fn resolve_swarm_runs_the_spar_loop_beneath_it() {
-        assert!(emit(crate::RESOLVE_SWARM, &[]).contains("Run `orchestrate resolve spar`"));
-    }
-
-    #[test]
-    fn embedded_hunt_master_resolves_in_every_mode() {
-        for (_, mode) in modes() {
-            assert_resolves_with(crate::HUNT, &mode);
-        }
-    }
-
-    /// Every hunt mode's values, by name.
-    fn modes() -> Vec<(&'static str, Vec<(String, String)>)> {
-        hunt_modes()
-            .map(|name| (name, hunt_mode(name).expect("listed mode loads")))
-            .collect()
+        assert!(emit("resolve swarm", None).contains("Run `orchestrate resolve spar`"));
     }
 
     /// A snippet embedded in a brief must stay inside the brief's blockquote,
     /// or the hunter reads the rest of the question as the orchestrator's prose.
     #[test]
     fn a_snippet_in_a_brief_stays_quoted() {
-        let out = expand_shared(">    lead\n>    {{SHARED_HOST_FOOTPRINT}}\n\nafter");
+        let out = expand_shared(
+            ">    lead\n>    {{SHARED_HOST_FOOTPRINT}}\n\nafter",
+            &core_snippets(),
+        );
         let quoted: Vec<&str> = out.lines().take_while(|l| !l.is_empty()).collect();
         assert!(quoted.len() > 2, "snippet did not expand: {out:?}");
         for line in &quoted {
@@ -411,36 +475,41 @@ pub(crate) mod tests {
     #[test]
     fn hygiene_and_verification_both_carry_the_host_footprint() {
         for name in ["hygiene", "verification"] {
-            let mode = hunt_mode(name).expect("mode exists");
-            assert!(emit(crate::HUNT, &mode).contains("NUMA topology"));
+            assert!(emit("hunt", Some(name)).contains("NUMA topology"));
         }
     }
 
-    /// Every mode file must fill exactly the same tokens, or one mode resolves
-    /// and another bails on whatever the master asked for and it forgot.
+    /// Every mode file of a family must fill exactly the same tokens, or one
+    /// mode resolves and another bails on whatever the master asked for and it
+    /// forgot. The reader refuses such a package; this pins that it still does
+    /// for the bundled ones.
     #[test]
-    fn hunt_modes_fill_the_same_tokens() {
-        let keys = |set: &[(String, String)]| -> Vec<String> {
-            let mut k: Vec<String> = set.iter().map(|(k, _)| k.clone()).collect();
-            k.sort();
-            k
-        };
-        let all = modes();
-        let (_, first) = all.first().expect("at least one hunt mode");
-        for (name, mode) in &all {
-            assert_eq!(keys(first), keys(mode), "mode {name}");
+    fn mode_families_fill_the_same_tokens() {
+        for pkg in bundled() {
+            for p in &pkg.procedures {
+                let Some(m) = &p.modes else { continue };
+                let keys = |name: &str| -> Vec<String> {
+                    let mut k: Vec<String> = m
+                        .values(name)
+                        .expect("listed mode")
+                        .into_iter()
+                        .map(|(k, _)| k)
+                        .collect();
+                    k.sort();
+                    k
+                };
+                let first = m.modes.keys().next().expect("at least one mode");
+                for name in m.modes.keys() {
+                    assert_eq!(keys(first), keys(name), "mode {name}");
+                }
+            }
         }
-    }
-
-    #[test]
-    fn embedded_spar_master_fully_resolves() {
-        assert_resolves(crate::SPAR);
     }
 
     /// Every emitted document, each hunt mode included.
     pub(crate) fn every_emit() -> Vec<String> {
         let mut out = every_standalone_emit();
-        out.push(emit(crate::RESOLVE_SWARM, &[]));
+        out.push(emit("resolve swarm", None));
         out
     }
 
@@ -448,17 +517,12 @@ pub(crate) mod tests {
     /// document is left out: it layers on the spar loop, whose document carries
     /// the launch rules for it.
     fn every_standalone_emit() -> Vec<String> {
-        let mut out: Vec<String> = [
-            crate::RESOLVE_SPEC,
-            crate::RESOLVE_WAVES,
-            crate::RESOLVE_SPAR,
-            crate::SPAR,
-        ]
-        .into_iter()
-        .map(|m| emit(m, &[]))
-        .collect();
-        for (_, mode) in modes() {
-            out.push(emit(crate::HUNT, &mode));
+        let mut out: Vec<String> = ["resolve spec", "resolve waves", "resolve spar", "spar"]
+            .into_iter()
+            .map(|c| emit(c, None))
+            .collect();
+        for mode in hunt_modes() {
+            out.push(emit("hunt", Some(mode.as_str())));
         }
         out
     }
@@ -545,16 +609,12 @@ pub(crate) mod tests {
     /// Spar is exempt: its only partner is a codex session.
     #[test]
     fn every_loop_carries_the_report_file_rule() {
-        let mut loops: Vec<String> = [
-            crate::RESOLVE_SPEC,
-            crate::RESOLVE_WAVES,
-            crate::RESOLVE_SPAR,
-        ]
-        .into_iter()
-        .map(|m| emit(m, &[]))
-        .collect();
-        for (_, mode) in modes() {
-            loops.push(emit(crate::HUNT, &mode));
+        let mut loops: Vec<String> = ["resolve spec", "resolve waves", "resolve spar"]
+            .into_iter()
+            .map(|c| emit(c, None))
+            .collect();
+        for mode in hunt_modes() {
+            loops.push(emit("hunt", Some(mode.as_str())));
         }
         for doc in loops {
             assert!(
@@ -583,30 +643,26 @@ pub(crate) mod tests {
         assert!(sections("# a\nx\n# a\ny\n").is_err());
     }
 
-    /// Every project file parses and carries only sections the procedure has a
-    /// slot for, and every slot is used by some emitted document, so neither a
-    /// typo in a project file nor a slot no master reads survives the gate.
+    /// Every project file carries only sections some package has a slot for,
+    /// and every slot of every bundled package is used by one of its
+    /// procedures, so neither a typo in a project file nor a slot no master
+    /// reads survives the gate.
     #[test]
     fn project_files_fill_only_real_slots() {
-        for (name, _) in PROJECT_FILES {
-            project_values(name).expect("project file has only known sections");
+        let all = bundled();
+        let core = all
+            .iter()
+            .find(|p| p.name == "core")
+            .expect("core is bundled");
+        for (name, _) in crate::embedded::PROJECT_FILES {
+            project_values(&all, core, name).expect("project file has only known sections");
         }
-        let raw: Vec<String> = [
-            crate::RESOLVE_SPEC,
-            crate::RESOLVE_WAVES,
-            crate::RESOLVE_SPAR,
-            crate::RESOLVE_SWARM,
-            crate::SPAR,
-            crate::HUNT,
-        ]
-        .into_iter()
-        .map(expand_shared)
-        .collect();
-        for (slot, _) in PROJECT_SECTIONS {
-            let tok = format!("{{{{{}}}}}", section_token("PROJECT", slot));
+        for pkg in &all {
+            let unused = unused_slots(&all, pkg).expect("scope resolves");
             assert!(
-                raw.iter().any(|doc| doc.contains(&tok)),
-                "no master uses {tok}"
+                unused.is_empty(),
+                "{}: no procedure uses {unused:?}",
+                pkg.name
             );
         }
     }
@@ -627,43 +683,10 @@ pub(crate) mod tests {
         assert_eq!(expand_project("- {{PROJECT_X}}", &values), "- one\n  two");
     }
 
-    /// Every known project resolves every document, its sections spliced in.
     #[test]
-    fn every_project_resolves_every_document() {
-        for (project, _) in PROJECT_FILES {
-            for master in [
-                crate::RESOLVE_SPEC,
-                crate::RESOLVE_WAVES,
-                crate::RESOLVE_SPAR,
-                crate::RESOLVE_SWARM,
-                crate::SPAR,
-            ] {
-                resolve(master, project, &[]).expect("resolves");
-            }
-            for (_, mode) in modes() {
-                resolve(crate::HUNT, project, &mode).expect("resolves");
-            }
-        }
-    }
-
-    fn emit(master: &str, extra: &[(String, String)]) -> String {
-        resolve(master, "orchestrate", extra).expect("master should fully resolve")
-    }
-
-    /// An embedded master must carry no token the map does not fill, and must
-    /// emit plain ascii.
-    fn assert_resolves(master: &str) {
-        assert_resolves_with(master, &[]);
-    }
-
-    fn assert_resolves_with(master: &str, extra: &[(String, String)]) {
-        let out = emit(master, extra);
-        assert!(!out.contains("Project variables"));
-        // Output is pure ascii: no escapes, and no gremlin characters (em-dash,
-        // smart quotes) that a hand edit to a master could smuggle in.
-        assert!(!out.contains('\x1b'), "output must carry no ANSI escapes");
-        if let Some(ch) = out.chars().find(|c| !c.is_ascii()) {
-            panic!("non-ascii character in emitted document: {ch:?}");
-        }
+    fn a_mode_is_required_exactly_where_there_are_modes() {
+        assert!(emit_for("hunt", None, "orchestrate").is_err());
+        assert!(emit_for("spar", Some("defect"), "orchestrate").is_err());
+        assert!(emit_for("hunt", Some("nope"), "orchestrate").is_err());
     }
 }
