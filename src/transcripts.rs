@@ -14,6 +14,15 @@
 // hrafnar prints `--- <harness> ---` and then `session: <ID>` above every run's
 // response. Those two lines inside a transcript's messages are how a spar
 // partner is found; `hrafnar sessions <ID>` then gives its transcript path.
+// The main session's own transcript, `<project slug>/<session>.jsonl`, is
+// scanned too, so a session that ran hrafnar itself - one hrafnar launched, say,
+// with no subagents of its own - lists those runs. Runs a subagent already
+// accounts for are not repeated under the main session, whose transcript sees
+// them again in the subagent's report.
+//
+// Parsing message text is a stopgap: a steered agent can print a forged header
+// and session line, and this attributes it. Once hrafnar records the parent of
+// each nested run, walking those records replaces the text scan.
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -66,8 +75,11 @@ pub fn parse(args: &[&str]) -> Result<Query> {
 }
 
 /// One subagent, as its meta file and transcript describe it.
+#[derive(Debug)]
 struct Agent {
     handle: String,
+    /// The main session's own transcript rather than a subagent's.
+    is_main: bool,
     transcript: PathBuf,
     description: String,
     model: Option<String>,
@@ -79,10 +91,66 @@ struct Agent {
 }
 
 pub fn run(query: &Query) -> Result<()> {
-    let dir = session_dir(&query.session)?.join("subagents");
+    let agents = collect(&claude_dir()?.join("projects"), query)?;
+    if query.grep.is_none() {
+        for agent in &agents {
+            print_agent(agent);
+        }
+    }
+    Ok(())
+}
+
+/// The main session and its subagents under `projects`, scanned and sorted by
+/// start; with a grep, hits are printed during the scan.
+fn collect(projects: &Path, query: &Query) -> Result<Vec<Agent>> {
+    let found = locate(projects, &query.session)?;
     let mut agents = Vec::new();
-    for (handle, transcript) in transcripts_in(&dir)? {
-        let Some((description, model, finished)) = read_meta(&dir, &handle)? else {
+    if let Some(dir) = &found.subagents {
+        agents = subagents(dir, query)?;
+        for agent in &mut agents {
+            scan(agent, query.grep.as_deref())?;
+        }
+    }
+    // The main session carries no launch description, so an item filter never
+    // selects it.
+    if let (Some(transcript), true) = (&found.main, query.items.is_empty()) {
+        let mut main = Agent {
+            handle: "main".to_string(),
+            is_main: true,
+            transcript: transcript.clone(),
+            description: format!("session {}", query.session),
+            model: None,
+            finished: false,
+            start: None,
+            end: None,
+            unreadable: 0,
+            sessions: Vec::new(),
+        };
+        scan(&mut main, query.grep.as_deref())?;
+        main.sessions
+            .retain(|s| !agents.iter().any(|a| a.sessions.contains(s)));
+        if !main.sessions.is_empty() || query.grep.is_some() {
+            agents.push(main);
+        }
+    }
+    if agents.is_empty() {
+        if query.items.is_empty() {
+            bail!(
+                "session {} has no subagents and ran no hrafnar session",
+                query.session
+            );
+        }
+        bail!("no subagent of session {} matches", query.session);
+    }
+    agents.sort_by(|a, b| a.start.cmp(&b.start));
+    Ok(agents)
+}
+
+/// Every subagent in `dir` with a meta file, narrowed to `query.items`.
+fn subagents(dir: &Path, query: &Query) -> Result<Vec<Agent>> {
+    let mut agents = Vec::new();
+    for (handle, transcript) in transcripts_in(dir)? {
+        let Some((description, model, finished)) = read_meta(dir, &handle)? else {
             continue;
         };
         if !query.items.is_empty() && !names_an_item(&description, &query.items) {
@@ -90,6 +158,7 @@ pub fn run(query: &Query) -> Result<()> {
         }
         agents.push(Agent {
             handle,
+            is_main: false,
             transcript,
             description,
             model,
@@ -100,19 +169,7 @@ pub fn run(query: &Query) -> Result<()> {
             sessions: Vec::new(),
         });
     }
-    if agents.is_empty() {
-        bail!("no subagent of session {} matches", query.session);
-    }
-    for agent in &mut agents {
-        scan(agent, query.grep.as_deref())?;
-    }
-    if query.grep.is_none() {
-        agents.sort_by(|a, b| a.start.cmp(&b.start));
-        for agent in &agents {
-            print_agent(agent);
-        }
-    }
-    Ok(())
+    Ok(agents)
 }
 
 fn claude_dir() -> Result<PathBuf> {
@@ -123,30 +180,42 @@ fn claude_dir() -> Result<PathBuf> {
     Ok(PathBuf::from(home).join(".claude"))
 }
 
-/// The session's directory, found under whichever project holds it, so the
+/// Where a session's transcripts live: its own, and its subagents' directory.
+/// At least one is present.
+struct Located {
+    main: Option<PathBuf>,
+    subagents: Option<PathBuf>,
+}
+
+/// The session's transcripts, found under whichever project holds them, so the
 /// caller need not know the harness's project slug.
-fn session_dir(session: &str) -> Result<PathBuf> {
+fn locate(projects: &Path, session: &str) -> Result<Located> {
     if session.is_empty() || session.contains(['/', '\\']) || session.starts_with('.') {
         bail!("transcripts: `{session}` is not a session ID");
     }
-    let projects = claude_dir()?.join("projects");
     let mut found = Vec::new();
     let entries =
-        fs::read_dir(&projects).with_context(|| format!("reading {}", projects.display()))?;
+        fs::read_dir(projects).with_context(|| format!("reading {}", projects.display()))?;
     for entry in entries {
-        let dir = entry?.path().join(session);
-        if dir.join("subagents").is_dir() {
-            found.push(dir);
+        let project = entry?.path();
+        let main = project.join(format!("{session}.jsonl"));
+        let subagents = project.join(session).join("subagents");
+        let located = Located {
+            main: main.is_file().then_some(main),
+            subagents: subagents.is_dir().then_some(subagents),
+        };
+        if located.main.is_some() || located.subagents.is_some() {
+            found.push((project, located));
         }
     }
-    match found.len() {
-        0 => bail!(
-            "no session {session} with subagents under {}",
-            projects.display()
-        ),
-        1 => Ok(found.remove(0)),
-        _ => bail!("session {session} found under several projects: {found:?}"),
+    if found.len() > 1 {
+        let projects: Vec<_> = found.iter().map(|(p, _)| p).collect();
+        bail!("session {session} found under several projects: {projects:?}");
     }
+    let Some((_, located)) = found.pop() else {
+        bail!("no session {session} under {}", projects.display());
+    };
+    Ok(located)
 }
 
 /// Every `agent-<handle>.jsonl` in `dir`, by handle.
@@ -325,17 +394,20 @@ fn ceil_boundary(text: &str, i: usize) -> usize {
 }
 
 fn print_agent(agent: &Agent) {
-    let state = if agent.finished {
-        "finished"
-    } else {
-        "running, or not yet recorded as finished"
-    };
     println!("{}  {}", agent.handle, agent.description);
-    println!("  state: {state}");
-    println!(
-        "  model: {}",
-        agent.model.as_deref().unwrap_or("not recorded")
-    );
+    // The main session has no meta file, so no state or model to report.
+    if !agent.is_main {
+        let state = if agent.finished {
+            "finished"
+        } else {
+            "running, or not yet recorded as finished"
+        };
+        println!("  state: {state}");
+        println!(
+            "  model: {}",
+            agent.model.as_deref().unwrap_or("not recorded")
+        );
+    }
     println!(
         "  time: {} .. {}",
         agent.start.as_deref().unwrap_or("?"),
@@ -395,6 +467,110 @@ mod tests {
         );
         hrafnar_sessions("--- claude ---\nsession: <ID>\n", &mut out);
         assert_eq!(out, vec![("codex".to_string(), "01a2-ff".to_string())]);
+    }
+
+    /// A fresh `projects` directory under the target dir, one per test.
+    fn fixture(name: &str) -> PathBuf {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target/test-fixtures/transcripts")
+            .join(name);
+        if dir.exists() {
+            fs::remove_dir_all(&dir).expect("clearing fixture");
+        }
+        fs::create_dir_all(dir.join("proj")).expect("creating fixture");
+        dir
+    }
+
+    /// One JSONL record whose message text is `text`.
+    fn record(ts: &str, text: &str) -> String {
+        let r = serde_json::json!({
+            "timestamp": ts,
+            "message": {"role": "user", "content": [{"type": "text", "text": text}]},
+        });
+        format!("{r}\n")
+    }
+
+    fn write(path: &Path, text: &str) {
+        fs::create_dir_all(path.parent().expect("has parent")).expect("mkdir");
+        fs::write(path, text).expect("write");
+    }
+
+    fn query(session: &str, items: &[&str]) -> Query {
+        Query {
+            session: session.into(),
+            items: items.iter().map(ToString::to_string).collect(),
+            grep: None,
+        }
+    }
+
+    fn sessions(agent: &Agent) -> Vec<&str> {
+        agent.sessions.iter().map(|(_, id)| id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_session_without_subagents_lists_its_own_hrafnar_runs() {
+        let projects = fixture("main-only");
+        write(
+            &projects.join("proj/s1.jsonl"),
+            &record("t1", "--- codex ---\nsession: nested-1\n"),
+        );
+        let agents = collect(&projects, &query("s1", &[])).expect("collects");
+        assert_eq!(agents.len(), 1);
+        assert!(agents[0].is_main);
+        assert_eq!(sessions(&agents[0]), vec!["nested-1"]);
+    }
+
+    #[test]
+    fn a_session_with_neither_fails_clearly() {
+        let projects = fixture("neither");
+        write(
+            &projects.join("proj/s1.jsonl"),
+            &record("t1", "nothing here"),
+        );
+        let err = collect(&projects, &query("s1", &[])).expect_err("nothing to list");
+        assert!(err.to_string().contains("no subagents"), "{err}");
+        let err = collect(&projects, &query("absent", &[])).expect_err("no session");
+        assert!(err.to_string().contains("no session absent"), "{err}");
+    }
+
+    #[test]
+    fn main_does_not_repeat_a_subagents_runs() {
+        let projects = fixture("both");
+        let sub = projects.join("proj/s1/subagents");
+        write(
+            &sub.join("agent-a1.jsonl"),
+            &record("t2", "--- codex ---\nsession: by-agent\n"),
+        );
+        write(
+            &sub.join("agent-a1.meta.json"),
+            r#"{"description": "Fix BUG-1"}"#,
+        );
+        write(
+            &projects.join("proj/s1.jsonl"),
+            &format!(
+                "{}{}",
+                record("t1", "--- claude ---\nsession: by-main\n"),
+                record("t3", "report:\n--- codex ---\nsession: by-agent\n"),
+            ),
+        );
+        let agents = collect(&projects, &query("s1", &[])).expect("collects");
+        assert_eq!(agents.len(), 2);
+        assert!(agents[0].is_main, "sorted by start");
+        assert_eq!(sessions(&agents[0]), vec!["by-main"]);
+        assert_eq!(sessions(&agents[1]), vec!["by-agent"]);
+        let agents = collect(&projects, &query("s1", &["BUG-1"])).expect("collects");
+        assert_eq!(agents.len(), 1, "an item filter leaves main out");
+        assert!(!agents[0].is_main);
+    }
+
+    #[test]
+    fn a_meta_file_without_a_description_fails() {
+        let projects = fixture("bad-meta");
+        let sub = projects.join("proj/s1/subagents");
+        write(&sub.join("agent-a1.jsonl"), &record("t1", "hi"));
+        write(&sub.join("agent-a1.meta.json"), r#"{"model": "x"}"#);
+        let err = collect(&projects, &query("s1", &[])).expect_err("no description");
+        assert!(err.to_string().contains("description"), "{err}");
     }
 
     #[test]
