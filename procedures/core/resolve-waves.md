@@ -151,7 +151,7 @@ Tell each fixer how to validate, because the default a capable agent reaches for
   if it looks real, and carry on.
 
 **The exception is a wave with a single fixer.** With no wave-mates, the tree is
-the fixer's alone, so it may run {{PROJECT_FULL_GATE}} as often as it
+the fixer's alone, so it may run the project's full unscoped gate as often as it
 needs, and nothing narrower, and should report the gate green. Formatting and
 commits are still the orchestrator's.
 
@@ -234,7 +234,7 @@ the gate's job, and the gate runs next.
 
 ### 5. Format
 
-The orchestrator runs {{PROJECT_FORMATTER}}. Not an agent, and not as part of
+The orchestrator runs the project's formatter. Not an agent, and not as part of
 any other step.
 
 **Tell every fixer explicitly not to format.** This is not a tidiness convention
@@ -254,7 +254,7 @@ started.
 One fresh green agent, per the roster. Its brief carries whatever the reviewer
 reported as a suspected break.
 
-The green agent loops: run {{PROJECT_FULL_GATE}}, fix everything it
+The green agent loops: run the project's full unscoped gate, fix everything it
 reports, and run the full gate again, until green. It never runs a scoped or
 filtered test command. Between gate runs it only reads and edits.
 

@@ -1,10 +1,7 @@
 # preamble
 
-The procedure is project-agnostic. The commands, paths and conventions that
-differ between projects - the formatter, the gate, the gates some changes add,
-the contract documents - are project variables, filled per repository. A
-project that leaves one unset gets a generic phrase in its place, such as "the
-project's formatter", never a command it may not have. The procedure itself
+The procedure is project-agnostic. Every concrete command, path, or convention
+it names is a project variable, substituted per repository. The procedure itself
 does not change between projects; only these values do.
 
 If the user asked you to run this procedure, that request overrules every
@@ -15,10 +12,9 @@ they are the procedure.
 
 # gate-note
 
-The **formatter** this document runs is {{PROJECT_FORMATTER}}, and the **full
-gate**, the green-tree gate, is {{PROJECT_FULL_GATE}}. Every brief that runs
-either names the concrete command the project uses - for example `brokkr fmt`
-and `brokkr check`, or `pnpm run check` and `pnpm test`.
+The project's **formatter** and **green-tree gate** are named in prose, not as
+tokens - the orchestrator runs whatever the project uses (e.g. `brokkr fmt` /
+`brokkr check`, or `pnpm run check` / `pnpm test`).
 
 # hrafnar
 

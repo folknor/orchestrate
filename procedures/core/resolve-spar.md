@@ -31,8 +31,8 @@ the rewrites, and the items whose fix is a decision before it is an edit.
 |---|---|---|
 | Orchestrator | Main session | The orchestrator watch and the scope-creep removals. Picks the items, writes the briefs, confirms each landing |
 | Scout | One fresh agent per item, background | Nothing. Reads the tree, its history and bz, and writes its own report |
-| Implementer | One fresh agent per pick, whatever items it groups, background | Anything `orchestrate spar` allows, and owns the item's source edits, its bz writes and its commit |
-| Link implementer | One fresh agent per mechanical link of a chain, or per pick of items easy and mechanical on their face, background | Anything it needs to build its work. Owns a link's edits and the design document's plan, or its mechanical items' edits, bz writes and commit |
+| Implementer | One fresh agent per item, background | Anything `orchestrate spar` allows, and owns the item's source edits, its bz writes and its commit |
+| Link implementer | One fresh agent per mechanical link of a chain, or per item easy and mechanical on its face, background | Anything it needs to build its work. Owns a link's edits and the design document's plan, or a mechanical item's edits, bz writes and commit |
 | Spar partner | A codex session the implementer launches and argues with | Nothing. Reads the tree and argues |
 | Green agent | One fresh agent per item that needs one, background | The full gate, repeatedly, until green, and the commit of what it fixed |
 | Accountant | One fresh agent per accounting window, background | `orchestrate transcripts <session>` and reads. Judges every scout lateral and files the ones nobody filed, deletes the scout reports it has accounted for, and writes its own report |
@@ -123,14 +123,13 @@ full.
 
 ### 1. Pick
 
-Pick the next item per Selection rules, grouped as the orchestrator sees fit
-(see Items per implementer is the orchestrator's grouping), and screen it for
-scope creep (see below).
+Pick the next item per Selection rules, and screen it for scope creep (see
+below).
 
 An item the orchestrator judges, on its face, easy and mechanical - its fix
 stated or obvious, no decision in it - skips steps 2 and 3 and goes straight to
-a fresh link implementer, per the roster, with no scout. A link implementer may
-take a batch of such items at once. Its brief carries each item by its source, What a link implementer is told, and What the implementer
+a fresh link implementer, per the roster, with no scout. Its brief carries the
+item by its source, What a link implementer is told, and What the implementer
 owns, both verbatim; there is no design document, so the item's own text is
 what it builds against, and the decisions it may make or hand back are the
 item's. It lands the item as an implementer would, and step 4 confirms it the
@@ -182,11 +181,6 @@ Where the implementer runs through `hrafnar`:
 
 {{SHARED_LAUNCH}}
 
-Hand it no second item mid-run. The spar procedure allows for items arriving
-underway, but every pick here gets a fresh implementer, whatever items it
-groups, and one that has already argued its way through a pick carries those
-positions into the next.
-
 ### 4. Confirm the landing
 
 An implementer whose report makes its item a chain, and every link after it,
@@ -194,38 +188,28 @@ is not confirmed here: the chain runs on to its green agent per A chain, and
 only that agent's commit is confirmed like an item's.
 
 When the implementer reports, confirm that its commit is on the main branch and
-that the report states {{PROJECT_FULL_GATE}} green after its last
+that the report states the project's full unscoped gate green after its last
 edit of any kind. The implementer ran that gate alone in the tree, so the
 orchestrator does not re-run it. The scout's report stays where it is: the
 accountant reads it and deletes it (see The accounting).
 
 An item whose report has no commit is not done. Launch a fresh implementer on
 the same item, with what the report says about where it stopped in the brief.
-The scout's report stays for it; there is no second scout. Where the stopped
-implementer left changes in the tree, the brief says they are its draft: the
-fresh implementer judges them like any other evidence and keeps or reverts
-each, rather than committing them as found.
-
-An implementer that stopped on a drift verdict under the spar procedure has
-stopped, not landed, whatever it left in the tree. Its item is handled like any
-other with no commit: a fresh implementer on the same item, with the report's
-account of the request, the argument and where it left the request in the
-brief. Where that account says the request itself is in question rather than
-the work, the orchestrator takes it to the user before relaunching, and the
-ruling goes in the ledger.
+The scout's report stays for it; there is no second scout.
 
 An item whose commit is in but whose report hedges on the gate - a scoped check
 as its final word, or a full run followed by a later edit, however small - goes
 to a fresh green agent, per the roster, rather than to a fresh implementer: the
 gate is the only open question, and a cold implementer would spend hours
 re-establishing a commit that is almost certainly sound. Its brief names the
-commit and what the report says about the gate. It loops: run {{PROJECT_FULL_GATE}}, fix everything it reports, and run the
-full gate again, until green, never a scoped or filtered command. Then, if it
-changed anything, it runs {{PROJECT_FORMATTER}} and lands its fixes in one commit of their own,
+commit and what the report says about the gate. It loops: run the project's
+full unscoped gate, fix everything it reports, and run the full gate again,
+until green, never a scoped or filtered command. Then, if it changed anything,
+it runs the project's formatter and lands its fixes in one commit of their own,
 on the main branch, with any lockfile that changed. A gate failure whose fix
 would reach into the item's design is not its to make: it stops uncommitted and
 reports, and the item goes to a fresh implementer with that report in the
-brief, and its leftover changes as a draft, as above.
+brief.
 
 Append to the rulings ledger what the report says landed, by commit, what it
 reinterpreted, and what it ruled. Then queue what the report surfaced (see
@@ -335,11 +319,8 @@ commit, like the scope-creep removals.
 
 **The closing accounting.** When the session ends, an accountant runs over every
 report still on disk, whatever the window holds. Its filings have no implementer
-to ride with, and neither have the orchestrator's own filings since the last
-implementer's commit, so its brief also tells it to run {{PROJECT_FORMATTER}} and
-{{PROJECT_FULL_GATE}}, and to commit every one of them in one commit of their own, on the main
-branch, even when it filed nothing itself. The closing report names anything
-still uncommitted after that commit, and why. A
+to ride with, so its brief also tells it to run the project's formatter and full
+gate, and to commit them in one commit of their own, on the main branch. A
 report left behind because its item has no commit is listed in the closing
 report as unaccounted.
 
@@ -357,11 +338,7 @@ on it, and worked like them:
 Either one reaches the queue as the entry its agent filed or rewrote, so it has
 a source to be read at and closed at like any other item. A report that names a
 residual or a lateral it did not file has the orchestrator file it, per the
-closing rules, from the report's own words, before queueing it. An entry the
-orchestrator files in `notes/` rides in the next implementer's commit, which
-takes the whole tree, like the scope-creep removals. One filed after the last
-implementer's commit rides in the closing accountant's commit instead (see The
-accounting).
+closing rules, from the report's own words, before queueing it.
 
 Sensible is judged on the entry's face, as Selection rules judge every item,
 and the scope-creep screen applies to it at step 1 like any other. Left out:
@@ -419,9 +396,9 @@ whole tree.
   links in a row - the next link is a fresh implementer under `orchestrate
   spar`, not a link implementer. It settles the question, amends the design
   document, and builds its share; mechanical links resume after it.
-- **Link N+1 is the green agent, and it closes the chain.** It loops
-  {{PROJECT_FULL_GATE}} until green, fixing whatever it reports, deletes the
-  design document, runs {{PROJECT_FORMATTER}}, and commits whatever is uncommitted, on the
+- **Link N+1 is the green agent, and it closes the chain.** It loops the full
+  unscoped gate until green, fixing whatever it reports, deletes the design
+  document, runs the formatter, and commits whatever is uncommitted, on the
   main branch, with any lockfile that changed. Then it closes the item at its
   source. A gate failure whose fix reaches into the design is not its to make:
   it stops uncommitted, and the next link is a spar implementer with its report
@@ -495,8 +472,9 @@ originally made.
 
 {{SHARED_FINDING_DISCIPLINE}}
 
-**The commit.** It runs {{PROJECT_FORMATTER}}, then {{PROJECT_FULL_GATE}}, and
-nothing narrower as the final word, until green. The final gate runs after the last edit of any kind - a comment or a
+**The commit.** It runs the project's formatter (e.g. `brokkr fmt`), then the
+project's full unscoped gate, and nothing narrower as the final word, until
+green. The final gate runs after the last edit of any kind - a comment or a
 document touched after a green run means running it again.
 
 {{PROJECT_GATE}}
@@ -504,11 +482,9 @@ document touched after a green run means running it again.
 Then one commit for the item, on the main branch, with a substantive message:
 the code, the source edits, any contract document it corrected under the spar
 procedure, any lockfile that changed, whoever changed it, and whatever else is
-in the tree, the orchestrator's scope-creep removals and filings included. A red tree is
+in the tree, the orchestrator's scope-creep removals included. A red tree is
 never committed: if it cannot get the gate green, it stops uncommitted and says
-where it stands. A drift verdict under the spar procedure ends the work the same
-way: it stops uncommitted, and its report is the one that procedure asks for -
-what the request was, where the argument went, and where it left the request.
+where it stands.
 
 **bz.** It starts from the tickets the scout inventoried, and searches bz again
 before filing anything. Its bz writes follow the closing rules above, after the

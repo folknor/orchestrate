@@ -10,17 +10,8 @@ In this project the inventory also covers:
 - **Corpus probes.** Which probes under `corpus/` exercise the footprint, by
   probe id, each with its disposition in `corpus/registry/pins.toml`.
 
-The report ends with a plain yes or no: does an existing record (verdict
-evidence, a corpus probe's tvr record, a committed export or corpus feed)
-already answer the TradingView question the item turns on? Yes names the record
-and what it answers; no names where the scout searched. The implementer starts
-from that answer, and no capture is taken for something a record already
-settles.
-
 # gate
 
 A change that reaches the backtest path, the corpus harness, data loading or
-chart-bar admission also runs
-`brokkr run --profile corpus --with corpus-harness corpus -- run --all`, and
-every probe must hold its pin. `--profile corpus` is required: the run records
-the corpus profile whatever was built. Whoever runs the gate judges whether a change reaches them.
+chart-bar admission also runs `brokkr corpus --all`, and every probe must hold
+its pin. Whoever runs the gate judges whether a change reaches them.

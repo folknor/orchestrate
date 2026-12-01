@@ -45,20 +45,6 @@ how it deviated from the plan, and what remains.
 - `resolve-spec.md` never carried the shared gate note that the bug list below
   attributed to it.
 
-## Remaining steps
-
-The orchestrator runs `brokkr check` and commits after each step; agents never
-run `brokkr`.
-
-- In parallel:
-  - **S7** docs: `AGENTS.md`, `reference/packages.md`, `reference/INVENTORY.md`.
-  - **S8** overlay content: #13 piners gate command, #20 mogwai overlay, #19
-    pbfhogg instances, and #7 comment 1 (piners overlay content).
-  - **S9** #19 slots in core masters: formatter, gate-command, measure and
-    verify wording, and fix the false preamble claim.
-- **S10** (after S9): wording items #21 (`spar.md`), #18 and #12
-  (`resolve-spar.md` plus `shared.md` item-closing).
-
 ## Known bugs and smells still open
 
 - `shared.md`'s preamble says every concrete command, path or convention is a
@@ -66,7 +52,7 @@ run `brokkr`.
   `reference/technical-implementation-spec.md` (`resolve-spec.md`), `brokkr fmt`
   examples (`resolve-spec.md`, `resolve-spar.md`, `shared.md`'s own gate note),
   and a whole passage on the brokkr lock (`resolve-spec.md` only). `shared.md`'s
-  gate note contradicts the preamble directly. S9 addresses this.
+  gate note contradicts the preamble directly.
 - `expand_project`'s empty-value handling only drops a line the token has to
   itself; an empty token sharing a line is replaced inline, so one at the end of
   a line after a space would leave trailing whitespace. Latent.

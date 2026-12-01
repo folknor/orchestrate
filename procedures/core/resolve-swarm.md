@@ -84,8 +84,8 @@ alone in the tree. Here no agent is alone, so landing works like this:
   is a waiting item. Its paths join the exclusion list of every later brief
   until it lands.
 - **Waiting items land when the tree settles.** Once the work in flight has
-  reported, the orchestrator runs {{PROJECT_FORMATTER}} and
-  {{PROJECT_FULL_GATE}} once, and if it is green, commits each waiting item by its own paths, one
+  reported, the orchestrator runs the project's formatter and its full unscoped
+  gate once, and if it is green, commits each waiting item by its own paths, one
   commit per item, with the message its report supports. A red gate there is
   traced to its item by the paths it names, and that item goes to a fresh green
   agent with the gate output in its brief.
