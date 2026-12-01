@@ -24,6 +24,17 @@
 // that bundled one entirely. An overlay fills only slots declared by the
 // package it extends, that package must be loaded, and two overlays of one
 // project setting the same slot is an error.
+//
+// Every base's `uses` must name a loaded package, no base may declare a slot
+// none of its procedures reads, and every procedure of an installed base, in
+// every mode, must resolve on its slot defaults to ascii without ESC. Bundled
+// bases are held to that by the test suite instead, so loading does not pay to
+// resolve them on every run.
+//
+// `check` and `install` validate a package through the same code: a base
+// candidate is loaded as if installed, in place of any installed base of its
+// name, and an overlay candidate is checked against the loaded bases in place
+// of any installed overlay of its name in its project's folder.
 
 use crate::package::{self, Kind, Package, Procedure};
 use crate::template;
@@ -33,15 +44,38 @@ use std::path::{Component, Path, PathBuf};
 /// The base package the bundled project files extend.
 const BUNDLED_OVERLAY_EXTENDS: &str = "core";
 
+/// The project name procedures are resolved for when a base is checked on its
+/// slot defaults alone.
+const CHECK_PROJECT: &str = "project";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layer {
     Bundled,
     Installed,
 }
 
+impl Layer {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Bundled => "bundled",
+            Self::Installed => "installed",
+        }
+    }
+}
+
+/// An overlay with where it came from.
+#[derive(Debug)]
+pub struct Overlay {
+    pub package: Package,
+    pub layer: Layer,
+    pub origin: String,
+}
+
 #[derive(Debug)]
 pub struct Registry {
-    root: PathBuf,
+    /// The data root; `None` when it cannot be determined, which leaves the
+    /// bundled packages alone.
+    root: Option<PathBuf>,
     /// Every base package, bundled first, in load order.
     bases: Vec<Package>,
     /// Parallel to `bases`: where each came from, for errors.
@@ -55,8 +89,27 @@ pub struct Registry {
 impl Registry {
     /// The bundled packages, then every base package installed under `root`.
     pub fn load(root: &Path) -> Result<Self> {
+        Self::build(Some(root), None)
+    }
+
+    /// The bundled packages alone, for when the data root cannot be
+    /// determined: enough to parse arguments and print help.
+    pub fn bundled_only() -> Result<Self> {
+        Self::build(None, None)
+    }
+
+    /// The registry as it would load were base package `candidate` installed
+    /// under `root`, replacing any installed base of the same name.
+    pub fn with_candidate(root: &Path, candidate: Package, origin: String) -> Result<Self> {
+        if !matches!(candidate.kind, Kind::Base) {
+            bail!("{origin}: not a base package");
+        }
+        Self::build(Some(root), Some((candidate, origin)))
+    }
+
+    fn build(root: Option<&Path>, candidate: Option<(Package, String)>) -> Result<Self> {
         let mut reg = Self {
-            root: root.to_path_buf(),
+            root: root.map(Path::to_path_buf),
             bases: Vec::new(),
             origins: Vec::new(),
             commands: Vec::new(),
@@ -65,24 +118,86 @@ impl Registry {
             let origin = format!("procedures/{}", pkg.name);
             reg.add_base(pkg, Layer::Bundled, origin)?;
         }
-        for (path, stem) in package_entries(root, true)? {
-            let pkg = read_named(&path, &stem)?;
-            if !matches!(pkg.kind, Kind::Base) {
-                bail!(
-                    "{}: an overlay belongs under {}",
-                    path.display(),
-                    root.join("projects").join("<project>").display()
-                );
+        if let Some(root) = root {
+            for (path, stem) in package_entries(root, true)? {
+                if candidate.as_ref().is_some_and(|(c, _)| c.name == stem) {
+                    continue;
+                }
+                let pkg = read_named(&path, &stem)?;
+                if !matches!(pkg.kind, Kind::Base) {
+                    bail!(
+                        "{}: an overlay belongs under {}",
+                        path.display(),
+                        root.join("projects").join("<project>").display()
+                    );
+                }
+                reg.add_base(pkg, Layer::Installed, path.display().to_string())?;
             }
-            reg.add_base(pkg, Layer::Installed, path.display().to_string())?;
         }
-        for (pkg, (_, origin)) in reg.bases.iter().zip(&reg.origins) {
-            let unused = template::unused_slots(&reg.bases, pkg).context(origin.clone())?;
+        if let Some((pkg, origin)) = candidate {
+            reg.add_base(pkg, Layer::Installed, origin)?;
+        }
+        reg.validate_bases()?;
+        Ok(reg)
+    }
+
+    /// The checks that need every base loaded: dependencies, unused slots,
+    /// and that every installed procedure resolves.
+    fn validate_bases(&self) -> Result<()> {
+        for (pkg, (_, origin)) in self.bases.iter().zip(&self.origins) {
+            for used in &pkg.uses {
+                if !self.bases.iter().any(|b| b.name == *used) {
+                    bail!(
+                        "{origin}: package `{}` uses `{used}`, which is not loaded: \
+                         install `{used}` first",
+                        pkg.name
+                    );
+                }
+            }
+        }
+        for (pkg, (layer, origin)) in self.bases.iter().zip(&self.origins) {
+            let unused = template::unused_slots(&self.bases, pkg).context(origin.clone())?;
             if !unused.is_empty() {
                 bail!("{origin}: no procedure uses slots {unused:?}");
             }
+            if *layer == Layer::Installed {
+                resolve_all(&self.bases, &[], pkg, CHECK_PROJECT).context(origin.clone())?;
+            }
         }
-        Ok(reg)
+        Ok(())
+    }
+
+    /// Where each base came from, parallel to `packages()`.
+    pub fn origins(&self) -> &[(Layer, String)] {
+        &self.origins
+    }
+
+    /// Check overlay `candidate` as if installed in its project's folder,
+    /// replacing any installed overlay of the same name there: it extends a
+    /// loaded base, its values are slots of that base, it sets no slot another
+    /// installed overlay of the project sets, and every procedure its values
+    /// reach resolves with them.
+    pub fn check_overlay(&self, candidate: Package, origin: &str) -> Result<()> {
+        let Kind::Overlay { project, extends } = &candidate.kind else {
+            bail!("{origin}: not an overlay");
+        };
+        let project = project.clone();
+        let extends = extends.clone();
+        let mut found: Vec<(Package, String)> = self
+            .installed_overlays(&project)?
+            .into_iter()
+            .filter(|(p, _)| p.name != candidate.name)
+            .collect();
+        found.push((candidate, origin.to_string()));
+        check_overlays(&self.bases, &found)?;
+        let overlays: Vec<Package> = found.into_iter().map(|(p, _)| p).collect();
+        for pkg in &self.bases {
+            if pkg.name == extends || pkg.uses.contains(&extends) {
+                resolve_all(&self.bases, &overlays, pkg, &project)
+                    .with_context(|| format!("{origin}: resolving `{}`", pkg.name))?;
+            }
+        }
+        Ok(())
     }
 
     fn add_base(&mut self, pkg: Package, layer: Layer, origin: String) -> Result<()> {
@@ -170,14 +285,44 @@ impl Registry {
     /// The overlays of `project`: those installed under its folder, else the
     /// bundled project file, else none. Each is checked against the bases.
     pub fn overlays_for(&self, project: &str) -> Result<Vec<Package>> {
-        let dir = self.root.join("projects");
+        Ok(self
+            .overlays_with_origins(project)?
+            .into_iter()
+            .map(|o| o.package)
+            .collect())
+    }
+
+    /// `overlays_for`, with each overlay's layer and origin.
+    pub fn overlays_with_origins(&self, project: &str) -> Result<Vec<Overlay>> {
+        let found = self.installed_overlays(project)?;
+        if found.is_empty() {
+            return bundled_overlays_with_origins(&self.bases, project);
+        }
+        check_overlays(&self.bases, &found)?;
+        Ok(found
+            .into_iter()
+            .map(|(package, origin)| Overlay {
+                package,
+                layer: Layer::Installed,
+                origin,
+            })
+            .collect())
+    }
+
+    /// The overlays installed in `project`'s folder, read and placed but not
+    /// yet checked against the bases; none without a data root.
+    fn installed_overlays(&self, project: &str) -> Result<Vec<(Package, String)>> {
+        let folder = folder_name(project)?;
+        let Some(root) = &self.root else {
+            return Ok(Vec::new());
+        };
+        let dir = root.join("projects");
         // Every project folder must be a folder, though only ours is read.
         for (path, _) in entries(&dir)? {
             if !path.is_dir() {
                 bail!("{}: stray file, expected a project folder", path.display());
             }
         }
-        let folder = folder_name(project)?;
         let mut found = Vec::new();
         for (path, stem) in package_entries(&dir.join(folder), false)? {
             let pkg = read_named(&path, &stem)?;
@@ -190,22 +335,54 @@ impl Registry {
                 Kind::Base => bail!(
                     "{}: a base package belongs directly under {}",
                     path.display(),
-                    self.root.display()
+                    root.display()
                 ),
             }
             found.push((pkg, path.display().to_string()));
         }
-        if found.is_empty() {
-            return bundled_overlays(&self.bases, project);
-        }
-        check_overlays(&self.bases, &found)?;
-        Ok(found.into_iter().map(|(p, _)| p).collect())
+        Ok(found)
     }
+}
+
+/// Resolve every procedure of `pkg`, in every mode, for `project` through
+/// `overlays`, and hold each document to ascii without ESC.
+fn resolve_all(
+    bases: &[Package],
+    overlays: &[Package],
+    pkg: &Package,
+    project: &str,
+) -> Result<()> {
+    for proc in &pkg.procedures {
+        let modes: Vec<Option<&str>> = match &proc.modes {
+            None => vec![None],
+            Some(m) => m.modes.keys().map(|k| Some(k.as_str())).collect(),
+        };
+        for mode in modes {
+            let shown = match mode {
+                Some(m) => format!("{} {m}", proc.command.join(" ")),
+                None => proc.command.join(" "),
+            };
+            let doc = template::resolve(bases, overlays, pkg, proc, mode, project)
+                .with_context(|| format!("`{shown}` does not resolve"))?;
+            if let Some(c) = doc.chars().find(|c| !c.is_ascii() || *c == '\u{1b}') {
+                bail!("`{shown}` emits {c:?}: documents must be ascii without ESC");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The bundled overlay of `project`, built from its `projects/<name>.md`, and
 /// checked against `bases`; empty when the project has no file.
+#[cfg(test)]
 pub fn bundled_overlays(bases: &[Package], project: &str) -> Result<Vec<Package>> {
+    Ok(bundled_overlays_with_origins(bases, project)?
+        .into_iter()
+        .map(|o| o.package)
+        .collect())
+}
+
+fn bundled_overlays_with_origins(bases: &[Package], project: &str) -> Result<Vec<Overlay>> {
     let Some((_, md)) = crate::embedded::PROJECT_FILES
         .iter()
         .find(|(name, _)| *name == project)
@@ -229,7 +406,14 @@ pub fn bundled_overlays(bases: &[Package], project: &str) -> Result<Vec<Package>
     };
     let found = vec![(pkg, origin)];
     check_overlays(bases, &found)?;
-    Ok(found.into_iter().map(|(p, _)| p).collect())
+    Ok(found
+        .into_iter()
+        .map(|(package, origin)| Overlay {
+            package,
+            layer: Layer::Bundled,
+            origin,
+        })
+        .collect())
 }
 
 /// Each overlay extends a loaded base, fills only that base's slots, and no
@@ -365,7 +549,7 @@ pub(crate) mod tests {
     }
 
     /// Write `files` as an uncompressed tar at `path`.
-    fn write_tar(path: &Path, files: &[(&str, &str)]) {
+    pub(crate) fn write_tar(path: &Path, files: &[(&str, &str)]) {
         std::fs::create_dir_all(path.parent().expect("has parent")).expect("mkdir");
         let mut b = tar::Builder::new(Vec::new());
         for (rel, text) in files {
@@ -668,6 +852,36 @@ pub(crate) mod tests {
         add_base(&root, "lazy", "tidy", "No knob here.");
         let e = load_err(&root);
         assert!(e.contains("lazy") && e.contains("knob"), "{e}");
+    }
+
+    #[test]
+    fn a_missing_dependency_is_named() {
+        let root = fixture_root("missing-uses");
+        let toml = base_toml("needy", "tidy")
+            .replace("kind = \"base\"\n", "kind = \"base\"\nuses = [\"ghost\"]\n");
+        write_dir(
+            &root.join("needy"),
+            &[("package.toml", &toml), ("main.md", "{{PROJECT_KNOB}}")],
+        );
+        let e = load_err(&root);
+        assert!(
+            e.contains("`needy` uses `ghost`") && e.contains("not loaded"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn an_installed_base_must_resolve() {
+        let root = fixture_root("unresolved");
+        add_base(&root, "broken", "tidy", "{{PROJECT_KNOB}} {{STRAY}}");
+        let e = load_err(&root);
+        assert!(e.contains("broken") && e.contains("STRAY"), "{e}");
+    }
+
+    #[test]
+    fn bundled_only_has_no_installed_overlays() {
+        let reg = Registry::bundled_only().expect("loads");
+        assert_eq!(reg.overlays_for("piners").expect("bundled").len(), 1);
     }
 
     #[test]

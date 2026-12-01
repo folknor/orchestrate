@@ -33,7 +33,13 @@
 // The `transcripts` subcommand is the one that reads rather than emits: it lists
 // the subagents a Claude Code session launched and the hrafnar sessions each ran,
 // for the agent that audits a resolve-spar session's scout laterals.
+//
+// `check`, `install` and `list` manage packages under the data root (see
+// `admin.rs`). Help and argument errors do not need the data root: when it
+// cannot be determined the bundled packages alone are parsed against, and only
+// the verbs that need the root fail.
 
+mod admin;
 mod config;
 mod git;
 mod package;
@@ -52,6 +58,7 @@ mod embedded {
 use anyhow::{Result, bail};
 use package::{Package, Procedure};
 use registry::Registry;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// Default flush duration, in seconds, when no SECS is given.
@@ -75,10 +82,29 @@ enum Command<'a> {
     },
     /// List a session's subagents and their hrafnar sessions.
     Transcripts(transcripts::Query),
+    /// Validate the package at this path as if it were installed.
+    Check(PathBuf),
+    /// Check, then install, the package at `path`.
+    Install {
+        path: PathBuf,
+        force: bool,
+    },
+    /// List the packages and the project's overlay.
+    List {
+        project: Option<String>,
+    },
 }
 
 fn main() -> Result<()> {
-    let registry = Registry::load(&xdg::data_root()?)?;
+    let root = xdg::data_root();
+    let registry = match &root {
+        Ok(root) => Registry::load(root)?,
+        Err(_) => Registry::bundled_only()?,
+    };
+    let need_root = || {
+        root.as_deref()
+            .map_err(|e| anyhow::anyhow!("{e:#}: it is where packages are installed"))
+    };
     let args: Vec<String> = std::env::args().skip(1).collect();
     match parse(&registry, &args)? {
         Command::Help => print_help(&registry),
@@ -89,6 +115,7 @@ fn main() -> Result<()> {
             mode,
             project,
         } => {
+            need_root()?;
             let cwd = std::env::current_dir()?;
             let project = config::project_name(&cwd, project.as_deref())?;
             print!(
@@ -97,6 +124,17 @@ fn main() -> Result<()> {
             );
         }
         Command::Transcripts(query) => transcripts::run(&query)?,
+        Command::Check(path) => println!("{}", admin::check(need_root()?, &path)?),
+        Command::Install { path, force } => {
+            let dest = admin::install(need_root()?, &path, force)?;
+            println!("installed {}", dest.display());
+        }
+        Command::List { project } => {
+            need_root()?;
+            let cwd = std::env::current_dir()?;
+            let project = config::project_name(&cwd, project.as_deref());
+            print!("{}", admin::list(&registry, project)?);
+        }
     }
     Ok(())
 }
@@ -115,11 +153,17 @@ fn parse<'a, S: AsRef<str>>(registry: &'a Registry, args: &[S]) -> Result<Comman
     };
     match (args.first().copied(), project.is_some()) {
         (None | Some("-h" | "--help"), _) => Ok(Command::Help),
-        (Some(word @ ("flush" | "transcripts")), true) => {
-            bail!("{PROJECT_FLAG} applies to emitting a procedure, not to {word}")
+        (Some(word @ ("flush" | "transcripts" | "check" | "install")), true) => {
+            bail!("{PROJECT_FLAG} applies to emitting a procedure or to list, not to {word}")
         }
         (Some("flush"), false) => parse_flush(&args[1..]),
         (Some("transcripts"), false) => Ok(Command::Transcripts(transcripts::parse(&args[1..])?)),
+        (Some("check"), false) => match &args[1..] {
+            [path] if !path.starts_with('-') => Ok(Command::Check(PathBuf::from(*path))),
+            _ => bail!("check: expected one argument, the package (a .tar or a directory)"),
+        },
+        (Some("install"), false) => parse_install(&args[1..]),
+        (Some("list"), _) => parse_list(&args[1..], project),
         (Some(_), _) => parse_procedure(registry, args, project),
     }
 }
@@ -199,7 +243,7 @@ fn no_such_command(registry: &Registry, args: &[&str]) -> anyhow::Error {
         .filter(|(_, p)| p.command.len() > depth && p.command[..depth] == args[..depth])
         .map(|(_, p)| p.command[depth].as_str());
     let builtins = if depth == 0 {
-        &["flush", "transcripts"][..]
+        &["flush", "transcripts", "check", "install", "list"][..]
     } else {
         &[]
     };
@@ -229,6 +273,37 @@ fn prose_list(names: &[&str]) -> String {
         Some((last, [])) => (*last).to_string(),
         Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
         None => String::new(),
+    }
+}
+
+/// `<archive|dir> [--force]`, in either order.
+fn parse_install(args: &[&str]) -> Result<Command<'static>> {
+    let mut path = None;
+    let mut force = false;
+    for arg in args {
+        match *arg {
+            "--force" if !force => force = true,
+            a if !a.starts_with('-') && path.is_none() => path = Some(PathBuf::from(a)),
+            a => bail!("install: unexpected argument `{a}` (expected PACKAGE [--force])"),
+        }
+    }
+    let Some(path) = path else {
+        bail!("install: which package? (a .tar or a directory)");
+    };
+    Ok(Command::Install { path, force })
+}
+
+/// `[--project NAME]`, unless the flag already came before `list`.
+fn parse_list(args: &[&str], project: Option<String>) -> Result<Command<'static>> {
+    match (args, project) {
+        ([], project) => Ok(Command::List { project }),
+        ([flag, name], None) if *flag == PROJECT_FLAG && !name.starts_with('-') => {
+            Ok(Command::List {
+                project: Some((*name).to_string()),
+            })
+        }
+        ([flag, ..], Some(_)) if *flag == PROJECT_FLAG => bail!("{PROJECT_FLAG} given twice"),
+        ([other, ..], _) => bail!("list: unexpected argument `{other}`"),
     }
 }
 
@@ -306,9 +381,30 @@ fn help_text(registry: &Registry) -> String {
             "--grep prints each message hit instead.".to_string(),
         ],
     );
+    entry(
+        "check PACKAGE",
+        &[
+            "Validate a package (.tar or directory) as".to_string(),
+            "if installed; prints one line when it passes.".to_string(),
+        ],
+    );
+    entry(
+        "install PACKAGE [--force]",
+        &[
+            "Check, then install a package under the data".to_string(),
+            "root; --force replaces an existing install.".to_string(),
+        ],
+    );
+    entry(
+        "list",
+        &[
+            "List every package, its layer, path, commands".to_string(),
+            "and modes, then this project's overlay.".to_string(),
+        ],
+    );
     out.push_str(
         "\nOPTIONS:\n    -h, --help         Print this help.\n    \
-         --project NAME     Emit for project NAME; before or after the command.\n\n\
+         --project NAME     Emit or list for project NAME; before or after the command.\n\n\
          Emit resolves for --project NAME when given, else the `project` key of the\n\
          nearest brokkr.toml walking up from the working directory, else the name of\n\
          the git origin repository. The documents send the agent to `hrafnar list`\n\
@@ -324,6 +420,7 @@ fn print_help(registry: &Registry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use std::sync::LazyLock;
 
     /// The bundled packages alone: a data root that does not exist, under the
@@ -485,8 +582,48 @@ mod tests {
         parse(&["--project"]).expect_err("no name");
         parse(&["--project", "a", "spar", "--project", "b"]).expect_err("twice");
         parse(&["--project", "a", "flush"]).expect_err("not for flush");
+        parse(&["--project", "a", "check", "x"]).expect_err("not for check");
+        parse(&["--project", "a", "install", "x"]).expect_err("not for install");
+        parse(&["--project", "a", "list", "--project", "b"]).expect_err("twice");
         parse(&["resolve", "--project", "a", "waves"]).expect_err("not between words");
         parse(&["spar", "--project"]).expect_err("trailing flag without a name");
+    }
+
+    #[test]
+    fn package_builtins_parse() {
+        assert!(
+            matches!(parse(&["check", "p.tar"]), Ok(Command::Check(p)) if p == Path::new("p.tar"))
+        );
+        parse(&["check"]).expect_err("no package");
+        parse(&["check", "a", "b"]).expect_err("two packages");
+        assert!(matches!(
+            parse(&["install", "--force", "p"]),
+            Ok(Command::Install { force: true, .. })
+        ));
+        assert!(matches!(
+            parse(&["install", "p"]),
+            Ok(Command::Install { force: false, .. })
+        ));
+        parse(&["install"]).expect_err("no package");
+        parse(&["install", "p", "--force", "--force"]).expect_err("twice");
+        parse(&["install", "p", "q"]).expect_err("two packages");
+        assert!(matches!(
+            parse(&["list"]),
+            Ok(Command::List { project: None })
+        ));
+        assert!(matches!(
+            parse(&["--project", "x", "list"]),
+            Ok(Command::List { project: Some(p) }) if p == "x"
+        ));
+        assert!(matches!(
+            parse(&["list", "--project", "x"]),
+            Ok(Command::List { project: Some(p) }) if p == "x"
+        ));
+        parse(&["list", "extra"]).expect_err("extra");
+        let help = help_text(&REGISTRY);
+        for word in ["check PACKAGE", "install PACKAGE", "list"] {
+            assert!(help.contains(word), "{word}");
+        }
     }
 
     /// A retired name must fail loudly rather than emit whatever now sits

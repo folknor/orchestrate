@@ -39,8 +39,6 @@ pub type Files = BTreeMap<String, String>;
 /// A `# name` section file, in order: (section name, body).
 pub type Sections = Vec<(String, String)>;
 
-// `version` is read only by tests until `list` lands.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
     pub name: String,
@@ -81,7 +79,7 @@ pub struct Procedure {
 
 /// A procedure run in one of several modes, the mode named by the word after
 /// its command. Each mode file's `# name` section fills `{{PREFIX_NAME}}`.
-// `dir` is for `list`, which does not exist yet.
+// Nothing reads `dir` yet; it is kept as the manifest states it.
 #[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Modes {
@@ -93,7 +91,7 @@ pub struct Modes {
     pub modes: BTreeMap<String, Sections>,
 }
 
-// `doc` is for `list`, which does not exist yet.
+// Nothing reads `doc` yet; it is the slot documentation from the manifest.
 #[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Slot {
@@ -390,6 +388,9 @@ pub fn parse(mut files: Files) -> Result<Package> {
         ManifestKind::Overlay => {
             if !m.procedure.is_empty() || !m.slots.is_empty() {
                 bail!("overlay `{name}` declares procedures or slots; those belong to bases");
+            }
+            if !m.package.uses.is_empty() {
+                bail!("overlay `{name}` lists uses; an overlay carries no snippets to expand");
             }
             let (Some(project), Some(extends)) = (m.package.project, m.package.extends) else {
                 bail!("overlay `{name}` needs both project and extends");
@@ -855,6 +856,20 @@ doc = "The gate."
             ("values.md".into(), "# gate\nx\n".into()),
         ]);
         assert!(err(files).contains("project and extends"));
+    }
+
+    #[test]
+    fn an_overlay_with_uses_is_refused() {
+        let files = Files::from([
+            (
+                "package.toml".into(),
+                "format = 1\n[package]\nname = \"o\"\nkind = \"overlay\"\nproject = \"p\"\n\
+                 extends = \"core\"\nuses = [\"core\"]\n"
+                    .into(),
+            ),
+            ("values.md".into(), "# gate\nx\n".into()),
+        ]);
+        assert!(err(files).contains("lists uses"));
     }
 
     #[test]
