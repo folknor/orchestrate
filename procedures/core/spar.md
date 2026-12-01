@@ -113,6 +113,29 @@ Agreement on the FIRST exchange is a warning, not a win. It usually means you
 handed over your conclusion instead of the problem. Give it the problem and your
 reasoning, and ask it to find the flaw - not to approve the answer.
 
+## Checking for drift
+
+A spar settles whatever question is on the table, and each exchange takes the
+last one's conclusions as given. Every exchange can be sound while the chain
+of them walks away from the request it started from, and that drift is visible
+only from outside the frame. So step outside it on a fixed schedule: after the
+second or third exchange on any one question, and again whenever an exchange
+adds scope rather than settling it, put this to the partner:
+
+    Are we still arguing about how to implement the original request in line
+    with the project goals and ecosystem, or are we drifting into territory
+    that is probably out of scope?
+
+Hand it the original request and the project's contract and reference
+documents with the question, and ask it to answer against those, not against
+the previous exchange. This is not the scope objection the partner raises by
+reflex: the question is whether the work still serves the request, not whether
+it is too large. A rewrite the request needs is in scope however big it is; a
+mechanism the request never asked for is out of scope however small. A drift
+verdict ends the spar: do not settle the next sub-question, stop and report
+back what the request was, where the argument went, and the exchange where
+it left the request.
+
 ## Your side of the argument
 
 Codex is your adversary, not your researcher. Before every exchange you have
@@ -199,6 +222,7 @@ it, say so and say why. If something is left undone, name it. A report that
 closes with a known gap unrecorded defeats the exercise.
 
 {{SHARED_FORK_BAN}}
+
 If you delegate any part of the work, a fork of your own session holds every
 position you have already argued, so it cannot check your work. The same
 reasoning governs your partner: its worth is that it arrives cold, and anything

@@ -31,8 +31,8 @@ the rewrites, and the items whose fix is a decision before it is an edit.
 |---|---|---|
 | Orchestrator | Main session | The orchestrator watch and the scope-creep removals. Picks the items, writes the briefs, confirms each landing |
 | Scout | One fresh agent per item, background | Nothing. Reads the tree, its history and bz, and writes its own report |
-| Implementer | One fresh agent per item, background | Anything `orchestrate spar` allows, and owns the item's source edits, its bz writes and its commit |
-| Link implementer | One fresh agent per mechanical link of a chain, or per item easy and mechanical on its face, background | Anything it needs to build its work. Owns a link's edits and the design document's plan, or a mechanical item's edits, bz writes and commit |
+| Implementer | One fresh agent per pick, whatever items it groups, background | Anything `orchestrate spar` allows, and owns the item's source edits, its bz writes and its commit |
+| Link implementer | One fresh agent per mechanical link of a chain, or per pick of items easy and mechanical on their face, background | Anything it needs to build its work. Owns a link's edits and the design document's plan, or its mechanical items' edits, bz writes and commit |
 | Spar partner | A codex session the implementer launches and argues with | Nothing. Reads the tree and argues |
 | Green agent | One fresh agent per item that needs one, background | The full gate, repeatedly, until green, and the commit of what it fixed |
 | Accountant | One fresh agent per accounting window, background | `orchestrate transcripts <session>` and reads. Judges every scout lateral and files the ones nobody filed, deletes the scout reports it has accounted for, and writes its own report |
@@ -91,18 +91,20 @@ These roles carry a note on what the answer covers:
 
 {{SHARED_HRAFNAR}}
 
-## Items per implementer is the user's input
+## Items per implementer is the orchestrator's grouping
 
-After the items are read, ask the user how many each implementer is handed,
-propose a number from what the list holds, and carry the answer for the session.
-A session may change it later only when the user says so. More than one is
-legitimate when the items are one piece of work - a shared footprint, or one
-decision that settles several of them - and the implementer still works each to
-its own outcome.
+There is no fixed count of items per implementer. At each pick the orchestrator
+groups items however it sees fit, for a spar implementer and a link implementer
+alike: several mechanical items - stale notes lines, small code fixes - to one
+link implementer, decision items that share a footprint or one decision that
+settles several of them to one spar implementer, and a large item alone. The
+grouping is judged on the items' faces, like every pick. Whatever the grouping,
+the implementer works every item it is handed to its own outcome, and items
+still run one implementer at a time in the tree.
 
 ## The accounting window is the user's input
 
-In the same exchange, ask the user how many completed items each accountant
+After the items are read, ask the user how many completed items each accountant
 covers (see The accounting), propose a number from what the list holds - fewer
 when the items are large - and carry the answer for the session. A chain counts
 as one item. A session may change it later only when the user says so.
@@ -121,13 +123,14 @@ full.
 
 ### 1. Pick
 
-Pick the next item per Selection rules, at the confirmed count, and screen it
-for scope creep (see below).
+Pick the next item per Selection rules, grouped as the orchestrator sees fit
+(see Items per implementer is the orchestrator's grouping), and screen it for
+scope creep (see below).
 
 An item the orchestrator judges, on its face, easy and mechanical - its fix
 stated or obvious, no decision in it - skips steps 2 and 3 and goes straight to
-a fresh link implementer, per the roster, with no scout. Its brief carries the
-item by its source, What a link implementer is told, and What the implementer
+a fresh link implementer, per the roster, with no scout. A link implementer may
+take a batch of such items at once. Its brief carries each item by its source, What a link implementer is told, and What the implementer
 owns, both verbatim; there is no design document, so the item's own text is
 what it builds against, and the decisions it may make or hand back are the
 item's. It lands the item as an implementer would, and step 4 confirms it the
@@ -180,8 +183,9 @@ Where the implementer runs through `hrafnar`:
 {{SHARED_LAUNCH}}
 
 Hand it no second item mid-run. The spar procedure allows for items arriving
-underway, but every item here gets a fresh implementer, and one that has already
-argued its way through an item carries those positions into the next.
+underway, but every pick here gets a fresh implementer, whatever items it
+groups, and one that has already argued its way through a pick carries those
+positions into the next.
 
 ### 4. Confirm the landing
 
@@ -197,7 +201,18 @@ accountant reads it and deletes it (see The accounting).
 
 An item whose report has no commit is not done. Launch a fresh implementer on
 the same item, with what the report says about where it stopped in the brief.
-The scout's report stays for it; there is no second scout.
+The scout's report stays for it; there is no second scout. Where the stopped
+implementer left changes in the tree, the brief says they are its draft: the
+fresh implementer judges them like any other evidence and keeps or reverts
+each, rather than committing them as found.
+
+An implementer that stopped on a drift verdict under the spar procedure has
+stopped, not landed, whatever it left in the tree. Its item is handled like any
+other with no commit: a fresh implementer on the same item, with the report's
+account of the request, the argument and where it left the request in the
+brief. Where that account says the request itself is in question rather than
+the work, the orchestrator takes it to the user before relaunching, and the
+ruling goes in the ledger.
 
 An item whose commit is in but whose report hedges on the gate - a scoped check
 as its final word, or a full run followed by a later edit, however small - goes
@@ -210,7 +225,7 @@ changed anything, it runs {{PROJECT_FORMATTER}} and lands its fixes in one commi
 on the main branch, with any lockfile that changed. A gate failure whose fix
 would reach into the item's design is not its to make: it stops uncommitted and
 reports, and the item goes to a fresh implementer with that report in the
-brief.
+brief, and its leftover changes as a draft, as above.
 
 Append to the rulings ledger what the report says landed, by commit, what it
 reinterpreted, and what it ruled. Then queue what the report surfaced (see
@@ -320,8 +335,11 @@ commit, like the scope-creep removals.
 
 **The closing accounting.** When the session ends, an accountant runs over every
 report still on disk, whatever the window holds. Its filings have no implementer
-to ride with, so its brief also tells it to run {{PROJECT_FORMATTER}} and
-{{PROJECT_FULL_GATE}}, and to commit them in one commit of their own, on the main branch. A
+to ride with, and neither have the orchestrator's own filings since the last
+implementer's commit, so its brief also tells it to run {{PROJECT_FORMATTER}} and
+{{PROJECT_FULL_GATE}}, and to commit every one of them in one commit of their own, on the main
+branch, even when it filed nothing itself. The closing report names anything
+still uncommitted after that commit, and why. A
 report left behind because its item has no commit is listed in the closing
 report as unaccounted.
 
@@ -339,7 +357,11 @@ on it, and worked like them:
 Either one reaches the queue as the entry its agent filed or rewrote, so it has
 a source to be read at and closed at like any other item. A report that names a
 residual or a lateral it did not file has the orchestrator file it, per the
-closing rules, from the report's own words, before queueing it.
+closing rules, from the report's own words, before queueing it. An entry the
+orchestrator files in `notes/` rides in the next implementer's commit, which
+takes the whole tree, like the scope-creep removals. One filed after the last
+implementer's commit rides in the closing accountant's commit instead (see The
+accounting).
 
 Sensible is judged on the entry's face, as Selection rules judge every item,
 and the scope-creep screen applies to it at step 1 like any other. Left out:
@@ -482,9 +504,11 @@ document touched after a green run means running it again.
 Then one commit for the item, on the main branch, with a substantive message:
 the code, the source edits, any contract document it corrected under the spar
 procedure, any lockfile that changed, whoever changed it, and whatever else is
-in the tree, the orchestrator's scope-creep removals included. A red tree is
+in the tree, the orchestrator's scope-creep removals and filings included. A red tree is
 never committed: if it cannot get the gate green, it stops uncommitted and says
-where it stands.
+where it stands. A drift verdict under the spar procedure ends the work the same
+way: it stops uncommitted, and its report is the one that procedure asks for -
+what the request was, where the argument went, and where it left the request.
 
 **bz.** It starts from the tickets the scout inventoried, and searches bz again
 before filing anything. Its bz writes follow the closing rules above, after the
