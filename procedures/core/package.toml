@@ -8,34 +8,34 @@ version = "0.1.0"
 [[procedure]]
 command = ["resolve", "waves"]
 source = "resolve-waves.md"
-summary = "Triage an item list, then work it in waves of parallel fixers."
+summary = "Triage items, then fix them in waves of parallel agents."
 
 [[procedure]]
 command = ["resolve", "spec"]
 source = "resolve-spec.md"
-summary = "One deep item at a time, spec written and critiqued first."
+summary = "Fix deep items one at a time; write and critique a spec first."
 
 [[procedure]]
 command = ["resolve", "spar"]
 source = "resolve-spar.md"
-summary = "One deep item at a time, scouted, then built under spar."
+summary = "Fix deep items one at a time; scout, then implement under spar."
 
 [[procedure]]
 command = ["resolve", "swarm"]
 source = "resolve-swarm.md"
-summary = "The spar loop with several items in flight at once."
+summary = "resolve spar with several items in flight at once."
 
 [[procedure]]
 command = ["hunt"]
 source = "hunt.md"
-summary = "The reconnaissance loop that feeds resolve; findings only."
+summary = "Find problems and file them for resolve. Fixes nothing."
 modes = "hunt"
 mode-prefix = "HUNT"
 
 [[procedure]]
 command = ["spar"]
 source = "spar.md"
-summary = "The design spar that settles a fix shape, codex as the gate."
+summary = "Work hard items alone; codex must agree to every decision."
 
 [slots.scout]
 default = ""

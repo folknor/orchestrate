@@ -110,10 +110,7 @@ fn main() -> Result<()> {
         },
         Err(_) => (Registry::bundled_only()?, None),
     };
-    let need_root = || {
-        root.as_deref()
-            .map_err(|e| anyhow::anyhow!("{e:#}: it is where packages are installed"))
-    };
+    let need_root = || root.as_deref().map_err(|e| anyhow::anyhow!("{e:#}"));
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = match (parse(&registry, &args), broken) {
         (Ok(command), broken) => (command, broken),
@@ -127,10 +124,7 @@ fn main() -> Result<()> {
         (Command::Help, broken) => {
             print_help(&registry);
             if let Some(e) = broken {
-                eprintln!(
-                    "orchestrate: installed packages do not load, so only the bundled \
-                     ones are listed: {e:#}"
-                );
+                eprintln!("orchestrate: installed packages broken, showing bundled only: {e:#}");
             }
         }
         (Command::Flush(secs), _) => std::thread::sleep(Duration::from_secs(secs)),
@@ -210,13 +204,11 @@ fn warn_without_overlay(registry: &Registry, project: &str) {
 
 fn no_overlay_warning(project: &str, known: &[&str]) -> String {
     let have = if known.is_empty() {
-        "no project has one".to_string()
+        "no overlays exist".to_string()
     } else {
-        format!("projects with one: {}", known.join(", "))
+        format!("overlays exist for: {}", known.join(", "))
     };
-    format!(
-        "orchestrate: no overlay for project `{project}`, every slot takes its default ({have})"
-    )
+    format!("orchestrate: no overlay for project `{project}`, using defaults ({have})")
 }
 
 /// The option naming the project explicitly.
@@ -250,13 +242,13 @@ fn parse<'a, S: AsRef<str>>(registry: &'a Registry, args: &[S]) -> Result<Comman
     match (args.first().copied(), project.is_some()) {
         (None | Some("-h" | "--help"), _) => Ok(Command::Help),
         (Some(word @ ("flush" | "transcripts" | "check" | "install")), true) => {
-            bail!("{PROJECT_FLAG} applies to emitting a procedure or to list, not to {word}")
+            bail!("{word}: {PROJECT_FLAG} not allowed")
         }
         (Some("flush"), false) => parse_flush(&args[1..]),
         (Some("transcripts"), false) => Ok(Command::Transcripts(transcripts::parse(&args[1..])?)),
         (Some("check"), false) => match &args[1..] {
             [path] if !path.starts_with('-') => Ok(Command::Check(PathBuf::from(*path))),
-            _ => bail!("check: expected one argument, the package (a .tar or a directory)"),
+            _ => bail!("usage: orchestrate check PACKAGE"),
         },
         (Some("install"), false) => parse_install(&args[1..]),
         (Some("list"), _) => parse_list(&args[1..], project),
@@ -287,7 +279,7 @@ fn parse_procedure<'a>(
         Some(modes) => {
             let names: Vec<&str> = modes.modes.keys().map(String::as_str).collect();
             let Some((name, tail)) = rest.split_first() else {
-                bail!("{shown}: which mode? ({})", prose_list(&names));
+                bail!("{shown}: missing MODE (expected {})", prose_list(&names));
             };
             if !modes.modes.contains_key(*name) {
                 bail!(
@@ -355,7 +347,7 @@ fn no_such_command(registry: &Registry, args: &[&str]) -> anyhow::Error {
                 prose_list(&next)
             )
         }
-        (None, _) => anyhow::anyhow!("{stem}: which one? ({})", prose_list(&next)),
+        (None, _) => anyhow::anyhow!("{stem}: missing command (expected {})", prose_list(&next)),
     }
 }
 
@@ -376,11 +368,13 @@ fn parse_install(args: &[&str]) -> Result<Command<'static>> {
         match *arg {
             "--force" if !force => force = true,
             a if !a.starts_with('-') && path.is_none() => path = Some(PathBuf::from(a)),
-            a => bail!("install: unexpected argument `{a}` (expected PACKAGE [--force])"),
+            a => bail!(
+                "install: unexpected argument: {a}\nusage: orchestrate install PACKAGE [--force]"
+            ),
         }
     }
     let Some(path) = path else {
-        bail!("install: which package? (a .tar or a directory)");
+        bail!("usage: orchestrate install PACKAGE [--force]");
     };
     Ok(Command::Install { path, force })
 }
@@ -395,7 +389,7 @@ fn parse_list(args: &[&str], project: Option<String>) -> Result<Command<'static>
             })
         }
         ([flag, ..], Some(_)) if *flag == PROJECT_FLAG => bail!("{PROJECT_FLAG} given twice"),
-        ([other, ..], _) => bail!("list: unexpected argument `{other}`"),
+        ([other, ..], _) => bail!("list: unexpected argument: {other}"),
     }
 }
 
@@ -403,10 +397,10 @@ fn parse_list(args: &[&str], project: Option<String>) -> Result<Command<'static>
 fn parse_flush(args: &[&str]) -> Result<Command<'static>> {
     let secs = match args {
         [] => FLUSH_DEFAULT_SECS,
-        [n] => n.parse::<u64>().map_err(|_| {
-            anyhow::anyhow!("flush: SECS must be a non-negative integer, got `{n}`")
-        })?,
-        _ => bail!("flush: expected at most one argument (SECS)"),
+        [n] => n
+            .parse::<u64>()
+            .map_err(|_| anyhow::anyhow!("flush: not a number of seconds: {n}"))?,
+        _ => bail!("flush: too many arguments\nusage: orchestrate flush [SECS]"),
     };
     Ok(Command::Flush(secs))
 }
@@ -435,15 +429,17 @@ fn resolve(
 /// builtins.
 fn help_text(registry: &Registry) -> String {
     // The column descriptions start at; a longer usage takes a line of its own.
-    const WIDTH: usize = 32;
+    const WIDTH: usize = 24;
     let mut out = String::from(
-        "orchestrate - emit a workflow document, resolved for this project.\n\nUSAGE:\n",
+        "usage: orchestrate [--project NAME] COMMAND [ARGS]\n\n\
+         Print a procedure for this project to stdout, or run a builtin.\n\n\
+         Procedures:\n",
     );
-    let mut entry = |usage: &str, lines: &[String]| {
-        let lead = format!("    orchestrate {usage}");
+    let entry = |out: &mut String, usage: &str, lines: &[&str]| {
+        let lead = format!("    {usage}");
         let mut lines = lines.iter();
         if lead.len() + 2 <= WIDTH {
-            let first = lines.next().map_or("", String::as_str);
+            let first = lines.next().copied().unwrap_or("");
             out.push_str(&format!("{lead:<WIDTH$}{first}\n"));
         } else {
             out.push_str(&format!("{lead}\n"));
@@ -454,53 +450,54 @@ fn help_text(registry: &Registry) -> String {
     };
     for (_, p) in registry.procedures() {
         let mut usage = p.command.join(" ");
-        let mut lines = vec![p.summary.clone()];
+        let mut modes_line = String::new();
         if let Some(modes) = &p.modes {
             usage.push_str(" MODE");
             let names: Vec<&str> = modes.modes.keys().map(String::as_str).collect();
-            lines.push(format!("MODE is {}.", prose_list(&names)));
+            modes_line = format!("MODE: {}", names.join(", "));
         }
-        entry(&usage, &lines);
+        let mut lines = vec![p.summary.as_str()];
+        if !modes_line.is_empty() {
+            lines.push(&modes_line);
+        }
+        entry(&mut out, &usage, &lines);
     }
-    entry("flush [SECS]", &["Sleep SECS (default 60).".to_string()]);
+    out.push_str("\nBuiltins:\n");
     entry(
+        &mut out,
+        "flush [SECS]",
+        &["Sleep SECS seconds (default 60)."],
+    );
+    entry(
+        &mut out,
         "transcripts SESSION [ITEM...] [--grep PATTERN]",
         &[
-            "List the subagents a Claude Code session".to_string(),
-            "launched - description, model, state, times,".to_string(),
-            "transcript and the hrafnar sessions each ran -".to_string(),
-            "or only those whose description names an ITEM.".to_string(),
-            "--grep prints each message hit instead.".to_string(),
+            "List the subagents of Claude Code session SESSION and the",
+            "hrafnar sessions each ran. ITEM keeps only subagents whose",
+            "description names it. --grep prints matching messages.",
         ],
     );
     entry(
+        &mut out,
         "check PACKAGE",
-        &[
-            "Validate a package (.tar or directory) as".to_string(),
-            "if installed; prints one line when it passes.".to_string(),
-        ],
+        &["Validate PACKAGE (.tar or directory). Installs nothing."],
     );
     entry(
+        &mut out,
         "install PACKAGE [--force]",
-        &[
-            "Check, then install a package under the data".to_string(),
-            "root; --force replaces an existing install.".to_string(),
-        ],
+        &["Validate and install PACKAGE. --force replaces an existing one."],
     );
     entry(
+        &mut out,
         "list",
-        &[
-            "List every package, its layer, path, commands".to_string(),
-            "and modes, then this project's overlay.".to_string(),
-        ],
+        &["List installed packages, their commands, and this project's overlay."],
     );
     out.push_str(
-        "\nOPTIONS:\n    -h, --help         Print this help.\n    \
-         --project NAME     Emit or list for project NAME; before or after the command.\n\n\
-         Emit resolves for --project NAME when given, else the `project` key of the\n\
-         nearest brokkr.toml walking up from the working directory, else the name of\n\
-         the git origin repository. The documents send the agent to `hrafnar list`\n\
-         for the providers and profiles available to `hrafnar`.",
+        "\nOptions:\n    \
+         -h, --help          Print this help.\n    \
+         --project NAME      Use project NAME. Allowed before or after a procedure\n                        \
+         or list. Default: the `project` key of the nearest brokkr.toml,\n                        \
+         else the git origin repository name.",
     );
     out
 }
@@ -584,7 +581,7 @@ mod tests {
     #[test]
     fn flush_rejects_extra_args() {
         let err = parse(&["flush", "1", "2"]).expect_err("extra args must be rejected");
-        assert!(err.to_string().contains("at most one"), "err: {err}");
+        assert!(err.to_string().contains("too many"), "err: {err}");
     }
 
     /// Every `orchestrate ...` code span in an emitted document, as the
@@ -660,13 +657,13 @@ mod tests {
         let (before, doc) = emit(&["--project", "piners", "resolve", "waves"]);
         assert_eq!(before.as_deref(), Some("piners"));
         assert!(
-            doc.contains("every probe must hold its pin"),
+            doc.contains("every probe must hold"),
             "piners gate missing"
         );
         let (after, again) = emit(&["resolve", "spar", "--project", "piners"]);
         assert_eq!(after.as_deref(), Some("piners"));
         assert!(
-            again.contains("every probe must hold its pin"),
+            again.contains("every probe must hold"),
             "piners gate missing"
         );
         emit(&["hunt", "defect", "--project", "piners"]);
@@ -749,7 +746,7 @@ mod tests {
             w.contains("`pinres`") && w.contains("piners, pbfhogg"),
             "{w}"
         );
-        assert!(no_overlay_warning("x", &[]).contains("no project has one"));
+        assert!(no_overlay_warning("x", &[]).contains("no overlays exist"));
     }
 
     /// A retired name must fail loudly rather than emit whatever now sits

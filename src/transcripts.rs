@@ -65,7 +65,7 @@ pub fn parse(args: &[&str]) -> Result<Query> {
         }
     }
     let Some(session) = session else {
-        bail!("transcripts: which session? (the main session's ID)");
+        bail!("usage: orchestrate transcripts SESSION [ITEM...] [--grep PATTERN]");
     };
     Ok(Query {
         session,

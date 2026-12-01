@@ -46,8 +46,8 @@ pub fn project_name(start: &Path, explicit: Option<&str>) -> Result<String> {
     match crate::git::origin_repo_name(start) {
         Ok(name) => Ok(name),
         Err(why) => bail!(
-            "cannot tell which project this is: no brokkr.toml walking up from the \
-             working directory, and no git origin name ({why}); pass --project NAME"
+            "unknown project: no brokkr.toml found and no git origin ({why}); \
+             use --project NAME"
         ),
     }
 }

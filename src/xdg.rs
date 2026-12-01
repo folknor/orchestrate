@@ -18,10 +18,7 @@ fn data_root_from(xdg_data_home: Option<OsString>, home: Option<OsString>) -> Re
         Some(base) => base,
         None => match usable(home) {
             Some(home) => home.join(".local").join("share"),
-            None => bail!(
-                "cannot locate the data directory: XDG_DATA_HOME is unset or not absolute, \
-                 and HOME is unset or not absolute"
-            ),
+            None => bail!("no data directory: XDG_DATA_HOME and HOME are unset or not absolute"),
         },
     };
     Ok(base.join("orchestrate").join("procedures"))
