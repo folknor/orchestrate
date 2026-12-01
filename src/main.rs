@@ -37,7 +37,9 @@
 // `check`, `install` and `list` manage packages under the data root (see
 // `admin.rs`). Help and argument errors do not need the data root: when it
 // cannot be determined the bundled packages alone are parsed against, and only
-// the verbs that need the root fail.
+// the verbs that need the root fail. Likewise when an installed package is
+// broken: help and the builtins still run, `list` shows the broken package with
+// its error, and only emitting fails, on the load error naming its path.
 
 mod admin;
 mod config;
@@ -97,50 +99,144 @@ enum Command<'a> {
 
 fn main() -> Result<()> {
     let root = xdg::data_root();
-    let registry = match &root {
-        Ok(root) => Registry::load(root)?,
-        Err(_) => Registry::bundled_only()?,
+    // A broken installed package must not take the builtins down with it, or
+    // `install --force` of a fixed version could never run: when the full set
+    // fails to load, arguments are parsed against the bundled packages, and
+    // the load error is raised only by what needs the full set.
+    let (registry, broken) = match &root {
+        Ok(root) => match Registry::load(root) {
+            Ok(reg) => (reg, None),
+            Err(e) => (Registry::bundled_only()?, Some(e)),
+        },
+        Err(_) => (Registry::bundled_only()?, None),
     };
     let need_root = || {
         root.as_deref()
             .map_err(|e| anyhow::anyhow!("{e:#}: it is where packages are installed"))
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match parse(&registry, &args)? {
-        Command::Help => print_help(&registry),
-        Command::Flush(secs) => std::thread::sleep(Duration::from_secs(secs)),
-        Command::Emit {
-            package,
-            procedure,
-            mode,
-            project,
-        } => {
+    let command = match (parse(&registry, &args), broken) {
+        (Ok(command), broken) => (command, broken),
+        // A procedure word may be one the broken set provides.
+        (Err(_), Some(e)) if !names_builtin(&args) => {
+            return Err(e.context("installed packages do not load"));
+        }
+        (Err(e), _) => return Err(e),
+    };
+    match command {
+        (Command::Help, broken) => {
+            print_help(&registry);
+            if let Some(e) = broken {
+                eprintln!(
+                    "orchestrate: installed packages do not load, so only the bundled \
+                     ones are listed: {e:#}"
+                );
+            }
+        }
+        (Command::Flush(secs), _) => std::thread::sleep(Duration::from_secs(secs)),
+        (
+            Command::Emit {
+                project: explicit, ..
+            },
+            Some(e),
+        ) => {
+            // The typo warning still helps: the fix may be the flag, not the
+            // package.
+            if let (Some(name), Ok(root)) = (explicit.as_deref(), need_root())
+                && let Ok((lenient, _)) = Registry::load_lenient(root)
+            {
+                warn_without_overlay(&lenient, name);
+            }
+            return Err(e.context("installed packages do not load"));
+        }
+        (
+            Command::Emit {
+                package,
+                procedure,
+                mode,
+                project: explicit,
+            },
+            None,
+        ) => {
             need_root()?;
             let cwd = std::env::current_dir()?;
-            let project = config::project_name(&cwd, project.as_deref())?;
+            let project = config::project_name(&cwd, explicit.as_deref())?;
+            if explicit.is_some() {
+                warn_without_overlay(&registry, &project);
+            }
             print!(
                 "{}",
                 resolve(&registry, package, procedure, mode.as_deref(), &project)?
             );
         }
-        Command::Transcripts(query) => transcripts::run(&query)?,
-        Command::Check(path) => println!("{}", admin::check(need_root()?, &path)?),
-        Command::Install { path, force } => {
+        (Command::Transcripts(query), _) => transcripts::run(&query)?,
+        // Both load the set themselves, around the package they are given.
+        (Command::Check(path), _) => println!("{}", admin::check(need_root()?, &path)?),
+        (Command::Install { path, force }, _) => {
             let dest = admin::install(need_root()?, &path, force)?;
             println!("installed {}", dest.display());
         }
-        Command::List { project } => {
-            need_root()?;
+        (Command::List { project: explicit }, _) => {
+            let root = need_root()?;
+            let (registry, broken) = Registry::load_lenient(root)?;
             let cwd = std::env::current_dir()?;
-            let project = config::project_name(&cwd, project.as_deref());
-            print!("{}", admin::list(&registry, project)?);
+            let project = config::project_name(&cwd, explicit.as_deref());
+            if explicit.is_some()
+                && let Ok(project) = &project
+            {
+                warn_without_overlay(&registry, project);
+            }
+            print!("{}", admin::list(&registry, &broken, project)?);
         }
     }
     Ok(())
 }
 
+/// Warn on stderr when `project`, named explicitly, has no overlay: a mistyped
+/// `--project` would otherwise emit a plausible document on every default. A
+/// name found in `brokkr.toml` or git is not warned about, since most
+/// projects have no overlay. An overlay that fails to load is left to the
+/// caller, which reports it.
+fn warn_without_overlay(registry: &Registry, project: &str) {
+    if registry
+        .overlays_with_origins(project)
+        .is_ok_and(|o| o.is_empty())
+    {
+        let known = registry.overlay_projects().unwrap_or_default();
+        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        eprintln!("{}", no_overlay_warning(project, &known));
+    }
+}
+
+fn no_overlay_warning(project: &str, known: &[&str]) -> String {
+    let have = if known.is_empty() {
+        "no project has one".to_string()
+    } else {
+        format!("projects with one: {}", known.join(", "))
+    };
+    format!(
+        "orchestrate: no overlay for project `{project}`, every slot takes its default ({have})"
+    )
+}
+
 /// The option naming the project explicitly.
 const PROJECT_FLAG: &str = "--project";
+
+/// The verbs the binary itself provides, which parse without any package.
+const BUILTINS: [&str; 5] = ["flush", "transcripts", "check", "install", "list"];
+
+/// Whether `args` invoke a builtin or help, past a leading `--project NAME`.
+fn names_builtin<S: AsRef<str>>(args: &[S]) -> bool {
+    let mut words = args.iter().map(AsRef::as_ref);
+    let mut first = words.next();
+    if first == Some(PROJECT_FLAG) {
+        first = words.nth(1);
+    }
+    match first {
+        None | Some("-h" | "--help") => true,
+        Some(word) => BUILTINS.contains(&word),
+    }
+}
 
 fn parse<'a, S: AsRef<str>>(registry: &'a Registry, args: &[S]) -> Result<Command<'a>> {
     let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
@@ -242,11 +338,7 @@ fn no_such_command(registry: &Registry, args: &[&str]) -> anyhow::Error {
         .procedures()
         .filter(|(_, p)| p.command.len() > depth && p.command[..depth] == args[..depth])
         .map(|(_, p)| p.command[depth].as_str());
-    let builtins = if depth == 0 {
-        &["flush", "transcripts", "check", "install", "list"][..]
-    } else {
-        &[]
-    };
+    let builtins = if depth == 0 { &BUILTINS[..] } else { &[] };
     for word in offered.chain(builtins.iter().copied()) {
         if !next.contains(&word) {
             next.push(word);
@@ -630,6 +722,34 @@ mod tests {
         for word in ["check PACKAGE", "install PACKAGE", "list"] {
             assert!(help.contains(word), "{word}");
         }
+    }
+
+    #[test]
+    fn builtins_are_told_apart_from_procedures() {
+        for args in [
+            &[][..],
+            &["--help"],
+            &["install", "p", "--force"],
+            &["list"],
+            &["--project", "x", "list"],
+            &["flush", "soon"],
+        ] {
+            assert!(names_builtin(args), "{args:?}");
+        }
+        for args in [&["spar"][..], &["--project", "x", "tidy"]] {
+            assert!(!names_builtin(args), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn the_no_overlay_warning_names_the_known_projects() {
+        let w = no_overlay_warning("pinres", &["piners", "pbfhogg"]);
+        assert!(!w.contains('\n'));
+        assert!(
+            w.contains("`pinres`") && w.contains("piners, pbfhogg"),
+            "{w}"
+        );
+        assert!(no_overlay_warning("x", &[]).contains("no project has one"));
     }
 
     /// A retired name must fail loudly rather than emit whatever now sits

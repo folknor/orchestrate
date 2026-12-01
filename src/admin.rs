@@ -12,9 +12,11 @@
 // temporary name in the destination directory and renamed into place. A name
 // never exists twice: without `--force` any install of the name, tar or
 // directory, is refused; with it, both are removed as the new one goes in.
+// The install being replaced is never read, so a broken one can be fixed by
+// installing over it.
 
 use crate::package::{self, Files, Kind, Package};
-use crate::registry::Registry;
+use crate::registry::{Broken, Registry};
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
@@ -45,16 +47,24 @@ fn read_input(path: &Path) -> Result<Input> {
 }
 
 /// Validate `input` against the packages under `root` as if it were
-/// installed there.
+/// installed there. Installed packages that do not load are left out of the
+/// check rather than blocking it, and each is named on stderr.
 fn validate(root: &Path, input: &Input, origin: &str) -> Result<()> {
     let pkg = input.package.clone();
-    match &pkg.kind {
-        Kind::Base => {
-            Registry::with_candidate(root, pkg, origin.to_string())?;
-        }
+    let mut broken = match &pkg.kind {
+        Kind::Base => Registry::with_candidate(root, pkg, origin.to_string())?.1,
         Kind::Overlay { .. } => {
-            Registry::load(root)?.check_overlay(pkg, origin)?;
+            let (registry, mut broken) = Registry::load_lenient(root)?;
+            broken.extend(registry.check_overlay(pkg, origin)?);
+            broken
         }
+    };
+    broken.sort_by(|a, b| a.origin.cmp(&b.origin));
+    for b in &broken {
+        eprintln!(
+            "orchestrate: skipped broken install {}: {:#}",
+            b.origin, b.error
+        );
     }
     Ok(())
 }
@@ -177,7 +187,10 @@ fn remove(path: &Path) -> Result<()> {
 
 /// `orchestrate list`: every package, then the project's overlay. `project`
 /// is the project, or why it could not be determined.
-pub fn list(registry: &Registry, project: Result<String>) -> Result<String> {
+/// Installed packages the registry left out as broken are listed with their
+/// errors, as is an overlay set that fails to load, rather than failing the
+/// listing.
+pub fn list(registry: &Registry, broken: &[Broken], project: Result<String>) -> Result<String> {
     let mut out = String::from("packages:\n");
     for (pkg, (layer, origin)) in registry.packages().iter().zip(registry.origins()) {
         out.push_str(&format!(
@@ -202,6 +215,12 @@ pub fn list(registry: &Registry, project: Result<String>) -> Result<String> {
             out.push_str(&format!("    {line}\n"));
         }
     }
+    for b in broken {
+        out.push_str(&format!(
+            "  broken (installed) {}\n    {:#}\n",
+            b.origin, b.error
+        ));
+    }
     let project = match project {
         Ok(project) => project,
         Err(e) => {
@@ -210,23 +229,41 @@ pub fn list(registry: &Registry, project: Result<String>) -> Result<String> {
         }
     };
     out.push_str(&format!("project: {project}\n"));
-    let overlays = registry.overlays_with_origins(&project)?;
+    let overlays = match registry.overlays_with_origins(&project) {
+        Ok(overlays) => overlays,
+        Err(e) => {
+            out.push_str(&format!("  broken overlay: {e:#}\n"));
+            return Ok(out);
+        }
+    };
     if overlays.is_empty() {
         out.push_str("  no overlay\n");
     }
     for o in overlays {
-        let slots: Vec<&str> = o.package.values.iter().map(|(s, _)| s.as_str()).collect();
-        let filled = if slots.is_empty() {
-            "fills no slots".to_string()
-        } else {
-            format!("fills {}", slots.join(", "))
-        };
         out.push_str(&format!(
-            "  {} ({}) {}\n    {filled}\n",
+            "  {} ({}) {}\n",
             describe(&o.package),
             o.layer.label(),
             o.origin
         ));
+        if o.package.values.is_empty() {
+            out.push_str("    fills no slots\n");
+        }
+        // Each filled slot with its doc from the base the overlay extends.
+        let base = match &o.package.kind {
+            Kind::Overlay { extends, .. } => {
+                registry.packages().iter().find(|b| b.name == *extends)
+            }
+            Kind::Base => None,
+        };
+        for (slot, _) in &o.package.values {
+            match base.and_then(|b| b.slots.get(slot)) {
+                Some(s) if !s.doc.is_empty() => {
+                    out.push_str(&format!("    {slot}: {}\n", s.doc.trim()));
+                }
+                _ => out.push_str(&format!("    {slot}\n")),
+            }
+        }
     }
     Ok(out)
 }
@@ -477,7 +514,7 @@ mod tests {
         install(&root, &src.join("myspar"), false).expect("installs");
 
         let reg = Registry::load(&root).expect("loads");
-        let out = list(&reg, Ok("fx".to_string())).expect("lists");
+        let out = list(&reg, &[], Ok("fx".to_string())).expect("lists");
         assert!(out.contains("base `core`"), "{out}");
         assert!(out.contains("(bundled) procedures/core"), "{out}");
         assert!(out.contains("hunt MODE: defect"), "{out}");
@@ -490,23 +527,150 @@ mod tests {
 
         put_dir(&src.join("o"), &overlay_files("o", "fx", "myspar"));
         install(&root, &src.join("o"), false).expect("overlay installs");
-        let out = list(&reg, Ok("fx".to_string())).expect("lists");
+        let out = list(&reg, &[], Ok("fx".to_string())).expect("lists");
         assert!(
             out.contains("overlay `o` for project `fx`, extending `myspar` (installed)"),
             "{out}"
         );
-        assert!(out.contains("fills knob"), "{out}");
+        assert!(out.contains("\n    knob: A knob.\n"), "{out}");
 
-        let out = list(&reg, Ok("piners".to_string())).expect("lists");
+        let out = list(&reg, &[], Ok("piners".to_string())).expect("lists");
         assert!(
             out.contains("(bundled) procedures/projects/piners/piners"),
             "{out}"
         );
 
-        let out = list(&reg, Err(anyhow::anyhow!("no brokkr.toml"))).expect("lists");
+        let out = list(&reg, &[], Err(anyhow::anyhow!("no brokkr.toml"))).expect("lists");
         assert!(
             out.contains("project: cannot be determined (no brokkr.toml)"),
             "{out}"
         );
+    }
+
+    /// One broken installed base breaks emitting, loudly and by path, but
+    /// neither `list` nor installing a fixed version over it.
+    #[test]
+    fn a_broken_install_can_be_listed_and_replaced() {
+        let fx = fixture_root("admin-broken");
+        let root = fx.join("root");
+        let src = fx.join("src");
+        put_dir(&src.join("good"), &base_files("good", "good"));
+        install(&root, &src.join("good"), false).expect("installs");
+        // `alpha` uses `good`, which sorts after it, so a lenient load must
+        // admit them in more than one pass.
+        // It reads `good`'s `knob` rather than declaring its own: a slot
+        // declared by both a package and one it uses is refused as declared
+        // twice.
+        let toml = base_toml("alpha", "alpha")
+            .replace("kind = \"base\"\n", "kind = \"base\"\nuses = [\"good\"]\n")
+            .replace(
+                "[slots.knob]\ndefault = \"knob-default\"\ndoc = \"A knob.\"\n",
+                "",
+            );
+        put_dir(
+            &src.join("alpha"),
+            &[
+                ("package.toml", toml),
+                ("main.md", "{{PROJECT_KNOB}}".to_string()),
+            ],
+        );
+        install(&root, &src.join("alpha"), false).expect("installs");
+        write_dir(
+            &root.join("bad"),
+            &[
+                ("package.toml", &base_toml("bad", "bad")),
+                ("main.md", "{{PROJECT_KNOB}} {{STRAY}}"),
+            ],
+        );
+        let e = format!("{:#}", Registry::load(&root).expect_err("emit cannot load"));
+        assert!(e.contains(&root.join("bad").display().to_string()), "{e}");
+
+        write_dir(&root, &[("stray.md", "x")]);
+        let e = format!("{:#}", Registry::load(&root).expect_err("emit cannot load"));
+        assert!(e.contains("stray.md"), "{e}");
+
+        let (reg, broken) = Registry::load_lenient(&root).expect("lenient loads");
+        assert!(reg.procedures().any(|(_, p)| p.command == ["alpha"]));
+        assert!(reg.procedures().any(|(_, p)| p.command == ["good"]));
+        assert!(!reg.procedures().any(|(_, p)| p.command == ["bad"]));
+        let out = list(&reg, &broken, Ok("fx".to_string())).expect("lists");
+        assert!(
+            out.contains(&format!(
+                "broken (installed) {}",
+                root.join("bad").display()
+            )),
+            "{out}"
+        );
+        assert!(out.contains("STRAY") && out.contains("stray.md"), "{out}");
+
+        // Neither the broken base nor the stray file blocks an unrelated
+        // install, but a candidate that uses the broken base fails.
+        put_dir(&src.join("other"), &base_files("other", "other"));
+        install(&root, &src.join("other"), false).expect("unrelated installs");
+        let needy = base_toml("needy", "needy")
+            .replace("kind = \"base\"\n", "kind = \"base\"\nuses = [\"bad\"]\n")
+            .replace(
+                "[slots.knob]\ndefault = \"knob-default\"\ndoc = \"A knob.\"\n",
+                "",
+            );
+        put_dir(
+            &src.join("needy"),
+            &[
+                ("package.toml", needy),
+                ("main.md", "{{PROJECT_KNOB}}".to_string()),
+            ],
+        );
+        let e = format!(
+            "{:#}",
+            check(&root, &src.join("needy")).expect_err("depends on the broken base")
+        );
+        assert!(e.contains("`needy` uses `bad`"), "{e}");
+
+        put_dir(&src.join("bad"), &base_files("bad", "bad"));
+        install(&root, &src.join("bad"), false).expect_err("still needs --force");
+        install(&root, &src.join("bad"), true).expect("a fixed version replaces it");
+        // A stray file is not a package, so nothing can replace it.
+        Registry::load(&root).expect_err("the stray file still fails emit");
+        std::fs::remove_file(root.join("stray.md")).expect("rm stray");
+        Registry::load(&root).expect("loads cleanly again");
+    }
+
+    /// A broken installed overlay can be replaced too, and `list` shows it.
+    #[test]
+    fn a_broken_overlay_can_be_listed_and_replaced() {
+        let fx = fixture_root("admin-broken-overlay");
+        let root = fx.join("root");
+        let src = fx.join("src");
+        write_dir(
+            &root.join("projects/fx/o"),
+            &[
+                ("package.toml", &overlay_toml("o", "fx", "core")),
+                ("values.md", "# nope\nx\n"),
+            ],
+        );
+        let reg = Registry::load(&root).expect("bases load");
+        let out = list(&reg, &[], Ok("fx".to_string())).expect("lists");
+        assert!(
+            out.contains("broken overlay") && out.contains("# nope"),
+            "{out}"
+        );
+        put_dir(
+            &src.join("o"),
+            &[
+                ("package.toml", overlay_toml("o", "fx", "core")),
+                ("values.md", "# gate\nx\n".to_string()),
+            ],
+        );
+        install(&root, &src.join("o"), true).expect("a fixed overlay replaces it");
+        assert_eq!(reg.overlays_for("fx").expect("loads").len(), 1);
+
+        // An unreadable sibling overlay and a stray file in `projects/` are
+        // skipped by check, not fatal.
+        write_dir(
+            &root.join("projects/fx/zz"),
+            &[("package.toml", "nonsense")],
+        );
+        write_dir(&root, &[("projects/readme.md", "x")]);
+        check(&root, &src.join("o")).expect("broken siblings are skipped");
     }
 }

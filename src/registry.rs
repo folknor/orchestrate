@@ -36,7 +36,17 @@
 // `check` and `install` validate a package through the same code: a base
 // candidate is loaded as if installed, in place of any installed base of its
 // name, and an overlay candidate is checked against the loaded bases in place
-// of any installed overlay of its name in its project's folder.
+// of any installed overlay of its name in its project's folder. The one
+// replaced is skipped by its path's name without being read, so a broken
+// install can be fixed by installing over it. Both are lenient about the rest:
+// a base candidate joins the installed bases that load cleanly, an overlay
+// candidate is checked against them and its project's readable overlays, and
+// whatever is left out is returned for the caller to report. A candidate fails
+// only on its own conflicts or on depending on something left out.
+//
+// `load_lenient`, for `list`, sets broken installed bases aside with their
+// errors instead of failing. A project's overlays are looked up by its name
+// lower-cased (`overlay_key`).
 
 use crate::package::{self, Kind, Package, Procedure};
 use crate::template;
@@ -60,6 +70,26 @@ impl Layer {
             Self::Installed => "installed",
         }
     }
+}
+
+/// What a lenient load admits: the bundled set, the installed bases that load
+/// together cleanly with their origins, and the ones left out.
+type Admitted = (package::BundledSet, Vec<(Package, String)>, Vec<Broken>);
+
+/// An installed package left out of a lenient load, with why.
+#[derive(Debug)]
+pub struct Broken {
+    pub origin: String,
+    pub error: anyhow::Error,
+}
+
+/// The name a project's overlays are looked up by: `project` lower-cased.
+/// Overlay project names are lower-case identifiers, and a name read from
+/// `brokkr.toml` or a git remote (`MyRepo`) is not always; lower-casing the
+/// lookup lets such a project reach its overlay while the documents still show
+/// the name as found.
+pub fn overlay_key(project: &str) -> String {
+    project.to_ascii_lowercase()
 }
 
 /// An overlay with where it came from.
@@ -91,53 +121,123 @@ pub struct Registry {
 impl Registry {
     /// The bundled packages, then every base package installed under `root`.
     pub fn load(root: &Path) -> Result<Self> {
-        Self::build(Some(root), None)
+        Self::build(Some(root))
     }
 
     /// The bundled packages alone, for when the data root cannot be
-    /// determined: enough to parse arguments and print help.
+    /// determined or an installed package is broken: enough to parse the
+    /// builtins and print help.
     pub fn bundled_only() -> Result<Self> {
-        Self::build(None, None)
+        Self::build(None)
+    }
+
+    /// `load`, but an installed base that is broken, or breaks the set, is
+    /// left out and returned with its error instead of failing the load. The
+    /// bases are admitted one at a time until none more can be, so a base that
+    /// uses another still loads whatever order they are read in. For `list`,
+    /// which must show a broken install rather than fail on it.
+    pub fn load_lenient(root: &Path) -> Result<(Self, Vec<Broken>)> {
+        let (bundled, accepted, broken) = Self::admit_lenient(root, None)?;
+        Ok((Self::assemble(Some(root), bundled, accepted)?, broken))
     }
 
     /// The registry as it would load were base package `candidate` installed
-    /// under `root`, replacing any installed base of the same name.
-    pub fn with_candidate(root: &Path, candidate: Package, origin: String) -> Result<Self> {
+    /// under `root`, replacing any installed base of the same name, which is
+    /// skipped by its path's name unread so a broken install can be replaced.
+    /// It joins the installed bases that load cleanly (`load_lenient`), so an
+    /// unrelated broken install or stray file does not block it: it fails only
+    /// when the candidate itself conflicts with the set or depends on
+    /// something left out. Returns what was left out.
+    pub fn with_candidate(
+        root: &Path,
+        candidate: Package,
+        origin: String,
+    ) -> Result<(Self, Vec<Broken>)> {
         if !matches!(candidate.kind, Kind::Base) {
             bail!("{origin}: not a base package");
         }
-        Self::build(Some(root), Some((candidate, origin)))
+        let (bundled, mut accepted, broken) =
+            Self::admit_lenient(root, Some(candidate.name.as_str()))?;
+        accepted.push((candidate, origin));
+        Ok((Self::assemble(Some(root), bundled, accepted)?, broken))
     }
 
-    fn build(root: Option<&Path>, candidate: Option<(Package, String)>) -> Result<Self> {
+    /// The bundled set, the installed bases that load together cleanly, and
+    /// the ones left out with why. An installed base named `skip` by its path
+    /// is passed over unread.
+    fn admit_lenient(root: &Path, skip: Option<&str>) -> Result<Admitted> {
+        let bundled = package::bundled_set()?;
+        let mut broken = Vec::new();
+        let mut pending = Vec::new();
+        for (path, stem) in package_entries(root, true)? {
+            let origin = path.display().to_string();
+            if let Ok(stem) = &stem
+                && skip == Some(stem.as_str())
+            {
+                continue;
+            }
+            match stem.and_then(|stem| read_base(root, &path, &stem)) {
+                Ok(pkg) => pending.push((pkg, origin)),
+                Err(error) => broken.push(Broken { origin, error }),
+            }
+        }
+        let mut accepted: Vec<(Package, String)> = Vec::new();
+        loop {
+            let mut progress = false;
+            let mut left = Vec::new();
+            for (pkg, origin) in pending {
+                let mut trial = accepted.clone();
+                trial.push((pkg.clone(), origin.clone()));
+                match Self::assemble(Some(root), bundled.clone(), trial) {
+                    Ok(_) => {
+                        accepted.push((pkg, origin));
+                        progress = true;
+                    }
+                    Err(e) => left.push((pkg, origin, e)),
+                }
+            }
+            if !progress {
+                broken.extend(
+                    left.into_iter()
+                        .map(|(_, origin, error)| Broken { origin, error }),
+                );
+                break;
+            }
+            pending = left.into_iter().map(|(p, o, _)| (p, o)).collect();
+        }
+        broken.sort_by(|a, b| a.origin.cmp(&b.origin));
+        Ok((bundled, accepted, broken))
+    }
+
+    fn build(root: Option<&Path>) -> Result<Self> {
+        let mut installed = Vec::new();
+        if let Some(root) = root {
+            for (path, stem) in package_entries(root, true)? {
+                let pkg = read_base(root, &path, &stem?)?;
+                installed.push((pkg, path.display().to_string()));
+            }
+        }
+        Self::assemble(root, package::bundled_set()?, installed)
+    }
+
+    /// The registry of the bundled set and the `installed` bases, validated.
+    fn assemble(
+        root: Option<&Path>,
+        (bundled, bundled_overlays): package::BundledSet,
+        installed: Vec<(Package, String)>,
+    ) -> Result<Self> {
         let mut reg = Self {
             root: root.map(Path::to_path_buf),
             bases: Vec::new(),
             origins: Vec::new(),
             commands: Vec::new(),
-            bundled_overlays: package::bundled_overlays()?,
+            bundled_overlays,
         };
-        for pkg in package::bundled()? {
+        for pkg in bundled {
             let origin = format!("procedures/{}", pkg.name);
             reg.add_base(pkg, Layer::Bundled, origin)?;
         }
-        if let Some(root) = root {
-            for (path, stem) in package_entries(root, true)? {
-                if candidate.as_ref().is_some_and(|(c, _)| c.name == stem) {
-                    continue;
-                }
-                let pkg = read_named(&path, &stem)?;
-                if !matches!(pkg.kind, Kind::Base) {
-                    bail!(
-                        "{}: an overlay belongs under {}",
-                        path.display(),
-                        root.join("projects").join("<project>").display()
-                    );
-                }
-                reg.add_base(pkg, Layer::Installed, path.display().to_string())?;
-            }
-        }
-        if let Some((pkg, origin)) = candidate {
+        for (pkg, origin) in installed {
             reg.add_base(pkg, Layer::Installed, origin)?;
         }
         reg.validate_bases()?;
@@ -206,18 +306,17 @@ impl Registry {
     /// replacing any installed overlay of the same name there: it extends a
     /// loaded base, its values are slots of that base, it sets no slot another
     /// installed overlay of the project sets, and every procedure its values
-    /// reach resolves with them.
-    pub fn check_overlay(&self, candidate: Package, origin: &str) -> Result<()> {
+    /// reach resolves with them. An installed overlay of the project that is
+    /// itself broken is left out and returned, rather than blocking the check.
+    pub fn check_overlay(&self, candidate: Package, origin: &str) -> Result<Vec<Broken>> {
         let Kind::Overlay { project, extends } = &candidate.kind else {
             bail!("{origin}: not an overlay");
         };
         let project = project.clone();
         let extends = extends.clone();
-        let mut found: Vec<(Package, String)> = self
-            .installed_overlays(&project)?
-            .into_iter()
-            .filter(|(p, _)| p.name != candidate.name)
-            .collect();
+        let mut broken = Vec::new();
+        let mut found =
+            self.installed_overlays(&project, Some(&candidate.name), Some(&mut broken))?;
         found.push((candidate, origin.to_string()));
         check_overlays(&self.bases, &found)?;
         let overlays: Vec<Package> = found.into_iter().map(|(p, _)| p).collect();
@@ -227,7 +326,7 @@ impl Registry {
                     .with_context(|| format!("{origin}: resolving `{}`", pkg.name))?;
             }
         }
-        Ok(())
+        Ok(broken)
     }
 
     fn add_base(&mut self, pkg: Package, layer: Layer, origin: String) -> Result<()> {
@@ -323,12 +422,14 @@ impl Registry {
     }
 
     /// `overlays_for`, with each overlay's layer and origin.
+    /// `project` is looked up by its `overlay_key`.
     pub fn overlays_with_origins(&self, project: &str) -> Result<Vec<Overlay>> {
-        let mut found = self.installed_overlays(project)?;
+        let key = overlay_key(project);
+        let mut found = self.installed_overlays(&key, None, None)?;
         let mut layer = Layer::Installed;
         if found.is_empty() {
             // Checked against the bases at load.
-            found = self.bundled_of(project);
+            found = self.bundled_of(&key);
             layer = Layer::Bundled;
         } else {
             check_overlays(&self.bases, &found)?;
@@ -343,36 +444,72 @@ impl Registry {
             .collect())
     }
 
+    /// The projects with an overlay, bundled or installed, sorted, each once.
+    /// An installed project folder counts whatever it holds.
+    pub fn overlay_projects(&self) -> Result<Vec<String>> {
+        let mut out: Vec<String> = self
+            .bundled_projects()
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        if let Some(root) = &self.root {
+            for (path, name) in entries(&root.join("projects"))? {
+                if path.is_dir() {
+                    out.push(name);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        Ok(out)
+    }
+
     /// The overlays installed in `project`'s folder, read and placed but not
-    /// yet checked against the bases; none without a data root.
-    fn installed_overlays(&self, project: &str) -> Result<Vec<(Package, String)>> {
+    /// yet checked against the bases, but for one named `skip`, which is
+    /// passed over by its path's name before it is read, so a broken install
+    /// can be replaced; none without a data root. With `lenient`, an entry
+    /// that fails to read or is misplaced, and a stray file in `projects/`, is
+    /// pushed there instead of failing.
+    fn installed_overlays(
+        &self,
+        project: &str,
+        skip: Option<&str>,
+        mut lenient: Option<&mut Vec<Broken>>,
+    ) -> Result<Vec<(Package, String)>> {
         let folder = folder_name(project)?;
         let Some(root) = &self.root else {
             return Ok(Vec::new());
+        };
+        let mut fail = |origin: &Path, error: anyhow::Error| match lenient.as_deref_mut() {
+            Some(broken) => {
+                broken.push(Broken {
+                    origin: origin.display().to_string(),
+                    error,
+                });
+                Ok(())
+            }
+            None => Err(error),
         };
         let dir = root.join("projects");
         // Every project folder must be a folder, though only ours is read.
         for (path, _) in entries(&dir)? {
             if !path.is_dir() {
-                bail!("{}: stray file, expected a project folder", path.display());
+                let e =
+                    anyhow::anyhow!("{}: stray file, expected a project folder", path.display());
+                fail(&path, e)?;
             }
         }
         let mut found = Vec::new();
         for (path, stem) in package_entries(&dir.join(folder), false)? {
-            let pkg = read_named(&path, &stem)?;
-            match &pkg.kind {
-                Kind::Overlay { project: p, .. } if p == project => {}
-                Kind::Overlay { project: p, .. } => bail!(
-                    "{}: overlay is for project `{p}`, but sits in the folder of `{project}`",
-                    path.display()
-                ),
-                Kind::Base => bail!(
-                    "{}: a base package belongs directly under {}",
-                    path.display(),
-                    root.display()
-                ),
+            if let Ok(stem) = &stem
+                && skip == Some(stem.as_str())
+            {
+                continue;
             }
-            found.push((pkg, path.display().to_string()));
+            match stem.and_then(|stem| read_overlay(root, &path, &stem, project)) {
+                Ok(pkg) => found.push((pkg, path.display().to_string())),
+                Err(e) => fail(&path, e)?,
+            }
         }
         Ok(found)
     }
@@ -466,37 +603,70 @@ fn entries(dir: &Path) -> Result<Vec<(PathBuf, String)>> {
     Ok(out)
 }
 
-/// The packages in `dir`, as (path, the name its path gives it). With
-/// `skip_projects`, the `projects` folder is passed over as the overlay tree.
-fn package_entries(dir: &Path, skip_projects: bool) -> Result<Vec<(PathBuf, String)>> {
+/// The packages in `dir`, as (path, the name its path gives it, or why it is
+/// not a package). With `skip_projects`, the `projects` folder is passed over
+/// as the overlay tree. Only failing to list `dir` itself is an error here, so
+/// a lenient caller can set a stray entry aside like a broken package.
+fn package_entries(dir: &Path, skip_projects: bool) -> Result<Vec<(PathBuf, Result<String>)>> {
     let mut out = Vec::new();
     for (path, name) in entries(dir)? {
         // Follows symlinks, so a package may be linked in from a checkout.
         let is_dir = path.is_dir();
         if skip_projects && name == "projects" {
             if !is_dir {
-                bail!(
+                let e = anyhow::anyhow!(
                     "{}: stray file, expected the overlay folder",
                     path.display()
                 );
+                out.push((path, Err(e)));
             }
             continue;
         }
         let stem = if is_dir {
-            name
+            Ok(name)
         } else if let Some(stem) = name.strip_suffix(".tar")
             && path.is_file()
         {
-            stem.to_string()
+            Ok(stem.to_string())
         } else {
-            bail!(
+            Err(anyhow::anyhow!(
                 "{}: stray file, expected a package directory or .tar",
                 path.display()
-            );
+            ))
         };
         out.push((path, stem));
     }
     Ok(out)
+}
+
+/// Read the overlay installed at `path` in `project`'s folder under `root`.
+fn read_overlay(root: &Path, path: &Path, stem: &str, project: &str) -> Result<Package> {
+    let pkg = read_named(path, stem)?;
+    match &pkg.kind {
+        Kind::Overlay { project: p, .. } if p == project => Ok(pkg),
+        Kind::Overlay { project: p, .. } => bail!(
+            "{}: overlay is for project `{p}`, but sits in the folder of `{project}`",
+            path.display()
+        ),
+        Kind::Base => bail!(
+            "{}: a base package belongs directly under {}",
+            path.display(),
+            root.display()
+        ),
+    }
+}
+
+/// Read the base package installed at `path` under `root`.
+fn read_base(root: &Path, path: &Path, stem: &str) -> Result<Package> {
+    let pkg = read_named(path, stem)?;
+    if !matches!(pkg.kind, Kind::Base) {
+        bail!(
+            "{}: an overlay belongs under {}",
+            path.display(),
+            root.join("projects").join("<project>").display()
+        );
+    }
+    Ok(pkg)
 }
 
 /// Read the package at `path`, which its path names `stem`.
@@ -904,6 +1074,24 @@ pub(crate) mod tests {
         add_base(&root, "core", "tidy", "{{PROJECT_KNOB}}");
         let e = load_err(&root);
         assert!(e.contains("already loaded from procedures/core"), "{e}");
+    }
+
+    #[test]
+    fn overlays_are_found_by_the_lower_cased_name() {
+        let root = fixture_root("overlay-case");
+        let reg = Registry::load(&root).expect("loads");
+        assert_eq!(reg.overlays_for("Piners").expect("bundled").len(), 1);
+        write_dir(
+            &root.join("projects/fx/o"),
+            &[
+                ("package.toml", &overlay_toml("o", "fx", "core")),
+                ("values.md", "# gate\nx\n"),
+            ],
+        );
+        assert_eq!(reg.overlays_for("FX").expect("installed").len(), 1);
+        let projects = reg.overlay_projects().expect("lists");
+        assert!(projects.iter().any(|p| p == "fx"), "{projects:?}");
+        assert!(projects.iter().any(|p| p == "piners"), "{projects:?}");
     }
 
     #[test]

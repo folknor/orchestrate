@@ -91,12 +91,11 @@ pub struct Modes {
     pub modes: BTreeMap<String, Sections>,
 }
 
-// Nothing reads `doc` yet; it is the slot documentation from the manifest.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Slot {
     /// The value a project that does not fill the slot gets; may be empty.
     pub default: String,
+    /// The slot's documentation from the manifest, shown by `list`.
     pub doc: String,
 }
 
@@ -294,23 +293,26 @@ fn admit(files: &mut Files, total: &mut u64, rel: String, size: u64, bytes: Vec<
     Ok(())
 }
 
-/// The base packages built into the binary: each directory directly under
-/// `procedures/` but `projects/` is one, parsed through `parse` like an
-/// installed package.
+/// Everything built into the binary, parsed once: the base packages, then the
+/// overlays with their origins.
+///
+/// Each directory directly under `procedures/` but `projects/` is a base, and
+/// every directory `procedures/projects/<project>/<name>/` an overlay,
+/// mirroring the installed layout. Each is parsed through `parse` like an
+/// installed package, and each overlay is held to the same placement rules: an
+/// overlay, named for its directory, for the project of its folder. Checks
+/// against the bases are the registry's.
+pub fn bundled_set() -> Result<BundledSet> {
+    bundled_from(crate::embedded::PROCEDURE_FILES)
+}
+
+/// The bundled base packages alone.
+#[cfg(test)]
 pub fn bundled() -> Result<Vec<Package>> {
-    Ok(bundled_from(crate::embedded::PROCEDURE_FILES)?.0)
+    Ok(bundled_set()?.0)
 }
 
-/// The overlays built into the binary, each with its origin: every directory
-/// `procedures/projects/<project>/<name>/`, mirroring the installed layout.
-/// Each is parsed like an installed package and held to the same placement
-/// rules: an overlay, named for its directory, for the project of its folder.
-/// Checks against the bases are the registry's.
-pub fn bundled_overlays() -> Result<Vec<(Package, String)>> {
-    Ok(bundled_from(crate::embedded::PROCEDURE_FILES)?.1)
-}
-
-type BundledSet = (Vec<Package>, Vec<(Package, String)>);
+pub type BundledSet = (Vec<Package>, Vec<(Package, String)>);
 
 fn bundled_from(entries: &[(&str, &str)]) -> Result<BundledSet> {
     let mut bases: BTreeMap<&str, Files> = BTreeMap::new();

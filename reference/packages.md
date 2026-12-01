@@ -177,8 +177,18 @@ The project a document is resolved for is, in order:
 3. The repository name of the working directory's git `origin` remote.
 4. Otherwise an error naming `--project`.
 
-A project with no overlay gets every slot's default; nothing checks that the
-project name is one anything knows about.
+The name is used as found, and documents show it so. Its overlays are looked
+up by the name lower-cased, since an overlay's `project` is a lower-case
+identifier while a `brokkr.toml` key or a git remote (`MyRepo`) need not be. A
+name that is still not an identifier after that (`my_repo`) can never match an
+overlay; it is not refused, since most projects have no overlay and must still
+emit.
+
+A project with no overlay gets every slot's default. When the name came from
+`--project` and no overlay matches it, emitting and `list` print a one-line
+warning to stderr naming the projects that do have overlays, bundled or
+installed, so a typo does not pass silently. A name from `brokkr.toml` or git
+is not warned about.
 
 ## The data root
 
@@ -209,6 +219,22 @@ is then unset or not absolute, the data root cannot be determined.
 When the data root cannot be determined, help and argument errors still work
 against the bundled packages alone, but every verb that touches the root
 (emitting, `check`, `install`, `list`) fails.
+
+When an installed base is broken (unreadable, misplaced, failing a load-time
+check, or a stray file at the root), the full set fails to load, and only
+emitting fails with that error, which names the offending path. Arguments are
+parsed against the bundled packages instead, so help (which notes the error on
+stderr), `flush`, `transcripts`, `check`, `install` and `list` still run;
+`list` shows each broken install with its error. `check` and `install` skip
+the installed package being replaced by its path's name before reading it, so
+installing a fixed version over a broken one, with `--force`, works for bases
+and overlays alike. They also validate against only what loads cleanly, so an
+unrelated broken install or stray file does not block them: each one left out
+is named on stderr, and the candidate fails only on its own conflicts or on
+depending on something left out. An explicit `--project` with no overlay is
+still warned about when emitting fails this way. A command word that fails to parse while installed
+packages are broken reports the load error, since the command may be one a
+broken package provides.
 
 ## Bundled packages
 
@@ -246,7 +272,8 @@ Bundled < installed base packages < the project's overlays.
 
 ## Validation
 
-At every load (every invocation, before arguments are parsed):
+At every load (every invocation, before arguments are parsed; the embedded tree
+is parsed once per load):
 
 - Every bundled package parses under the rules above, and every bundled
   overlay, for every project, is checked against the bases (extends a loaded
@@ -275,7 +302,9 @@ over the bundled documents.
   as if it were installed: a base is loaded into the registry in place of any
   installed base of its name, getting every load-time check including full
   resolution; an overlay is checked against the loaded bases in place of any
-  installed overlay of its name in its project's folder, and every procedure of
+  installed overlay of its name in its project's folder (installed bases and
+  sibling overlays that do not load are left out of the check and named on
+  stderr rather than failing it), and every procedure of
   the base it extends, or of a base that uses it, must resolve through it in
   every mode. Success prints one line.
 - `orchestrate install PACKAGE [--force]` runs the same check on the same bytes
@@ -286,8 +315,11 @@ over the bundled documents.
   are removed as the new one goes in. Writing happens under a dot-prefixed
   temporary name in the destination directory and is renamed into place.
 - `orchestrate list` shows every loaded base with its kind, version, layer and
-  origin, its commands and modes and which are replaced, then the project (or
-  why it cannot be determined) and its overlays with the slots each fills, or
-  `no overlay`.
+  origin, its commands and modes and which are replaced, then every installed
+  base left out as broken with its error, then the project (or why it cannot be
+  determined) and its overlays with each slot it fills and that slot's doc from
+  the base, or `no overlay`, or the error when the project's overlays do not
+  load. Broken bases are found by admitting installed bases one at a time until
+  no more can be, so one that `uses` another loads whatever order they sort in.
 
 There is no `pack` or `uninstall`: `tar cf` and `rm` cover them.

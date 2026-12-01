@@ -21,6 +21,10 @@ how it deviated from the plan, and what remains.
 - **S5** `check`, `install`, `list` (`src/admin.rs`).
 - **S6** `projects/*.md` became bundled overlays; `PROJECT_FILES` and
   `PROJECT_SECTIONS` are gone.
+- **S11** robustness: a broken installed package no longer breaks help, the
+  builtins or `install --force`; `list` shows broken installs and slot docs;
+  an explicit `--project` with no overlay warns; overlay lookup lower-cases the
+  project name; the embedded tree is parsed once per load.
 
 ### Deviations from the plan
 
@@ -57,8 +61,6 @@ run `brokkr`.
 
 ## Known bugs and smells still open
 
-- An unknown project silently gets every slot default; a typo in the project
-  name, or in `--project`, emits a plausible document.
 - `shared.md`'s preamble says every concrete command, path or convention is a
   project variable, but the masters hard-code
   `reference/technical-implementation-spec.md` (`resolve-spec.md`), `brokkr fmt`
@@ -69,14 +71,7 @@ run `brokkr`.
   itself; an empty token sharing a line is replaced inline, so one at the end of
   a line after a space would leave trailing whitespace. Latent.
 - A literal `{{` anywhere in prose is a hard error at emit.
-- Every invocation loads and validates every installed base before parsing
-  arguments, so one broken installed package breaks every verb, `help` and
-  `install --force` included; the only recovery is `rm`.
-- `Slot.doc` and `Modes.dir` are parsed but nothing reads them (`list` could
-  show slot docs).
-- A project name derived from `brokkr.toml` or git that is not an identifier
-  (upper case, say) can never match an overlay, since an overlay's `project`
-  must be one; nothing says so.
+- `Modes.dir` is parsed but nothing reads it.
 
 ## Open items
 

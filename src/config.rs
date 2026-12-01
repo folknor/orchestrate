@@ -4,6 +4,13 @@
 // A `brokkr.toml` found without the key is an error, not a reason to fall
 // through to git: the file claims the directory and is malformed.
 //
+// The name is returned as found, and documents show it so. Overlays are looked
+// up by the name lower-cased (`registry::overlay_key`), since an overlay's
+// project is a lower-case identifier and a git remote is often not (`MyRepo`).
+// A name that is still not an identifier after that (`my_repo`) can never match
+// an overlay and simply gets every slot default; it is not refused, since most
+// projects have no overlay and must still emit.
+//
 // What `hrafnar` can launch here - providers and profiles - is not read
 // at all. It merges the project's `.hrafnar.toml` with a global config, so no
 // single file answers it; the emitted documents send the agent to
