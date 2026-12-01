@@ -33,8 +33,11 @@
 // for the agent that audits a resolve-spar session's scout laterals.
 
 mod config;
+mod git;
+mod package;
 mod template;
 mod transcripts;
+mod xdg;
 
 use anyhow::{Result, bail};
 use std::path::Path;
@@ -174,7 +177,8 @@ fn parse_flush(args: &[&str]) -> Result<Command> {
 /// project. `extra` carries per-invocation tokens (the hunt's mode set) and is
 /// merged over the standing map.
 fn resolve(doc: &str, start: &Path, extra: &[(String, String)]) -> Result<String> {
-    let project = config::project_name(start)?;
+    // An explicit `--project NAME` is not wired yet; it will be passed here.
+    let project = config::project_name(start, None)?;
     template::resolve(doc, &project, extra)
 }
 
