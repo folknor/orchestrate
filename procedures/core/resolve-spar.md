@@ -190,7 +190,7 @@ is not confirmed here: the chain runs on to its green agent per A chain, and
 only that agent's commit is confirmed like an item's.
 
 When the implementer reports, confirm that its commit is on the main branch and
-that the report states the project's full unscoped gate green after its last
+that the report states {{PROJECT_FULL_GATE}} green after its last
 edit of any kind. The implementer ran that gate alone in the tree, so the
 orchestrator does not re-run it. The scout's report stays where it is: the
 accountant reads it and deletes it (see The accounting).
@@ -204,10 +204,9 @@ as its final word, or a full run followed by a later edit, however small - goes
 to a fresh green agent, per the roster, rather than to a fresh implementer: the
 gate is the only open question, and a cold implementer would spend hours
 re-establishing a commit that is almost certainly sound. Its brief names the
-commit and what the report says about the gate. It loops: run the project's
-full unscoped gate, fix everything it reports, and run the full gate again,
-until green, never a scoped or filtered command. Then, if it changed anything,
-it runs the project's formatter and lands its fixes in one commit of their own,
+commit and what the report says about the gate. It loops: run {{PROJECT_FULL_GATE}}, fix everything it reports, and run the
+full gate again, until green, never a scoped or filtered command. Then, if it
+changed anything, it runs {{PROJECT_FORMATTER}} and lands its fixes in one commit of their own,
 on the main branch, with any lockfile that changed. A gate failure whose fix
 would reach into the item's design is not its to make: it stops uncommitted and
 reports, and the item goes to a fresh implementer with that report in the
@@ -321,8 +320,8 @@ commit, like the scope-creep removals.
 
 **The closing accounting.** When the session ends, an accountant runs over every
 report still on disk, whatever the window holds. Its filings have no implementer
-to ride with, so its brief also tells it to run the project's formatter and full
-gate, and to commit them in one commit of their own, on the main branch. A
+to ride with, so its brief also tells it to run {{PROJECT_FORMATTER}} and
+{{PROJECT_FULL_GATE}}, and to commit them in one commit of their own, on the main branch. A
 report left behind because its item has no commit is listed in the closing
 report as unaccounted.
 
@@ -398,9 +397,9 @@ whole tree.
   links in a row - the next link is a fresh implementer under `orchestrate
   spar`, not a link implementer. It settles the question, amends the design
   document, and builds its share; mechanical links resume after it.
-- **Link N+1 is the green agent, and it closes the chain.** It loops the full
-  unscoped gate until green, fixing whatever it reports, deletes the design
-  document, runs the formatter, and commits whatever is uncommitted, on the
+- **Link N+1 is the green agent, and it closes the chain.** It loops
+  {{PROJECT_FULL_GATE}} until green, fixing whatever it reports, deletes the
+  design document, runs {{PROJECT_FORMATTER}}, and commits whatever is uncommitted, on the
   main branch, with any lockfile that changed. Then it closes the item at its
   source. A gate failure whose fix reaches into the design is not its to make:
   it stops uncommitted, and the next link is a spar implementer with its report
@@ -474,9 +473,8 @@ originally made.
 
 {{SHARED_FINDING_DISCIPLINE}}
 
-**The commit.** It runs the project's formatter (e.g. `brokkr fmt`), then the
-project's full unscoped gate, and nothing narrower as the final word, until
-green. The final gate runs after the last edit of any kind - a comment or a
+**The commit.** It runs {{PROJECT_FORMATTER}}, then {{PROJECT_FULL_GATE}}, and
+nothing narrower as the final word, until green. The final gate runs after the last edit of any kind - a comment or a
 document touched after a green run means running it again.
 
 {{PROJECT_GATE}}

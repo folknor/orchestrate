@@ -8,6 +8,8 @@ after the fact.
 
 {{SHARED_PREAMBLE}}
 
+{{SHARED_GATE_NOTE}}
+
 ## Roles
 
 | Role | Step | Writes |
@@ -32,7 +34,7 @@ after the fact.
   the same model. A critic is read-only but for a Claude critic's own report
   file - a spec critic that can edit the tree is a bug.
 - **Implementer.** Its model is not a cost compromise - it is the
-  falsifiability test of `reference/technical-implementation-spec.md` itself.
+  falsifiability test of `{{PROJECT_SPEC_CONTRACT}}` itself.
   The contract promises "two implementers working from it independently produce
   the same artifact" and "no step is left to discover during implementation." If
   the spec is real, a modest implementer just lays bricks. Needing a brilliant
@@ -148,7 +150,7 @@ settling the roster, like every other role's.
 3. **The spec author spars the design.** The step-1 prompt is replaced by:
 
    > Read X, the scout's report at T, and
-   > reference/technical-implementation-spec.md{{PROJECT_SPEC_EXTRA_READS}}. T
+   > {{PROJECT_SPEC_CONTRACT}}{{PROJECT_SPEC_EXTRA_READS}}. T
    > is an inventory to verify like any other claim, not a ruling; let it
    > inform the design if appropriate. If it gives you reason to doubt X should
    > be built as described, write no spec and report why. Otherwise,
@@ -259,7 +261,7 @@ for Claude agents, and since any step may be filled by one, every prompt carries
 it; a model with no sub-agents to launch harmlessly ignores it.
 
 {{SHARED_INSTRUCTION_FILES}}
-For the spec loop that means `reference/technical-implementation-spec.md` and
+For the spec loop that means `{{PROJECT_SPEC_CONTRACT}}` and
 its kin, which are contracts rather than harness config and are not loaded for
 free.
 
@@ -278,7 +280,7 @@ sub-agents.
 Once T is on disk and whole, launch the spec author, background:
 
 > Read X, the scout's report at T, and
-> reference/technical-implementation-spec.md{{PROJECT_SPEC_EXTRA_READS}}. T is
+> {{PROJECT_SPEC_CONTRACT}}{{PROJECT_SPEC_EXTRA_READS}}. T is
 > an inventory to verify like any other claim, not a ruling; let it inform the
 > design if appropriate. If it gives you reason to doubt X should be built as
 > described, write no spec and report why. Otherwise write a new implementation
@@ -345,7 +347,7 @@ delete itself and reconcile docs). A committed spec is a `git restore` away
 instead. The spec is git-tracked for the lifetime of the item and removed at
 landing.
 
-    <formatter>      # the project's formatter (e.g. brokkr fmt); no-op for a
+    <formatter>      # the formatter (see above); no-op for a
                      # pure-markdown change, run for consistency
     git add <spec>
     git commit       # subject e.g. "spec: <item> implementation spec"
@@ -435,8 +437,8 @@ a commit, which does not exist yet, so bz waits for step 8.
 
 The orchestrator, in the main session:
 
-1. Run the project's formatter (e.g. `brokkr fmt`, `pnpm run check`).
-2. Run the project's green-tree gate (e.g. `brokkr check`, `pnpm test`).
+1. Run {{PROJECT_FORMATTER}}.
+2. Run {{PROJECT_FULL_GATE}}.
 3. Every harness gate the spec named in its verification section, run with the
    EXACT command the spec gave. A spec that named no such gate runs only steps
    1-2, and the project's own gates below.
@@ -523,17 +525,7 @@ behaves differently in its harness.
 
 Codex starts commands and then checks their state and output every 1-2 seconds.
 
-This leads it to sometimes report a "stale" brokkr lock, for example, but this is
-always Codex misinterpreting the lock. There is no stale brokkr lock.
-
-There is in fact not a problem at all. This is brokkr working as intended. This
-is the brokkr lock working as it should work. The host has many projects being
-developed at the same time, and the brokkr lock is system-wide and prevents
-churn in a shared CARGO_TARGET_DIR.
-
-brokkr is used in a lot of projects to benchmark, which needs the hosts CPU, RAM,
-and other resources exclusively. This is why even `brokkr check` is gated behind
-the lock.
+{{PROJECT_CODEX_LOCK}}
 
 ## Escalation: A stuck loop
 

@@ -2,54 +2,85 @@
 
 ## The masters
 
-The workflow documents live at the repo root. Each is a template: the tool
-strips its `## Project variables` section, expands the `{{SHARED_*}}` snippets
-held in `shared.md`, splices in the `{{PROJECT_*}}` sections of the project's
-`projects/<name>.md`, substitutes the tokens, and prints the resolved
-document. The masters are the product; `src/` is only the machinery that
-resolves them.
+The workflow documents are procedures in packages; the bundled base package is
+`procedures/core/`. Its `package.toml` names each procedure's command, master
+and help summary, declares the slots projects may fill, and points the hunt at
+its mode directory. Each master is a template: the tool expands the
+`{{SHARED_*}}` snippets held in the package's `shared.md`, splices in the
+`{{PROJECT_*}}` slot values of the project's overlay over the slot defaults,
+substitutes the remaining tokens, and prints the resolved document. The
+masters are the product; `src/` is only the machinery that resolves them. The
+package format, layering and every validation are in
+`reference/packages.md`.
 
 | Master | Verb | What it is |
 |---|---|---|
-| `resolve-waves.master.md` | `orchestrate resolve waves` | The workhorse. Triages an item list with the user into new features, items too deep for a wave, wave items and items not worth doing; tags each wave item easy, medium or complex on its face and assigns it to one of two fixer tiers by complexity, not size; then works them in waves: parallel fixers over disjoint footprints, a reconciliation where they collide, one review, one green pass, one commit per wave. |
-| `orchestrate.master.md` | `orchestrate resolve spec` | One deep item at a time, spec first. A scout inventories the item's context, then a fixed sequence of steps per item, verbatim prompts, orchestrator owns every commit. |
-| `resolve-spar.master.md` | `orchestrate resolve spar` | One deep item at a time, sparred. A scout inventories the item's context (bz, standing procedure and decisions, the history, implementations and tests behind the footprint), then a fresh implementer works under `orchestrate spar`, with its own codex partner as the gate on every decision, and lands the item itself: sources, bz, gate and commit. No reviewer; a green agent only where a landed commit's report hedges on the gate. An item too large for one implementer runs as a chain of them over a shared design document. Every few items an accountant checks that each scout lateral ended somewhere, filing the ones nobody did. |
-| `resolve-swarm.master.md` | `orchestrate resolve swarm` | The spar loop with several items in flight at once. A layer, not a procedure of its own: it sends the orchestrator to `orchestrate resolve spar` and states only what sharing the tree changes, winning where the two disagree. Items run at once only over disjoint footprints, up to a number of agents the user sets; every brief lists what the other agents own; agents commit by path and stop uncommitted when the gate is red only in others' files; the orchestrator runs one full gate when the tree settles, commits the waiting items, and lands shared-file hunks last. |
-| `hunt.master.md` | `orchestrate hunt MODE` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. `defect` asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or rests on an assumption about its host, `verification` asks what makes the tests and checks misleading, entangled or needlessly expensive, `performance` asks where the hot path spends its time and what redesign would stop it. |
-| `spar.master.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
+| `procedures/core/resolve-waves.md` | `orchestrate resolve waves` | The workhorse. Triages an item list with the user into new features, items too deep for a wave, wave items and items not worth doing; tags each wave item easy, medium or complex on its face and assigns it to one of two fixer tiers by complexity, not size; then works them in waves: parallel fixers over disjoint footprints, a reconciliation where they collide, one review, one green pass, one commit per wave. |
+| `procedures/core/resolve-spec.md` | `orchestrate resolve spec` | One deep item at a time, spec first. A scout inventories the item's context, then a fixed sequence of steps per item, verbatim prompts, orchestrator owns every commit. |
+| `procedures/core/resolve-spar.md` | `orchestrate resolve spar` | One deep item at a time, sparred. A scout inventories the item's context (bz, standing procedure and decisions, the history, implementations and tests behind the footprint), then a fresh implementer works under `orchestrate spar`, with its own codex partner as the gate on every decision, and lands the item itself: sources, bz, gate and commit. No reviewer; a green agent only where a landed commit's report hedges on the gate. An item too large for one implementer runs as a chain of them over a shared design document. Every few items an accountant checks that each scout lateral ended somewhere, filing the ones nobody did. |
+| `procedures/core/resolve-swarm.md` | `orchestrate resolve swarm` | The spar loop with several items in flight at once. A layer, not a procedure of its own: it sends the orchestrator to `orchestrate resolve spar` and states only what sharing the tree changes, winning where the two disagree. Items run at once only over disjoint footprints, up to a number of agents the user sets; every brief lists what the other agents own; agents commit by path and stop uncommitted when the gate is red only in others' files; the orchestrator runs one full gate when the tree settles, commits the waiting items, and lands shared-file hunks last. |
+| `procedures/core/hunt.md` | `orchestrate hunt MODE` | The reconnaissance phase that produces the documents `resolve` consumes. Findings only, never fixes. `defect` asks what is wrong, `design` asks what is in the wrong shape or the wrong place, `hygiene` asks what has more than one owner or rests on an assumption about its host, `verification` asks what makes the tests and checks misleading, entangled or needlessly expensive, `performance` asks where the hot path spends its time and what redesign would stop it. |
+| `procedures/core/spar.md` | `orchestrate spar` | Solo work on hard items with a codex session as the consensus gate on every substantive decision. |
 
 `hunt` feeds `resolve waves`, whose triage sets the deepest items aside for
 `resolve spec` or `resolve spar`. Every `resolve` loop works an item list the
 user names explicitly, from any mix of sources - hunt documents, bz, a todo
 file, pasted notes - and closes each item at the source it came from.
 `resolve spar` hands each item to an implementer working under `spar`, which is
-otherwise run directly on hand-picked items. The `resolve` and `hunt` modes are required: each `resolve` mode is a
-whole procedure and each `hunt` mode a different question, so defaulting would
-hand the caller the wrong workflow to run a session under.
+otherwise run directly on hand-picked items. The `resolve` and `hunt` modes are
+required: each `resolve` mode is a whole procedure and each `hunt` mode a
+different question, so defaulting would hand the caller the wrong workflow to
+run a session under. `orchestrate --help` is generated from the procedures'
+summaries, so a new procedure appears there by being declared.
 
-One verb emits nothing: `orchestrate transcripts SESSION [ITEM...] [--grep
-PATTERN]` (`src/transcripts.rs`) lists the subagents a Claude Code session
-launched, read from the harness's own `subagents/` directory, with the hrafnar
-sessions each ran, so `resolve spar`'s accountant can reach the transcripts
-behind an item. The harness's file layout is undocumented, so the command fails
-on a meta file missing a field it reads rather than guess.
+The builtins emit no procedure. `orchestrate transcripts
+SESSION [ITEM...] [--grep PATTERN]` (`src/transcripts.rs`) lists the subagents
+a Claude Code session launched, read from the harness's own `subagents/`
+directory, with the hrafnar sessions each ran, so `resolve spar`'s accountant
+can reach the transcripts behind an item. The harness's file layout is
+undocumented, so the command fails on a meta file missing a field it reads
+rather than guess. `flush [SECS]` is a wall-clock sleep. `check PACKAGE`
+validates a package (tar or directory) as if installed, `install PACKAGE
+[--force]` checks and then installs it under the data root, and `list` shows
+every loaded package, its layer, path and commands, and the current project's
+overlay and the slots it fills (`src/admin.rs`). No procedure may claim a
+builtin's name.
 
-Prose that appears in more than one master lives once in `shared.md`, never
-duplicated into the masters: each `# name` section is the snippet
-`{{SHARED_NAME}}`. Edit it there, and every document carrying the token gets the
-change.
+Prose that appears in more than one master lives once in
+`procedures/core/shared.md`, never duplicated into the masters: each `# name`
+section is the snippet `{{SHARED_NAME}}`. Edit it there, and every document
+carrying the token gets the change.
 
-What differs between hunt modes lives in `hunt/<mode>.md`, one file per mode,
-each `# name` section filling the hunt master's `{{HUNT_NAME}}`. Adding a file
-adds the mode; every mode file must fill the same sections.
+The hunt is a mode family: what differs between its modes lives in
+`procedures/core/hunt/<mode>.md`, one file per mode, each `# name` section
+filling the hunt master's `{{HUNT_NAME}}` (the manifest's `modes` directory and
+`mode-prefix`). Adding a file adds the mode; every mode file must fill the same
+sections.
 
-What differs between projects lives in `projects/<name>.md`, named for the
-project `brokkr.toml` declares: each `# name` section fills the master's
-`{{PROJECT_NAME}}` slot, and a project without a file, or without a section,
-gets the slot's default from `PROJECT_SECTIONS` in `src/template.rs`. A section
-with no slot, or a slot no master uses, fails the gate. Generic procedure goes
-in the masters or `shared.md`; only what is true of one project goes in its
-file.
+What differs between projects lives in overlays. The slots, each with its
+default and its doc, are declared in `procedures/core/package.toml`; an
+overlay's `values.md` fills them, each `# name` section filling the master's
+`{{PROJECT_NAME}}`. Bundled overlays sit at
+`procedures/projects/<project>/<name>/` (a `package.toml` of kind `overlay` and
+a `values.md`), mirroring the installed layout, so an overlay named for its
+project sits at `procedures/projects/<project>/<project>/`. A project with no
+overlay, or an overlay without a section, gets the slot's default. A section
+with no slot of the base it extends fails at load, and a slot no procedure
+uses fails at load. Generic procedure goes in the masters or `shared.md`; only
+what is true of one project goes in its overlay.
+
+The project is `--project NAME` when given (before or after the command), else
+the `project` key of the nearest `brokkr.toml` walking up from the working
+directory (a file without the key is an error), else the repository name of the
+git `origin` remote, else an error.
+
+Packages other than the bundled ones are installed under
+`$XDG_DATA_HOME/orchestrate/procedures/` (falling back to
+`~/.local/share/orchestrate/procedures/`): base packages at `<root>/<name>` or
+`<root>/<name>.tar`, overlays at `<root>/projects/<project>/<name>` or `.tar`.
+An installed base may add commands or replace a bundled one; an installed
+overlay for a project replaces all of that project's bundled overlays.
+Everything found there is validated on every run, loudly.
 
 ## Mods
 

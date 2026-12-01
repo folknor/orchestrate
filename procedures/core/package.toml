@@ -65,6 +65,33 @@ doc = "Questions the orchestrator settles with the user before work starts, beyo
 default = ""
 doc = "Extra documents the spec author and the implementer must read, inline after the standing list, as `, reference/testing.md`."
 
+[slots.formatter]
+default = "the project's formatter"
+doc = "The command that formats the tree, inline in prose as a noun phrase, as `` `brokkr fmt` ``."
+
+[slots.full-gate]
+default = "the project's full unscoped gate"
+doc = "The full unscoped green-tree gate every commit passes, inline in prose as a noun phrase, as `` `brokkr check` ``. Gates that apply only to some changes go in `gate`."
+
+[slots.spec-contract]
+default = "reference/technical-implementation-spec.md"
+doc = "Path of the document that defines what an implementation spec must be, inline, bare: it also sits inside verbatim one-line prompts."
+
+[slots.codex-lock]
+default = """
+This leads it to sometimes report a "stale" brokkr lock, for example, but this is
+always Codex misinterpreting the lock. There is no stale brokkr lock.
+
+There is in fact not a problem at all. This is brokkr working as intended. This
+is the brokkr lock working as it should work. The host has many projects being
+developed at the same time, and the brokkr lock is system-wide and prevents
+churn in a shared CARGO_TARGET_DIR.
+
+brokkr is used in a lot of projects to benchmark, which needs the hosts CPU, RAM,
+and other resources exclusively. This is why even `brokkr check` is gated behind
+the lock."""
+doc = "What the resolve-spec codex gotchas say about the project's tool lock, which codex's polling misreads as stale."
+
 [slots.user-only-ex]
 default = "a credential, a partner test file, a ruling"
 doc = "Examples of a blocker only the user can produce, inline in prose."

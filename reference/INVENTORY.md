@@ -1,5 +1,12 @@
 # orchestrate.md inventory & divergence analysis
 
+This file is a dated ruling log: each section records a decision and why it was
+made, as it stood on its date, and later sections supersede earlier ones. The
+rationale is what stays binding. File paths, verb tables and token names in
+older sections describe the tree of their day; the current layout is in
+`AGENTS.md` and `reference/packages.md`, and the last section below says what
+the package restructure changed.
+
 Generated 2026-07-18. Scope: `reference/orchestrate.md` across every project under
 `/home/folk/Programs`.
 
@@ -1046,3 +1053,42 @@ now mean it. Its CLI changed with it, and the masters follow:
 - **`message`, `sessions`, `incidents` and `--help` kept their names**, and
   `SHARED_REVIEW` is now `SHARED_HRAFNAR`. The gate rejects the old spellings
   in any emit.
+
+## Procedures become packages (ruled 2026-12-01)
+
+**Superseded above:** every master path (`*.master.md` at the repository root,
+`shared.md`, `hunt/<mode>.md`), the verb tables under the 2026-09-20 and
+2026-10-27 rulings, `projects/<name>.md`, `PROJECT_SECTIONS` in
+`src/template.rs`, the authoring-only `## Project variables` section, and the
+rule that the project name comes from `brokkr.toml` alone.
+
+| Command | Master |
+|---|---|
+| `orchestrate resolve waves` | `procedures/core/resolve-waves.md` |
+| `orchestrate resolve spec` | `procedures/core/resolve-spec.md` |
+| `orchestrate resolve spar` | `procedures/core/resolve-spar.md` |
+| `orchestrate resolve swarm` | `procedures/core/resolve-swarm.md` |
+| `orchestrate hunt MODE` | `procedures/core/hunt.md`, modes in `procedures/core/hunt/` |
+| `orchestrate spar` | `procedures/core/spar.md` |
+
+- **Procedures live in packages.** The bundled base package `core` holds the
+  masters, renamed after their verbs, with `shared.md`, the hunt modes and a
+  `package.toml` that names each command, its master and help summary, and
+  declares the slots with their defaults and docs. Help is generated from the
+  summaries. The per-project files became bundled overlay packages under
+  `procedures/projects/<project>/<name>/`, laid out as installed overlays are.
+- **The binary builds its bundled set through the reader installed packages
+  use**, so bundled and installed packages are held to one set of rules.
+  `build.rs` embeds every file under `procedures/` and fails on anything
+  unreadable rather than dropping it.
+- **External packages are rare, and installed under XDG.** Most procedures stay
+  in this repository. An installed base may add or replace commands; an
+  installed overlay replaces a project's bundled ones. `check`, `install` and
+  `list` manage them; `pack` and `uninstall` were left out, since `tar cf` and
+  `rm` cover them.
+- **The project name gains a flag and a fallback**: `--project NAME`, else the
+  nearest `brokkr.toml`, else the git origin's repository name.
+- **The slot-usage check and the overlay checks run at load**, not only in the
+  tests, so an installed package is held to them.
+
+The format, layering and every validation are in `reference/packages.md`.

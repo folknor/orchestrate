@@ -567,10 +567,16 @@ mod tests {
     fn project_flag_goes_before_or_after_the_command() {
         let (before, doc) = emit(&["--project", "piners", "resolve", "waves"]);
         assert_eq!(before.as_deref(), Some("piners"));
-        assert!(doc.contains("brokkr corpus --all"), "piners gate missing");
+        assert!(
+            doc.contains("every probe must hold its pin"),
+            "piners gate missing"
+        );
         let (after, again) = emit(&["resolve", "spar", "--project", "piners"]);
         assert_eq!(after.as_deref(), Some("piners"));
-        assert!(again.contains("brokkr corpus --all"), "piners gate missing");
+        assert!(
+            again.contains("every probe must hold its pin"),
+            "piners gate missing"
+        );
         emit(&["hunt", "defect", "--project", "piners"]);
         let (none, plain) = emit(&["resolve", "waves"]);
         assert_eq!(none, None);
