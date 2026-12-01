@@ -39,7 +39,7 @@ pub type Files = BTreeMap<String, String>;
 /// A `# name` section file, in order: (section name, body).
 pub type Sections = Vec<(String, String)>;
 
-// `version` and `values` are read only by tests until `list` and overlays land.
+// `version` is read only by tests until `list` lands.
 #[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
@@ -57,8 +57,6 @@ pub struct Package {
     pub values: Sections,
 }
 
-// The overlay's fields are read only by tests until overlays are loaded.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Base,
@@ -156,9 +154,6 @@ struct ManifestSlot {
 // ---------------------------------------------------------------- reading
 
 /// Read the package at `path`, a directory or an uncompressed tar.
-// Installed packages are not loaded yet; `install`, `check` and the XDG
-// layer will call this.
-#[allow(dead_code)]
 pub fn read(path: &Path) -> Result<Package> {
     let files = read_files(path)?;
     parse(files).with_context(|| format!("package {}", path.display()))

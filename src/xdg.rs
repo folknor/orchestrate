@@ -6,8 +6,6 @@ use anyhow::{Result, bail};
 use std::{ffi::OsString, path::PathBuf};
 
 /// The root directory of installed procedure packages, from the process env.
-// No caller until the package store is wired into a verb.
-#[allow(dead_code)]
 pub fn data_root() -> Result<PathBuf> {
     data_root_from(std::env::var_os("XDG_DATA_HOME"), std::env::var_os("HOME"))
 }

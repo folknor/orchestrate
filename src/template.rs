@@ -9,7 +9,7 @@
 // that set is an error rather than a silent precedence. `{{PROJECT}}` is not a
 // slot: the resolver supplies it, as the project name.
 
-use crate::package::{Package, Procedure, Slot};
+use crate::package::{Kind, Package, Procedure, Slot};
 use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
 
@@ -101,27 +101,37 @@ fn slots<'a>(packages: &'a [Package], pkg: &'a Package) -> Result<BTreeMap<&'a s
     Ok(out)
 }
 
-/// The `{{PROJECT_*}}` values for `project`: its file's sections over the slot
-/// defaults. A section with no slot is an error, so a typo or a retired slot
-/// cannot sit in a project file doing nothing.
+/// The `{{PROJECT_*}}` values `pkg`'s procedures splice: the slot defaults of
+/// its scope, overridden by the values of every overlay in `overlays` that
+/// extends a package of that scope. The registry has already checked that each
+/// overlay section names a slot of the package it extends and that no two
+/// overlays set one slot; the check here only keeps a caller that skipped the
+/// registry from dropping a value silently.
 pub fn project_values(
     packages: &[Package],
+    overlays: &[Package],
     pkg: &Package,
-    project: &str,
 ) -> Result<Vec<(String, String)>> {
+    let scope_names: Vec<&str> = scope(packages, pkg)?
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
     let mut values: Vec<(String, String)> = slots(packages, pkg)?
         .into_iter()
         .map(|(name, slot)| (name.to_string(), slot.default.clone()))
         .collect();
-    if let Some((_, md)) = crate::embedded::PROJECT_FILES
-        .iter()
-        .find(|(name, _)| *name == project)
-    {
-        for (name, body) in sections(md).with_context(|| format!("projects/{project}.md"))? {
-            let Some(slot) = values.iter_mut().find(|(n, _)| *n == name) else {
-                bail!("projects/{project}.md: no slot for section `# {name}`");
+    for overlay in overlays {
+        let Kind::Overlay { extends, .. } = &overlay.kind else {
+            bail!("`{}` is not an overlay", overlay.name);
+        };
+        if !scope_names.contains(&extends.as_str()) {
+            continue;
+        }
+        for (name, body) in &overlay.values {
+            let Some(slot) = values.iter_mut().find(|(n, _)| n == name) else {
+                bail!("overlay `{}`: no slot for section `# {name}`", overlay.name);
             };
-            slot.1 = body;
+            slot.1.clone_from(body);
         }
     }
     Ok(values
@@ -249,6 +259,7 @@ pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> 
 /// loses every contest with a structural argument sharing its brief.
 pub fn resolve(
     packages: &[Package],
+    overlays: &[Package],
     pkg: &Package,
     procedure: &Procedure,
     mode: Option<&str>,
@@ -266,7 +277,7 @@ pub fn resolve(
         ),
     };
     let shared = snippets(packages, pkg)?;
-    let values = project_values(packages, pkg, project)?;
+    let values = project_values(packages, overlays, pkg)?;
     let mut map = token_map(project);
     for (key, value) in &extra {
         map.insert(
@@ -286,8 +297,7 @@ pub fn token_map(project: &str) -> BTreeMap<&str, String> {
 
 /// Slots of `pkg` that none of its procedures or mode files carries, once its
 /// shared snippets are expanded: a slot nothing reads would accept a project's
-/// value and silently drop it. Test-only until packages are checked at load.
-#[cfg(test)]
+/// value and silently drop it. The registry runs it on every package it loads.
 pub fn unused_slots(packages: &[Package], pkg: &Package) -> Result<Vec<String>> {
     let shared = snippets(packages, pkg)?;
     let mut raw: Vec<String> = Vec::new();
@@ -337,7 +347,8 @@ pub(crate) mod tests {
             .expect("core is bundled");
         let words: Vec<String> = command.split(' ').map(str::to_string).collect();
         let proc = core.procedure(&words).expect("procedure exists");
-        resolve(&all, core, proc, mode, project)
+        let overlays = crate::registry::bundled_overlays(&all, project)?;
+        resolve(&all, &overlays, core, proc, mode, project)
     }
 
     fn emit(command: &str, mode: Option<&str>) -> String {
@@ -435,7 +446,9 @@ pub(crate) mod tests {
             let words: Vec<String> = cmd.split(' ').map(str::to_string).collect();
             let proc = pkg.procedure(&words).expect("listed procedure");
             for project in &projects {
-                let out = resolve(&all, pkg, proc, mode.as_deref(), project)
+                let overlays = crate::registry::bundled_overlays(&all, project)
+                    .unwrap_or_else(|e| panic!("overlay for {project}: {e:#}"));
+                let out = resolve(&all, &overlays, pkg, proc, mode.as_deref(), project)
                     .unwrap_or_else(|e| panic!("{cmd} {mode:?} for {project}: {e:#}"));
                 // Output is pure ascii: no escapes, and no gremlin characters
                 // (em-dash, smart quotes) that a hand edit could smuggle in.
@@ -655,7 +668,10 @@ pub(crate) mod tests {
             .find(|p| p.name == "core")
             .expect("core is bundled");
         for (name, _) in crate::embedded::PROJECT_FILES {
-            project_values(&all, core, name).expect("project file has only known sections");
+            let overlays = crate::registry::bundled_overlays(&all, name)
+                .expect("project file has only known sections");
+            assert_eq!(overlays.len(), 1, "{name}");
+            project_values(&all, &overlays, core).expect("project file has only known sections");
         }
         for pkg in &all {
             let unused = unused_slots(&all, pkg).expect("scope resolves");
