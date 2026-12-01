@@ -1,10 +1,10 @@
 // Embed every file under `procedures/` as `PROCEDURE_FILES`, keyed by its
 // `/`-separated path below `procedures/`, so the binary carries its bundled
 // packages and builds them through the same reader an installed package goes
-// through. Also embed every `projects/<name>.md` as `PROJECT_FILES`, keyed by
-// file stem. A file or package is picked up by being added, with no list of
-// them to keep in step. Anything unreadable fails the build rather than
-// silently dropping out of the binary.
+// through, base packages and the overlays under `procedures/projects/` alike.
+// A file or package is picked up by being added, with no list of them to keep
+// in step. Anything unreadable fails the build rather than silently dropping
+// out of the binary.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,6 @@ fn main() {
     let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     let manifest = PathBuf::from(manifest);
     let mut out = String::new();
-    embed_projects(&mut out, &manifest.join("projects"));
     embed_tree(&mut out, &manifest.join("procedures"));
     let dest =
         PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("embedded.rs");
@@ -32,26 +31,6 @@ fn entries(dir: &Path) -> Vec<PathBuf> {
         .collect();
     paths.sort();
     paths
-}
-
-/// Append `PROJECT_FILES`, every `.md` file in `dir` keyed by file stem, sorted.
-fn embed_projects(out: &mut String, dir: &Path) {
-    println!("cargo:rerun-if-changed={}", dir.display());
-    writeln!(out, "pub(crate) const PROJECT_FILES: &[(&str, &str)] = &[")
-        .expect("writing to a String");
-    for path in entries(dir) {
-        if path.extension().is_none_or(|x| x != "md") {
-            panic!("{}: projects/ holds only .md files", path.display());
-        }
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or_else(|| panic!("{}: name is not UTF-8", path.display()));
-        println!("cargo:rerun-if-changed={}", path.display());
-        let shown = path.display().to_string();
-        writeln!(out, "    ({stem:?}, include_str!({shown:?})),").expect("writing to a String");
-    }
-    out.push_str("];\n");
 }
 
 /// Append `PROCEDURE_FILES`, every file under `root` keyed by its path below

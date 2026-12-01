@@ -498,7 +498,10 @@ mod tests {
         assert!(out.contains("fills knob"), "{out}");
 
         let out = list(&reg, Ok("piners".to_string())).expect("lists");
-        assert!(out.contains("(bundled) projects/piners.md"), "{out}");
+        assert!(
+            out.contains("(bundled) procedures/projects/piners/piners"),
+            "{out}"
+        );
 
         let out = list(&reg, Err(anyhow::anyhow!("no brokkr.toml"))).expect("lists");
         assert!(

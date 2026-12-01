@@ -1,0 +1,7 @@
+format = 1
+
+[package]
+name = "piners"
+kind = "overlay"
+project = "piners"
+extends = "core"

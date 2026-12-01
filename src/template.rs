@@ -329,6 +329,20 @@ pub(crate) mod tests {
         package::bundled().expect("bundled packages parse")
     }
 
+    /// The bundled overlays of `project`, checked against the bundled bases.
+    fn bundled_overlays(project: &str) -> Result<Vec<Package>> {
+        crate::registry::Registry::bundled_only()?.overlays_for(project)
+    }
+
+    /// Every project with a bundled overlay.
+    fn bundled_projects() -> Vec<String> {
+        let reg = crate::registry::Registry::bundled_only().expect("bundled packages load");
+        reg.bundled_projects()
+            .into_iter()
+            .map(str::to_string)
+            .collect()
+    }
+
     fn core_snippets() -> Vec<(String, String)> {
         let all = bundled();
         let core = all
@@ -347,7 +361,7 @@ pub(crate) mod tests {
             .expect("core is bundled");
         let words: Vec<String> = command.split(' ').map(str::to_string).collect();
         let proc = core.procedure(&words).expect("procedure exists");
-        let overlays = crate::registry::bundled_overlays(&all, project)?;
+        let overlays = bundled_overlays(project)?;
         resolve(&all, &overlays, core, proc, mode, project)
     }
 
@@ -439,14 +453,14 @@ pub(crate) mod tests {
     #[test]
     fn every_procedure_resolves_for_every_project() {
         let all = bundled();
-        let mut projects = vec!["orchestrate"];
-        projects.extend(crate::embedded::PROJECT_FILES.iter().map(|(n, _)| *n));
+        let mut projects = vec!["orchestrate".to_string()];
+        projects.extend(bundled_projects());
         for (pkg, cmd, mode) in every_invocation() {
             let pkg = all.iter().find(|p| p.name == pkg).expect("listed package");
             let words: Vec<String> = cmd.split(' ').map(str::to_string).collect();
             let proc = pkg.procedure(&words).expect("listed procedure");
             for project in &projects {
-                let overlays = crate::registry::bundled_overlays(&all, project)
+                let overlays = bundled_overlays(project)
                     .unwrap_or_else(|e| panic!("overlay for {project}: {e:#}"));
                 let out = resolve(&all, &overlays, pkg, proc, mode.as_deref(), project)
                     .unwrap_or_else(|e| panic!("{cmd} {mode:?} for {project}: {e:#}"));
@@ -656,22 +670,23 @@ pub(crate) mod tests {
         assert!(sections("# a\nx\n# a\ny\n").is_err());
     }
 
-    /// Every project file carries only sections some package has a slot for,
-    /// and every slot of every bundled package is used by one of its
-    /// procedures, so neither a typo in a project file nor a slot no master
-    /// reads survives the gate.
+    /// Every bundled overlay carries only sections some package has a slot
+    /// for, and every slot of every bundled package is used by one of its
+    /// procedures, so neither a typo in an overlay nor a slot no master reads
+    /// survives the gate.
     #[test]
-    fn project_files_fill_only_real_slots() {
+    fn bundled_overlays_fill_only_real_slots() {
         let all = bundled();
         let core = all
             .iter()
             .find(|p| p.name == "core")
             .expect("core is bundled");
-        for (name, _) in crate::embedded::PROJECT_FILES {
-            let overlays = crate::registry::bundled_overlays(&all, name)
-                .expect("project file has only known sections");
-            assert_eq!(overlays.len(), 1, "{name}");
-            project_values(&all, &overlays, core).expect("project file has only known sections");
+        let projects = bundled_projects();
+        assert!(!projects.is_empty(), "no bundled overlays");
+        for name in &projects {
+            let overlays = bundled_overlays(name).expect("overlay has only known sections");
+            assert!(!overlays.is_empty(), "{name}");
+            project_values(&all, &overlays, core).expect("overlay has only known sections");
         }
         for pkg in &all {
             let unused = unused_slots(&all, pkg).expect("scope resolves");

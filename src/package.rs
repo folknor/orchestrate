@@ -294,33 +294,84 @@ fn admit(files: &mut Files, total: &mut u64, rel: String, size: u64, bytes: Vec<
     Ok(())
 }
 
-/// The packages built into the binary: each directory directly under
-/// `procedures/` is one, parsed through `parse` like an installed package.
+/// The base packages built into the binary: each directory directly under
+/// `procedures/` but `projects/` is one, parsed through `parse` like an
+/// installed package.
 pub fn bundled() -> Result<Vec<Package>> {
-    bundled_from(crate::embedded::PROCEDURE_FILES)
+    Ok(bundled_from(crate::embedded::PROCEDURE_FILES)?.0)
 }
 
-fn bundled_from(entries: &[(&str, &str)]) -> Result<Vec<Package>> {
-    let mut by_dir: BTreeMap<&str, Files> = BTreeMap::new();
+/// The overlays built into the binary, each with its origin: every directory
+/// `procedures/projects/<project>/<name>/`, mirroring the installed layout.
+/// Each is parsed like an installed package and held to the same placement
+/// rules: an overlay, named for its directory, for the project of its folder.
+/// Checks against the bases are the registry's.
+pub fn bundled_overlays() -> Result<Vec<(Package, String)>> {
+    Ok(bundled_from(crate::embedded::PROCEDURE_FILES)?.1)
+}
+
+type BundledSet = (Vec<Package>, Vec<(Package, String)>);
+
+fn bundled_from(entries: &[(&str, &str)]) -> Result<BundledSet> {
+    let mut bases: BTreeMap<&str, Files> = BTreeMap::new();
+    let mut overlays: BTreeMap<(&str, &str), Files> = BTreeMap::new();
     for (path, text) in entries {
         let Some((dir, rel)) = path.split_once('/') else {
             bail!("procedures/{path}: a bundled file must sit inside a package directory");
         };
-        by_dir
-            .entry(dir)
-            .or_default()
-            .insert(rel.to_string(), (*text).to_string());
+        if dir == "projects" {
+            let mut parts = rel.splitn(3, '/');
+            let (Some(project), Some(name), Some(rel)) = (parts.next(), parts.next(), parts.next())
+            else {
+                bail!(
+                    "procedures/{path}: a bundled overlay file must sit in \
+                     procedures/projects/<project>/<name>/"
+                );
+            };
+            overlays
+                .entry((project, name))
+                .or_default()
+                .insert(rel.to_string(), (*text).to_string());
+        } else {
+            bases
+                .entry(dir)
+                .or_default()
+                .insert(rel.to_string(), (*text).to_string());
+        }
     }
-    by_dir
+    let bases = bases
         .into_iter()
         .map(|(dir, files)| {
-            let pkg = parse(files).with_context(|| format!("bundled package procedures/{dir}"))?;
+            let origin = format!("procedures/{dir}");
+            let pkg = parse(files).with_context(|| format!("bundled package {origin}"))?;
             if pkg.name != dir {
-                bail!("bundled package procedures/{dir} is named `{}`", pkg.name);
+                bail!("bundled package {origin} is named `{}`", pkg.name);
+            }
+            if !matches!(pkg.kind, Kind::Base) {
+                bail!("{origin}: an overlay belongs under procedures/projects/<project>/");
             }
             Ok(pkg)
         })
-        .collect()
+        .collect::<Result<_>>()?;
+    let overlays = overlays
+        .into_iter()
+        .map(|((project, dir), files)| {
+            let origin = format!("procedures/projects/{project}/{dir}");
+            let pkg = parse(files).with_context(|| format!("bundled package {origin}"))?;
+            if pkg.name != dir {
+                bail!("bundled package {origin} is named `{}`", pkg.name);
+            }
+            match &pkg.kind {
+                Kind::Overlay { project: p, .. } if p == project => {}
+                Kind::Overlay { project: p, .. } => bail!(
+                    "{origin}: overlay is for project `{p}`, but sits in the folder of `{project}`"
+                ),
+                Kind::Base => bail!("{origin}: a base package belongs directly under procedures/"),
+            }
+            Ok((pkg, origin))
+        })
+        .collect::<Result<_>>()?;
+    Ok((bases, overlays))
 }
 
 impl Package {
@@ -870,6 +921,59 @@ doc = "The gate."
             ("values.md".into(), "# gate\nx\n".into()),
         ]);
         assert!(err(files).contains("lists uses"));
+    }
+
+    fn overlay_files(name: &str, project: &str) -> String {
+        format!(
+            "format = 1\n[package]\nname = \"{name}\"\nkind = \"overlay\"\n\
+             project = \"{project}\"\nextends = \"core\"\n"
+        )
+    }
+
+    fn bundled_err(entries: &[(&str, &str)]) -> String {
+        format!(
+            "{:#}",
+            bundled_from(entries).expect_err("should be refused")
+        )
+    }
+
+    #[test]
+    fn bundled_overlays_mirror_the_installed_layout() {
+        let owned = overlay_files("o", "fx");
+        let toml = owned.as_str();
+        let (bases, overlays) = bundled_from(&[
+            ("projects/fx/o/package.toml", toml),
+            ("projects/fx/o/values.md", "# gate\nx\n"),
+        ])
+        .expect("loads");
+        assert!(bases.is_empty());
+        assert_eq!(overlays.len(), 1);
+        assert_eq!(overlays[0].1, "procedures/projects/fx/o");
+
+        let e = bundled_err(&[
+            ("projects/fx/wrong/package.toml", toml),
+            ("projects/fx/wrong/values.md", "# gate\nx\n"),
+        ]);
+        assert!(e.contains("named `o`"), "{e}");
+
+        let e = bundled_err(&[
+            ("projects/other/o/package.toml", toml),
+            ("projects/other/o/values.md", "# gate\nx\n"),
+        ]);
+        assert!(e.contains("folder of `other`"), "{e}");
+
+        let e = bundled_err(&[("projects/fx/values.md", "# gate\nx\n")]);
+        assert!(e.contains("<project>/<name>"), "{e}");
+
+        let e = bundled_err(&[("o/package.toml", toml), ("o/values.md", "# gate\nx\n")]);
+        assert!(e.contains("overlay belongs under"), "{e}");
+
+        let base: Vec<(String, String)> = base()
+            .into_iter()
+            .map(|(k, v)| (format!("projects/fx/core/{k}"), v))
+            .collect();
+        let base: Vec<(&str, &str)> = base.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        assert!(bundled_err(&base).contains("base package belongs"));
     }
 
     #[test]
