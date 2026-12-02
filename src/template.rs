@@ -240,7 +240,8 @@ pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> 
     if let Some(pos) = out.find("{{") {
         let tail = &out[pos..];
         let end = tail.find("}}").map(|e| pos + e + 2).unwrap_or(out.len());
-        bail!("unsubstituted token: {}", &out[pos..end]);
+        // Escaped: the text has not yet passed `check_text`.
+        bail!("unsubstituted token: {}", out[pos..end].escape_debug());
     }
     Ok(out)
 }
@@ -286,7 +287,39 @@ pub fn resolve(
         );
     }
     let doc = expand_project(&expand_shared(&procedure.text, &shared), &values);
-    substitute(&doc, &map).with_context(|| format!("resolving {}", procedure.source))
+    let doc = substitute(&doc, &map).with_context(|| format!("resolving {}", procedure.source))?;
+    check_text(&doc).with_context(|| format!("resolving {}", procedure.source))?;
+    Ok(doc)
+}
+
+/// The character policy for every emitted document and every help summary.
+/// Text is UTF-8: an overlay may carry a project's own prose in any language.
+/// What is refused is what can act on a terminal or hide what an agent reads:
+/// every control character but newline and tab (so CR, ESC, DEL and the C1
+/// controls, U+009B among them, which some terminals read as CSI), the bidi
+/// embedding, override and isolate controls, the byte order mark, and the
+/// Unicode line and paragraph separators, which `str::lines` does not split on.
+/// That the bundled set is also plain ascii is this repository's own
+/// convention, held by its tests, not a rule for installed packages.
+pub fn check_text(text: &str) -> Result<()> {
+    for (n, line) in text.split('\n').enumerate() {
+        if let Some(c) = line.chars().find(|&c| refused_char(c)) {
+            bail!(
+                "line {}: refused character {:?} (U+{:04X}): \
+                 no control characters but newline and tab, no bidi controls",
+                n + 1,
+                c,
+                u32::from(c)
+            );
+        }
+    }
+    Ok(())
+}
+
+fn refused_char(c: char) -> bool {
+    (c.is_control() && c != '\t' && c != '\n')
+        || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        || matches!(c, '\u{feff}' | '\u{2028}' | '\u{2029}')
 }
 
 /// The standing token map: the autodetected project name. Everything else a
@@ -442,6 +475,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_character_policy_allows_prose_and_refuses_controls() {
+        check_text("Svar \u{e6}rlig.\n\tinnrykk\n\u{200d}\u{200c}\u{200f}").expect("prose passes");
+        for bad in [
+            '\r', '\u{1b}', '\u{7f}', '\u{9b}', '\u{202a}', '\u{2069}', '\u{feff}', '\u{2028}',
+        ] {
+            let e = check_text(&format!("one\ntwo {bad}")).expect_err("refused");
+            let e = e.to_string();
+            assert!(e.starts_with("line 2:"), "{bad:?}: {e}");
+            assert!(
+                e.contains(&format!("U+{:04X}", u32::from(bad))),
+                "{bad:?}: {e}"
+            );
+        }
+    }
+
+    #[test]
     fn unsubstituted_token_is_an_error() {
         let map = BTreeMap::new();
         let err = substitute("{{MISSING}}", &map).expect_err("missing token is an error");
@@ -450,6 +499,8 @@ pub(crate) mod tests {
 
     /// Every procedure of every bundled package resolves in every mode, for
     /// the project with no file and for every project file, to plain ascii.
+    /// Ascii is this repository's own convention for what it bundles; the
+    /// character policy every document is held to is `check_text`.
     #[test]
     fn every_procedure_resolves_for_every_project() {
         let all = bundled();

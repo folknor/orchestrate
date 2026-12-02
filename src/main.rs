@@ -21,7 +21,11 @@
 // name (see `config.rs`). What `hrafnar` can launch is left out on purpose: the
 // documents send the agent to `hrafnar list` instead.
 //
-// Output is the resolved raw markdown, plain ascii, always. The `flush`
+// Output is the resolved raw markdown, UTF-8 that passes the character policy
+// of `template::check_text`: no control characters but newline and tab, no
+// bidi controls. The bundled procedures are plain ascii by this repository's
+// convention, which its tests hold; an overlay may carry a project's own prose
+// in any language. The `flush`
 // subcommand is a wall-clock sleep. The masters keep a long wait inside the
 // prompt cache with the `orchestrator-watch` mod instead; `flush` stays as a
 // keepalive an orchestrator can run by hand, as a background command whose exit
@@ -32,7 +36,9 @@
 //
 // The `transcripts` subcommand is the one that reads rather than emits: it lists
 // the subagents a Claude Code session launched and the hrafnar sessions each ran,
-// for the agent that audits a resolve-spar session's scout laterals.
+// nested runs walked through hrafnar's records and each text mention labelled
+// by its evidence (see `transcripts.rs`), for the agent that audits a
+// resolve-spar session's scout laterals.
 //
 // `check`, `install` and `list` manage packages under the data root (see
 // `admin.rs`). Help and argument errors do not need the data root: when it
@@ -473,8 +479,9 @@ fn help_text(registry: &Registry) -> String {
         "transcripts SESSION [ITEM...] [--grep PATTERN]",
         &[
             "List the subagents of Claude Code session SESSION and the",
-            "hrafnar sessions each ran. ITEM keeps only subagents whose",
-            "description names it. --grep prints matching messages.",
+            "hrafnar sessions each ran, nested runs from hrafnar's",
+            "records. ITEM keeps only subagents whose description",
+            "names it. --grep prints matching messages.",
         ],
     );
     entry(
@@ -656,10 +663,7 @@ mod tests {
     fn project_flag_goes_before_or_after_the_command() {
         let (before, doc) = emit(&["--project", "piners", "resolve", "waves"]);
         assert_eq!(before.as_deref(), Some("piners"));
-        assert!(
-            doc.contains("every probe must hold"),
-            "piners gate missing"
-        );
+        assert!(doc.contains("every probe must hold"), "piners gate missing");
         let (after, again) = emit(&["resolve", "spar", "--project", "piners"]);
         assert_eq!(after.as_deref(), Some("piners"));
         assert!(

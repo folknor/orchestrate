@@ -284,7 +284,20 @@ is parsed once per load):
   once shared snippets are expanded.
 - Command collisions as described under layering.
 - Every procedure of every installed base resolves, in every mode, on its slot
-  defaults, to ascii without ESC.
+  defaults, under the character policy below.
+- Every procedure summary passes the character policy.
+
+The character policy holds every resolved document, wherever it is resolved
+(load, `check`, `install`, and every emit, so an overlay placed by hand is held
+to it too): UTF-8, with newline and tab the only control characters allowed.
+Refused are every other control character (CR, ESC, DEL and the C1 controls,
+U+009B among them), the bidi embedding, override and isolate controls U+202A
+to U+202E and U+2066 to U+2069, the byte order mark U+FEFF, and the line and
+paragraph separators U+2028 and U+2029. The rule is on the resolved document,
+not on input files: a CRLF that section parsing consumes never reaches the
+output, one in a master does and is refused. An overlay may therefore carry a
+project's own prose in any language. That the bundled set is plain ascii is
+this repository's convention, held by its tests, not a package rule.
 
 When a project's overlays are looked up (emit, `list`): the project name must
 be one path component; installed overlays are read, placed and checked against
@@ -292,7 +305,7 @@ the bases.
 
 Held by the test suite rather than at load, for the bundled set only: every
 bundled procedure resolves in every mode on defaults and through every bundled
-overlay, to ascii without ESC; every `orchestrate ...` code span in an emitted
+overlay, to plain ascii; every `orchestrate ...` code span in an emitted
 document parses; retired verb names fail to parse; and the content-policy tests
 over the bundled documents.
 

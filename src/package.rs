@@ -508,6 +508,8 @@ fn procedure(files: &mut Files, p: ManifestProcedure) -> Result<Procedure> {
     if RESERVED_COMMANDS.contains(&first.as_str()) {
         bail!("command `{shown}`: `{first}` is reserved for the tool itself");
     }
+    crate::template::check_text(&p.summary)
+        .with_context(|| format!("command `{shown}`: summary"))?;
     if !p.source.ends_with(".md") {
         bail!("command `{shown}`: source {} is not a .md file", p.source);
     }

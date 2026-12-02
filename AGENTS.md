@@ -37,9 +37,12 @@ The builtins emit no procedure. `orchestrate transcripts
 SESSION [ITEM...] [--grep PATTERN]` (`src/transcripts.rs`) lists the subagents
 a Claude Code session launched, read from the harness's own `subagents/`
 directory, with the hrafnar sessions each ran, so `resolve spar`'s accountant
-can reach the transcripts behind an item. The harness's file layout is
-undocumented, so the command fails on a meta file missing a field it reads
-rather than guess. `flush [SECS]` is a wall-clock sleep. `check PACKAGE`
+can reach the transcripts behind an item. Where hrafnar launched a session it
+records which run started which, and the command walks those records
+(`hrafnar sessions --json`) run by run; a session named only in transcript
+text, the one link from a session hrafnar never launched, is shown with what
+the records say of it. The harness's file layout is undocumented, so the
+command fails on a meta file missing a field it reads rather than guess. `flush [SECS]` is a wall-clock sleep. `check PACKAGE`
 validates a package (tar or directory) as if installed, `install PACKAGE
 [--force]` checks and then installs it under the data root, and `list` shows
 every loaded package, its layer, path and commands, and the current project's

@@ -29,7 +29,8 @@
 //
 // Every base's `uses` must name a loaded package, no base may declare a slot
 // none of its procedures reads, and every procedure of an installed base, in
-// every mode, must resolve on its slot defaults to ascii without ESC. Bundled
+// every mode, must resolve on its slot defaults, which includes passing the
+// character policy of `template::check_text`. Bundled
 // bases are held to that by the test suite instead, so loading does not pay to
 // resolve them on every run.
 //
@@ -516,7 +517,7 @@ impl Registry {
 }
 
 /// Resolve every procedure of `pkg`, in every mode, for `project` through
-/// `overlays`, and hold each document to ascii without ESC.
+/// `overlays`; resolution holds each document to `template::check_text`.
 fn resolve_all(
     bases: &[Package],
     overlays: &[Package],
@@ -533,11 +534,8 @@ fn resolve_all(
                 Some(m) => format!("{} {m}", proc.command.join(" ")),
                 None => proc.command.join(" "),
             };
-            let doc = template::resolve(bases, overlays, pkg, proc, mode, project)
+            template::resolve(bases, overlays, pkg, proc, mode, project)
                 .with_context(|| format!("`{shown}` does not resolve"))?;
-            if let Some(c) = doc.chars().find(|c| !c.is_ascii() || *c == '\u{1b}') {
-                bail!("`{shown}` emits {c:?}: documents must be ascii without ESC");
-            }
         }
     }
     Ok(())
@@ -1030,6 +1028,77 @@ pub(crate) mod tests {
         );
     }
 
+    /// An overlay carries a project's own prose in any language; what it may
+    /// not carry is a control character, refused both when it is checked and
+    /// when a document it reaches is emitted, so an overlay placed by hand
+    /// rather than installed is held to the same rule.
+    #[test]
+    fn an_overlay_may_carry_utf8_but_no_control_characters() {
+        let root = fixture_root("overlay-utf8");
+        let dir = root.join("projects/fx/words");
+        write_dir(
+            &dir,
+            &[
+                ("package.toml", &overlay_toml("words", "fx", "core")),
+                (
+                    "values.md",
+                    "# gate\nSvar \u{e6}rlig: \"bl\u{e5}b\u{e6}r\u{f8}l\".\n",
+                ),
+            ],
+        );
+        let reg = Registry::load(&root).expect("loads");
+        let pkg = package::read(&dir).expect("reads");
+        reg.check_overlay(pkg, "words")
+            .expect("utf-8 prose passes check");
+        assert!(emit(&reg, "resolve waves", "fx").contains("bl\u{e5}b\u{e6}r\u{f8}l"));
+
+        for (name, bad) in [
+            ("esc", "\u{1b}[2J"),
+            ("csi", "\u{9b}2J"),
+            ("bidi", "\u{202e}x"),
+        ] {
+            let root = fixture_root(&format!("overlay-{name}"));
+            let dir = root.join("projects/fx/words");
+            write_dir(
+                &dir,
+                &[
+                    ("package.toml", &overlay_toml("words", "fx", "core")),
+                    ("values.md", &format!("# gate\nok {bad}\n")),
+                ],
+            );
+            let reg = Registry::load(&root).expect("loads");
+            let pkg = package::read(&dir).expect("reads");
+            let e = format!("{:#}", reg.check_overlay(pkg, "words").expect_err(name));
+            assert!(e.contains("refused character"), "{name}: {e}");
+            let overlays = reg.overlays_for("fx").expect("placed by hand, still read");
+            let (pkg, proc) = reg
+                .procedures()
+                .find(|(_, p)| p.command == ["resolve", "waves"])
+                .expect("command");
+            let e = template::resolve(reg.packages(), &overlays, pkg, proc, None, "fx")
+                .expect_err("emit refuses it");
+            assert!(
+                format!("{e:#}").contains("refused character"),
+                "{name}: {e:#}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_summary_with_a_control_character_is_refused() {
+        let root = fixture_root("summary-esc");
+        let toml = base_toml("loud", "tidy").replace("Fixture.", "Fix\\u001b[31mture.");
+        write_dir(
+            &root.join("loud"),
+            &[("package.toml", &toml), ("main.md", "{{PROJECT_KNOB}}")],
+        );
+        let e = load_err(&root);
+        assert!(
+            e.contains("summary") && e.contains("refused character"),
+            "{e}"
+        );
+    }
+
     #[test]
     fn an_installed_base_must_resolve() {
         let root = fixture_root("unresolved");
@@ -1039,7 +1108,8 @@ pub(crate) mod tests {
     }
 
     /// Every bundled overlay is held to what `check` holds an installed one
-    /// to: every procedure its values reach resolves, in every mode, to ascii.
+    /// to: every procedure its values reach resolves, in every mode, under the
+    /// character policy.
     #[test]
     fn every_bundled_overlay_resolves() {
         let reg = Registry::bundled_only().expect("loads");
