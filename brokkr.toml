@@ -25,6 +25,14 @@ stream = "stdout"
 stage = "pre-clippy"
 
 [[script_check]]
+name = "stop-polling-tests"
+command = "claude plugin test mods/stop-polling && echo plugin-tests-clean"
+expect = "plugin-tests-clean"
+match = "last-line"
+stream = "stdout"
+stage = "pre-clippy"
+
+[[script_check]]
 name = "oxfmt"
 command = "oxfmt --check mods && echo oxfmt-clean"
 expect = "oxfmt-clean"
@@ -39,3 +47,7 @@ copy = { from = "mods/reap-subagent-tasks", to = "~/.claude/skills/reap-subagent
 [[install]]
 name = "orchestrator-watch"
 copy = { from = "mods/orchestrator-watch", to = "~/.claude/skills/orchestrator-watch" }
+
+[[install]]
+name = "stop-polling"
+copy = { from = "mods/stop-polling", to = "~/.claude/skills/stop-polling" }

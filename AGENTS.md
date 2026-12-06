@@ -93,9 +93,14 @@ subagent back to stop its own background commands when it hands back its report
 with any still running, so a late exit cannot wake it after its prompt cache has
 lapsed. `orchestrator-watch`, once an orchestrator arms it through its tool,
 wakes the main session after 55 minutes without a turn to keep its prompt cache
-warm, and tells it when a subagent passes 90% of its context window. Check one with `claude plugin validate mods/<name>`. `brokkr check` lints the mods with oxlint
+warm, and tells it when a subagent passes 90% of its context window.
+`stop-polling` refuses any agent's read of a background task's output file,
+by Read or by a Bash command naming the path, until that task's completion
+notification is in the agent's transcript: an agent that polls instead of
+ending its turn re-sends its whole context on every poll and fills it with
+waiting lines. Check one with `claude plugin validate mods/<name>`. `brokkr check` lints the mods with oxlint
 (`.oxlintrc.json`), format-checks them with oxfmt (`.oxfmtrc.json`), and runs
-`orchestrator-watch`'s `*.test.ts` through `claude plugin test`; `brokkr fmt` does not
+each tested mod's `*.test.ts` through `claude plugin test`; `brokkr fmt` does not
 run oxfmt, so fix formatting with `oxfmt mods`. `brokkr install`
 publishes each mod to `~/.claude/skills/<name>/`, which Claude loads as a
 skills-directory plugin; each mod is an `[[install]]` copy step in `brokkr.toml`.

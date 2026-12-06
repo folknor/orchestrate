@@ -1,0 +1,6 @@
+{
+  "name": "stop-polling",
+  "version": "0.1.0",
+  "description": "Refuses a read of a still-running background task's output file, so an agent ends its turn and waits for the notification instead of polling",
+  "types": "./types/index.d.ts"
+}
