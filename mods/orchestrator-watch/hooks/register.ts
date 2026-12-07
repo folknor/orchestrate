@@ -29,12 +29,28 @@ let isWakeQueued = false
 // id. The status tag cannot tell them apart, as it reads "completed" on these
 // too, so the summary line is the marker.
 const NOTIFICATION = /<task-notification>[\s\S]*?<\/task-notification>/g
-const WAITING_SUMMARY = /<summary>Agent "[^"]*" is waiting on its own background work<\/summary>/
+const WAITING_SUMMARY = /<summary>Agent "([^"]*)" is waiting on its own background work<\/summary>/
+const TASK_ID = /<task-id>([^<]*)<\/task-id>/
 
-// True when the text carries notifications and every one is such an interim wait.
-const isOnlyWaiting = (text: string): boolean => {
+// The notice carries only boilerplate, so the drop shows the person what the
+// subagent last said instead, to judge whether the orchestrator should know.
+// Each subagent's last turn answer, by agent id, which a subagent's task id is.
+const lastAnswers = new Map<string, string>()
+
+// The drop reason for a submission of waiting notices only, or undefined when
+// any block is something else.
+const waitingReason = (text: string): string | undefined => {
   const blocks = text.match(NOTIFICATION)
-  return blocks !== null && blocks.every(block => WAITING_SUMMARY.test(block))
+  if (blocks === null) return undefined
+  const lines: string[] = []
+  for (const block of blocks) {
+    const summary = WAITING_SUMMARY.exec(block)
+    if (summary === null) return undefined
+    const taskId = TASK_ID.exec(block)?.[1]
+    const answer = taskId === undefined ? undefined : lastAnswers.get(taskId)?.trim()
+    lines.push(`held back "${summary[1]}" waiting: ${answer || '(it wrote nothing)'}`)
+  }
+  return lines.join('\n')
 }
 
 // A positive finite number from the tool's input, or the default.
@@ -117,7 +133,9 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (e.agentId === undefined) {
+    if (e.agentId !== undefined) {
+      lastAnswers.set(e.agentId, e.answer)
+    } else {
       isWakeQueued = false
       await $.state.set({ plugin: 'orchestrator-watch', key: 'lastTurnEnd' }, await $.clock.now())
     }
@@ -125,10 +143,12 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    if (e.origin.kind !== 'task-notification' || !isOnlyWaiting(e.text)) return next(e)
+    if (e.origin.kind !== 'task-notification') return next(e)
+    const reason = waitingReason(e.text)
+    if (reason === undefined) return next(e)
     const armed = await $.state.get({ plugin: 'orchestrator-watch', key: 'armed' })
     if (armed.value !== true) return next(e)
-    return { drop: 'orchestrator-watch: held back a subagent-waiting notice' }
+    return { drop: reason }
   })
 
   on('tool.run', { tool: 'mcp__orchestrator-watch__arm' }, async ($, e) => {

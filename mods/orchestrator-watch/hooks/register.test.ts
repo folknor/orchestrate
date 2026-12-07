@@ -170,8 +170,26 @@ test('armed, a notice that only says a subagent is waiting is dropped', async ($
   await start($)
   await arm($, { armed: true })
   const result = await deliver($, WAITING)
-  expect(result.drop).toBeDefined()
+  expect(result.drop).toBe('held back "Implement 7" waiting: (it wrote nothing)')
   expect(w.submitted).toEqual([])
+})
+
+test('the drop shows what the subagent last said', async ($, on) => {
+  world(on)
+  await start($)
+  await arm($, { armed: true })
+  await $.turn.complete({
+    answer: '  Asked codex whether the retry belongs in the client.\n',
+    durationMs: 1,
+    isAborted: false,
+    turnId: 'sub-turn',
+    reason: 'answer',
+    agentId: 'a1',
+  })
+  const result = await deliver($, WAITING)
+  expect(result.drop).toBe(
+    'held back "Implement 7" waiting: Asked codex whether the retry belongs in the client.',
+  )
 })
 
 test('a waiting notice batched with a real report still enters', async ($, on) => {
