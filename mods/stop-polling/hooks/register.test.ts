@@ -4,9 +4,12 @@ import { expect, test } from 'claude-code/testing'
 const OUT = '/work/tasks/b1.output'
 
 // The engine beneath the mod: a Bash that backgrounds any command ending in
-// '&', a Read that always succeeds, and a transcript the test fills.
+// '&', a Read that always succeeds, and a request the test fills. The plain
+// transcript rows never carry the notification: the harness delivers one that
+// lands mid-turn as a `queued_command` attachment, which only the API form of
+// the conversation shows, as a text block beside the turn's tool results.
 const world = (on: On) => {
-  const transcript: { role: 'user' | 'assistant'; text: string; toolUses: [] }[] = []
+  const request: { role: 'user' | 'assistant'; content: unknown[] }[] = []
   on('tool.call', { tool: 'Bash' }, (_, e) =>
     e.command.endsWith('&')
       ? {
@@ -21,13 +24,20 @@ const world = (on: On) => {
       : { result: { stdout: 'ran', stderr: '', interrupted: false } },
   )
   on('tool.call', { tool: 'Read' }, () => ({ result: { type: 'text' } as never }))
-  on('session.messages', () => ({ value: transcript as never }))
+  on('session.messages', (_, e) => ({
+    value: ('as' in e && e.as === 'api' ? request : []) as never,
+  }))
   return {
     notify: () =>
-      transcript.push({
+      request.push({
         role: 'user',
-        text: '<task-notification><task-id>b1</task-id><status>completed</status></task-notification>',
-        toolUses: [],
+        content: [
+          { type: 'tool_result', tool_use_id: 'earlier', content: 'ran' },
+          {
+            type: 'text',
+            text: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>',
+          },
+        ],
       }),
   }
 }

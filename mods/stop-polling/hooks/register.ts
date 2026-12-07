@@ -38,13 +38,18 @@ async function livePolled(
   const started = (await $.state.get({ plugin: 'stop-polling', key: 'started', id })).value ?? []
   const polled = started.filter(entry => mentions(entry.path))
   if (polled.length === 0) return undefined
-  const messages = await $.session.messages(agentId === undefined ? {} : { agentId })
+  // The request as the model reads it, not the transcript rows: a notification
+  // dequeued into a running turn is a `queued_command` attachment, which the
+  // rows leave out but the request carries as a user content block.
+  const messages = await $.session.messages(
+    agentId === undefined ? { as: 'api' } : { as: 'api', agentId },
+  )
   // Unreadable transcript: let the read through rather than strand the agent.
   if (!Array.isArray(messages)) return undefined
-  const notified = (task: string) =>
-    messages.some(
-      message => message.role === 'user' && message.text.includes(`<task-id>${task}</task-id>`),
-    )
+  const seen = messages
+    .filter(message => message.role === 'user')
+    .map(message => JSON.stringify(message.content))
+  const notified = (task: string) => seen.some(text => text.includes(`<task-id>${task}</task-id>`))
   return polled.find(entry => !notified(entry.task))
 }
 
