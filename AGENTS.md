@@ -93,7 +93,9 @@ subagent back to stop its own background commands when it hands back its report
 with any still running, so a late exit cannot wake it after its prompt cache has
 lapsed. `orchestrator-watch`, once an orchestrator arms it through its tool,
 wakes the main session after 55 minutes without a turn to keep its prompt cache
-warm, and tells it when a subagent passes 90% of its context window.
+warm, tells it when a subagent passes 90% of its context window, and drops the
+task notifications that only say a subagent is waiting on its own background
+work, each of which would otherwise wake it for a turn with nothing to do.
 `stop-polling` refuses any agent's read of a background task's output file,
 by Read or by a Bash command naming the path, until that task's completion
 notification is in the agent's transcript: an agent that polls instead of

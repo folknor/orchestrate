@@ -6,7 +6,8 @@ import type { WatchSettings } from '../types'
 // full-context re-read. Once the orchestrator arms the watch, this mod wakes the
 // main session whenever it has been idle for most of the cache's hour, and tells
 // it when a subagent crosses the context threshold, so it can have that agent
-// stop cleanly before the harness has to. Unarmed, it does nothing, so loading it
+// stop cleanly before the harness has to, and holds back the notices that only
+// say a subagent is waiting on its own background work. Unarmed, it does nothing, so loading it
 // globally costs ordinary sessions nothing.
 
 const TICK_MS = 30_000
@@ -19,6 +20,22 @@ const LIVE = new Set(['pending', 'running', 'waiting', 'idle'])
 
 // A wake queued but not yet started; cleared when the next main turn ends.
 let isWakeQueued = false
+
+// A subagent that ends its turn with its own background work still running (an
+// implementer waiting on its codex partner) raises a task notification whose
+// summary says so and whose result is only "has not reported yet". Each one
+// wakes the orchestrator for a turn with nothing to act on: a full-context
+// request and a filler reply. The real report arrives later under the same task
+// id. The status tag cannot tell them apart, as it reads "completed" on these
+// too, so the summary line is the marker.
+const NOTIFICATION = /<task-notification>[\s\S]*?<\/task-notification>/g
+const WAITING_SUMMARY = /<summary>Agent "[^"]*" is waiting on its own background work<\/summary>/
+
+// True when the text carries notifications and every one is such an interim wait.
+const isOnlyWaiting = (text: string): boolean => {
+  const blocks = text.match(NOTIFICATION)
+  return blocks !== null && blocks.every(block => WAITING_SUMMARY.test(block))
+}
 
 // A positive finite number from the tool's input, or the default.
 const positive = (value: unknown, fallback: number): number =>
@@ -105,6 +122,13 @@ export const register: Register = on => {
       await $.state.set({ plugin: 'orchestrator-watch', key: 'lastTurnEnd' }, await $.clock.now())
     }
     return result
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    if (e.origin.kind !== 'task-notification' || !isOnlyWaiting(e.text)) return next(e)
+    const armed = await $.state.get({ plugin: 'orchestrator-watch', key: 'armed' })
+    if (armed.value !== true) return next(e)
+    return { drop: 'orchestrator-watch: held back a subagent-waiting notice' }
   })
 
   on('tool.run', { tool: 'mcp__orchestrator-watch__arm' }, async ($, e) => {

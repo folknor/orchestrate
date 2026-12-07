@@ -154,6 +154,44 @@ test('each live agent over the threshold is reported once', async ($, on) => {
   expect(w.submitted.length).toBe(1)
 })
 
+// A task notification as the harness writes it; the status tag reads
+// "completed" on an interim wait too.
+const notification = (summary: string) =>
+  '<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n' +
+  `<summary>${summary}</summary>\n<result>...</result>\n</task-notification>`
+const WAITING = notification('Agent "Implement 7" is waiting on its own background work')
+const DONE = notification('Agent "Implement 8" completed')
+
+const deliver = ($: any, text: string, kind = 'task-notification') =>
+  $.prompt.submit({ text, wait: false, origin: { kind } })
+
+test('armed, a notice that only says a subagent is waiting is dropped', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await arm($, { armed: true })
+  const result = await deliver($, WAITING)
+  expect(result.drop).toBeDefined()
+  expect(w.submitted).toEqual([])
+})
+
+test('a waiting notice batched with a real report still enters', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await arm($, { armed: true })
+  await deliver($, `${WAITING}\n${DONE}`)
+  await deliver($, DONE)
+  expect(w.submitted.length).toBe(2)
+})
+
+test('unarmed, or typed by the user, a waiting notice enters', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await deliver($, WAITING)
+  await arm($, { armed: true })
+  await deliver($, WAITING, 'composer')
+  expect(w.submitted.length).toBe(2)
+})
+
 test('disarming stops both', async ($, on) => {
   const w = world(on)
   await start($)
