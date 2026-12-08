@@ -190,9 +190,6 @@ export const register: Register = on => {
     if (!changed) return next(e)
     const armed = await $.state.get({ plugin: 'orchestrator-watch', key: 'armed' })
     if (armed.value !== true) return next(e)
-    // Which door these rows use is not documented; the log says, so a live run
-    // shows whether the rewrite met the row that request assembly reads.
-    $.ui.log(`orchestrator-watch: scrubbed a waiting notice from a ${e.door} row`)
     return next({ ...e, message: { ...e.message, content } })
   })
 

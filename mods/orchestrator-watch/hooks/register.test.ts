@@ -220,7 +220,6 @@ const FRAMED = (body: string) =>
 
 const stored = (on: On) => {
   const rows: string[][] = []
-  on('ui.log', () => ({ value: undefined as never }))
   on('session.append', (_, e, next) => {
     rows.push(e.message.content.map(b => (b.type === 'text' ? b.text : `<${b.type}>`)))
     return next(e)
