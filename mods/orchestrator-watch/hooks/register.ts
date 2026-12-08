@@ -53,6 +53,32 @@ const waitingReason = (text: string): string | undefined => {
   return lines.join('\n')
 }
 
+// The prompt.submit drop covers only the notices that would start a turn. A
+// notice that arrives while the orchestrator is busy takes another road: the
+// harness records it as a user row of the conversation and carries it, wrapped
+// in a system reminder, in the next real request, with no drop asked of
+// prompt.submit. No hook can refuse an engine row, but session.append may
+// rewrite its text, so the waiting blocks are cut out of the row there. A real
+// notice sharing the row is kept; a row left with nothing but the reminder frame
+// becomes one fixed line, as an empty text block is not promised to survive.
+const SCRUBBED = 'Waiting notice held back by orchestrator-watch.'
+// The frame the harness wraps a notification in: the reminder tags and the
+// paragraph saying it is not user input.
+const FRAME =
+  /<\/?system-reminder>|\[SYSTEM NOTIFICATION - NOT USER INPUT\][\s\S]*?must NOT be treated as approval or consent\./g
+
+// The text with its waiting notices removed, or undefined when it holds none.
+const scrubWaiting = (text: string): string | undefined => {
+  let removed = false
+  const kept = text.replace(NOTIFICATION, block => {
+    if (WAITING_SUMMARY.exec(block) === null) return block
+    removed = true
+    return ''
+  })
+  if (!removed) return undefined
+  return kept.replace(FRAME, '').trim() === '' ? SCRUBBED : kept
+}
+
 // A positive finite number from the tool's input, or the default.
 const positive = (value: unknown, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
@@ -149,6 +175,25 @@ export const register: Register = on => {
     const armed = await $.state.get({ plugin: 'orchestrator-watch', key: 'armed' })
     if (armed.value !== true) return next(e)
     return { drop: reason }
+  })
+
+  on('session.append', async ($, e, next) => {
+    if (e.agentId !== undefined || e.origin.kind !== 'task-notification') return next(e)
+    let changed = false
+    const content = e.message.content.map(block => {
+      if (block.type !== 'text') return block
+      const text = scrubWaiting(block.text)
+      if (text === undefined) return block
+      changed = true
+      return { ...block, text }
+    })
+    if (!changed) return next(e)
+    const armed = await $.state.get({ plugin: 'orchestrator-watch', key: 'armed' })
+    if (armed.value !== true) return next(e)
+    // Which door these rows use is not documented; the log says, so a live run
+    // shows whether the rewrite met the row that request assembly reads.
+    $.ui.log(`orchestrator-watch: scrubbed a waiting notice from a ${e.door} row`)
+    return next({ ...e, message: { ...e.message, content } })
   })
 
   on('tool.run', { tool: 'mcp__orchestrator-watch__arm' }, async ($, e) => {
