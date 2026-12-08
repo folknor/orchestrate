@@ -78,6 +78,10 @@ const FLUSH_DEFAULT_SECS: u64 = 60;
 #[derive(Debug)]
 enum Command<'a> {
     Help,
+    /// `install --help`: what installing does and where packages go.
+    InstallHelp,
+    /// `check --help`: what checking validates.
+    CheckHelp,
     /// Sleep this many wall-clock seconds.
     Flush(u64),
     /// Emit `procedure` of `package`, in `mode` when it has modes.
@@ -133,6 +137,8 @@ fn main() -> Result<()> {
                 eprintln!("orchestrate: installed packages broken, showing bundled only: {e:#}");
             }
         }
+        (Command::InstallHelp, _) => println!("{INSTALL_HELP}"),
+        (Command::CheckHelp, _) => println!("{CHECK_HELP}"),
         (Command::Flush(secs), _) => std::thread::sleep(Duration::from_secs(secs)),
         (
             Command::Emit {
@@ -253,6 +259,7 @@ fn parse<'a, S: AsRef<str>>(registry: &'a Registry, args: &[S]) -> Result<Comman
         (Some("flush"), false) => parse_flush(&args[1..]),
         (Some("transcripts"), false) => Ok(Command::Transcripts(transcripts::parse(&args[1..])?)),
         (Some("check"), false) => match &args[1..] {
+            ["-h" | "--help"] => Ok(Command::CheckHelp),
             [path] if !path.starts_with('-') => Ok(Command::Check(PathBuf::from(*path))),
             _ => bail!("usage: orchestrate check PACKAGE"),
         },
@@ -368,6 +375,11 @@ fn prose_list(names: &[&str]) -> String {
 
 /// `<archive|dir> [--force]`, in either order.
 fn parse_install(args: &[&str]) -> Result<Command<'static>> {
+    if let [flag] = args
+        && matches!(*flag, "-h" | "--help")
+    {
+        return Ok(Command::InstallHelp);
+    }
     let mut path = None;
     let mut force = false;
     for arg in args {
@@ -487,12 +499,18 @@ fn help_text(registry: &Registry) -> String {
     entry(
         &mut out,
         "check PACKAGE",
-        &["Validate PACKAGE (.tar or directory). Installs nothing."],
+        &[
+            "Validate PACKAGE (.tar or directory). Installs nothing.",
+            "See `orchestrate check --help`.",
+        ],
     );
     entry(
         &mut out,
         "install PACKAGE [--force]",
-        &["Validate and install PACKAGE. --force replaces an existing one."],
+        &[
+            "Validate and install PACKAGE. --force replaces an existing one.",
+            "See `orchestrate install --help`.",
+        ],
     );
     entry(
         &mut out,
@@ -508,6 +526,91 @@ fn help_text(registry: &Registry) -> String {
     );
     out
 }
+
+const INSTALL_HELP: &str = "\
+usage: orchestrate install PACKAGE [--force]
+
+Add procedures to orchestrate, or change how they read for one project.
+
+PACKAGE is a directory, or a .tar of one, with a package.toml at its top.
+That file says which of two kinds it is:
+
+    base       New procedures. Each becomes a command, e.g. a package
+               declaring `release` makes `orchestrate release` work.
+               A procedure with the same command as a built-in one
+               takes its place.
+    overlay    Text for one project: it fills in the project-specific
+               parts of the procedures. Once installed, it is used
+               instead of the overlays that ship with orchestrate for
+               that project.
+
+A base package, as directory release/:
+
+    release/package.toml
+        format = 1
+
+        [package]
+        name = \"release\"
+        kind = \"base\"
+
+        [[procedure]]
+        command = [\"release\"]
+        source = \"release.md\"
+        summary = \"Cut a release.\"
+
+    release/release.md
+        The procedure text that `orchestrate release` prints.
+
+An overlay for project myproj, as directory myproj/:
+
+    myproj/package.toml
+        format = 1
+
+        [package]
+        name = \"myproj\"
+        kind = \"overlay\"
+        project = \"myproj\"
+        extends = \"core\"
+
+    myproj/values.md
+        # gate
+        Run `make check`; it must pass before any commit.
+
+Each `# name` section of values.md replaces the {{PROJECT_NAME}} spot of
+that name in the procedures (`# gate` fills {{PROJECT_GATE}}); `orchestrate
+list` shows which spots a project fills. The full format is in
+reference/packages.md of the orchestrate source.
+
+The package is checked first (see `orchestrate check --help`); a package
+with errors is not installed. It is then copied, unchanged, into
+~/.local/share/orchestrate/procedures/ (or $XDG_DATA_HOME/orchestrate/
+procedures/ when that is set). Every orchestrate run loads it from there;
+`orchestrate list` shows what is installed.
+
+Options:
+    --force       Replace an installed package of the same name. Without
+                  it, installing over one is refused.
+    -h, --help    Print this help.";
+
+const CHECK_HELP: &str = "\
+usage: orchestrate check PACKAGE
+
+Find out whether `orchestrate install PACKAGE` would work, without
+installing anything. PACKAGE is a package directory or a .tar of one
+(see `orchestrate install --help`).
+
+It runs the same checks install does: the package's files are well formed,
+every procedure in it can be printed, and it does not conflict with what is
+already installed, such as two packages claiming the same command.
+
+On success it prints one line, e.g.
+    ok: base `tidy` 1.0 at ./tidy
+On failure it prints what is wrong and exits 1. An already installed
+package that is itself broken is reported as a warning and left out of
+the check.
+
+Options:
+    -h, --help    Print this help.";
 
 fn print_help(registry: &Registry) {
     println!("{}", help_text(registry));
