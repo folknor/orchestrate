@@ -109,6 +109,14 @@ call, the prompt piped in on stdin - `echo ... | hrafnar` being the one
 sanctioned exception to the repo's no-pipes rule - and nothing before or after
 it.
 
+Every launch is tagged with its item and its role, so a run's cost can be
+compared with another of the same role and summed per item. A `hrafnar` launch
+passes `--label item=<ID> --label role=<role>`; an Agent-tool launch carries
+both in its `description`. The ID is the item's, written as its source names
+it; a hunt's item is its mode. The role is the role's name in this procedure,
+lowercase: `scout`, `implementer`, `partner`, `hunter` and so on. Work with no
+item, such as a spar run on a hand-picked task, still passes the role.
+
 # bash-timeout
 
 ## Every `hrafnar` call sets a five-hour timeout

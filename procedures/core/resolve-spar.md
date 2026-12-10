@@ -244,6 +244,10 @@ short and unique in the session, and uses it for its launches and its scout
 report's name. A launch described any other way is invisible to the
 accountant.
 
+A launch through `hrafnar` carries the same item and role as labels: `role=`
+`scout`, `implementer`, `link`, `green` or `accountant`, and one `item=` label
+per item it names.
+
 ## The accounting
 
 Scout reports are the broadest reading this loop does, and the laterals in them
