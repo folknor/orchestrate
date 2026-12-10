@@ -24,10 +24,20 @@ const world = (on: On) => {
       : { result: { stdout: 'ran', stderr: '', interrupted: false } },
   )
   on('tool.call', { tool: 'Read' }, () => ({ result: { type: 'text' } as never }))
+  // orchestrator-watch's flag, which the orchestration loop sets by arming it.
+  let armed = false
+  on('state.get', ($, e: any, next: any) =>
+    e.plugin === 'orchestrator-watch' && e.key === 'armed'
+      ? { value: { value: armed as never, version: 1 } }
+      : next(e),
+  )
   on('session.messages', (_, e) => ({
     value: ('as' in e && e.as === 'api' ? request : []) as never,
   }))
   return {
+    arm: () => {
+      armed = true
+    },
     notify: () =>
       request.push({
         role: 'user',
@@ -50,6 +60,7 @@ const read = ($: any, file_path: string, agentId?: string) =>
 
 test('a read of a running task output is refused until its notification', async ($, on) => {
   const w = world(on)
+  w.arm()
   await bash($, 'brokkr check &')
 
   expect((await read($, OUT)).deny).toContain('Background task b1 is still running')
@@ -61,9 +72,21 @@ test('a read of a running task output is refused until its notification', async 
 })
 
 test('other files and other agents are untouched', async ($, on) => {
-  world(on)
+  world(on).arm()
   await bash($, 'brokkr check &', 'sub-1')
   expect((await read($, '/work/src/main.rs', 'sub-1')).deny).toBeUndefined()
   expect((await read($, OUT)).deny).toBeUndefined()
   expect((await read($, OUT, 'sub-1')).deny).toBeDefined()
+})
+
+test('nothing is refused while orchestrator-watch is unarmed', async ($, on) => {
+  const w = world(on)
+  await bash($, 'brokkr check &')
+  await bash($, 'brokkr check &', 'sub-1')
+  expect((await read($, OUT)).deny).toBeUndefined()
+  expect((await read($, OUT, 'sub-1')).deny).toBeUndefined()
+  expect((await bash($, `tail ${OUT}`)).deny).toBeUndefined()
+
+  w.arm()
+  expect((await read($, OUT)).deny).toBeDefined()
 })

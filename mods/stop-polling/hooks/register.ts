@@ -7,7 +7,8 @@ import type { BackgroundTask } from '../types'
 // each turn re-sending the whole context and adding a tool call and a
 // "Waiting." line to it. Record every background task an agent starts, and
 // refuse its reads of that task's output file until the task's completion
-// notification is in its transcript.
+// notification is in its transcript, while an orchestration loop has armed
+// orchestrator-watch.
 
 const refusal = (task: string) =>
   `Background task ${task} is still running. Do not poll its output. End your turn ` +
@@ -34,6 +35,11 @@ async function livePolled(
   agentId: string | undefined,
   mentions: (path: string) => boolean,
 ): Promise<BackgroundTask | undefined> {
+  // Only an orchestration loop waits on its tasks; outside one the user may ask
+  // where a running command is stuck, and its output is the only answer. The
+  // loop arms orchestrator-watch, and its flag covers the subagents too.
+  const armed = await $.state.get({ plugin: 'orchestrator-watch', key: 'armed' })
+  if (armed.value !== true) return undefined
   const id = agentId ?? 'main'
   const started = (await $.state.get({ plugin: 'stop-polling', key: 'started', id })).value ?? []
   const polled = started.filter(entry => mentions(entry.path))

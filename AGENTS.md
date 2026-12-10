@@ -102,7 +102,9 @@ a conversation row, which the mod rewrites to a single line instead.
 by Read or by a Bash command naming the path, until that task's completion
 notification is in the agent's transcript: an agent that polls instead of
 ending its turn re-sends its whole context on every poll and fills it with
-waiting lines. Check one with `claude plugin validate mods/<name>`. `brokkr check` lints the mods with oxlint
+waiting lines. It refuses only while `orchestrator-watch` is armed, reading
+that mod's flag, so outside an orchestration loop a session can still read a
+running command's output to see where it is stuck. Check one with `claude plugin validate mods/<name>`. `brokkr check` lints the mods with oxlint
 (`.oxlintrc.json`), format-checks them with oxfmt (`.oxfmtrc.json`), and runs
 each tested mod's `*.test.ts` through `claude plugin test`; `brokkr fmt` does not
 run oxfmt, so fix formatting with `oxfmt mods`. `brokkr install`
