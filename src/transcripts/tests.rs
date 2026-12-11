@@ -414,29 +414,45 @@ fn a_native_root_walks_the_runs_listed_under_it() {
     fake.listing = vec![
         row("r1", "c1", Some("gone"), "s1", None),
         row("r2", "c2", Some("r1"), "s1", None),
-        row("r9", "c9", Some("audit-bridge"), "s1", None),
+        row("r9", "c9", Some("audit-bridge"), "s1", Some("BUG-1")),
         row("x1", "cx", None, "other", None),
         row("r6", "c6", None, "s1", None),
         row("r8", "c8", Some("r6"), "s1", None),
     ];
+    fake.listing[2]["caller"] =
+        serde_json::json!({"kind": "agent", "session": "s1", "agent_id": "a1"});
+    fake.listing[4]["caller"] = serde_json::json!({"kind": "main", "session": "s1"});
     let agents = agents_of(&projects, "s1", &mut fake);
     let main = agents.iter().find(|a| a.is_main).expect("main");
-    let launched = main.launched.as_ref().expect("listed");
-    let tops: Vec<&str> = launched.iter().map(|r| r.run_id.as_str()).collect();
-    assert_eq!(
-        tops,
-        vec!["r9", "r6", "r8"],
-        "r1 is reached under r9; r8's parent r6 has no run record to expand"
-    );
-    assert_eq!(launched[0].orphan_of.as_deref(), Some("audit-bridge"));
-    assert!(launched[1].unrecorded);
-    assert_eq!(launched[2].orphan_of.as_deref(), Some("r6"));
     let a1 = agents.iter().find(|a| !a.is_main).expect("agent");
+    let launched = a1.launched.as_ref().expect("agent's recorded launches");
+    assert_eq!(launched.len(), 1);
+    assert_eq!(launched[0].run_id, "r9");
+    assert_eq!(launched[0].orphan_of.as_deref(), Some("audit-bridge"));
+    assert_eq!(launched[0].children[0].run_id, "r1");
+    let launched = main.launched.as_ref().expect("main's recorded launches");
+    assert_eq!(launched.len(), 1);
+    assert_eq!(launched[0].run_id, "r6");
+    assert!(launched[0].unrecorded);
+    assert_eq!(main.other_launches.len(), 1);
+    assert_eq!(main.other_launches[0].run_id, "r8");
+    assert_eq!(main.other_launches[0].orphan_of.as_deref(), Some("r6"));
+    assert_eq!(main.other_launches[0].caller, Some(Caller::Unknown));
     assert_eq!(
         a1.mentions[0].evidence,
         Evidence::Listed {
             runs: vec!["r2".into()]
         }
+    );
+
+    let (agents, items) = collect(&projects, "s1", &["BUG-1".into()], &mut fake).expect("filtered");
+    assert_eq!(agents.len(), 1);
+    assert!(agents[0].launched.is_none());
+    assert_eq!(items[0].runs.len(), 1);
+    assert_eq!(items[0].runs[0].run_id, "r9");
+    assert_eq!(
+        items[0].runs[0].caller,
+        Some(Caller::parse(&fake.listing[2]).expect("recorded caller"))
     );
 }
 

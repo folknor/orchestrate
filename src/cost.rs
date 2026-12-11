@@ -17,12 +17,8 @@
 // hrafnar: `hrafnar sessions --json --all --claude-session SESSION` lists
 // every invocation recorded under the Claude Code session that started its
 // tree, subagents' launches included, with its effective labels and the run
-// that started it. Each listed claude or codex invocation is then read alone
-// (`sessions --run ID --json`) for its own ledger, which is per invocation
-// even where a codex digest is the session's running total. The listing
-// fixes membership, labels and parent links; the item and role groups are
-// sums of the per-run figures, so they cannot disagree with them. A row that
-// cannot be matched to exactly one run record is counted, its tokens unknown.
+// that started it. Each row carries its own ledger, even if its run ID is
+// missing or shared. The item and role groups sum those per-row figures.
 // `--all` because the session, not the project, is the scope; no `--since`,
 // because a session has no window. A run with no hrafnar parent was launched
 // by the session or one of its Agent-tool subagents, which share
@@ -46,6 +42,7 @@
 // test, and says so. Sessions are reported one by one with no grand
 // total, since one given session may sit inside another's hrafnar tree.
 
+use crate::caller::Caller;
 use crate::transcripts::{
     Located, check_session_id, claude_dir, locate, names_an_item, print_json, read_meta,
     transcripts_in,
@@ -328,99 +325,6 @@ pub struct Run {
     pub spend: Spend,
 }
 
-/// A listing row's `caller` (`hrafnar man tree`, "Who sent a launch").
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Caller {
-    /// Absent or null: hrafnar does not know.
-    #[default]
-    Unknown,
-    /// The session's main conversation.
-    Main {
-        session: String,
-        agent_type: Option<String>,
-    },
-    /// An Agent-tool subagent; `agent_id` is its stream's handle.
-    Agent {
-        session: String,
-        agent_id: String,
-        agent_type: Option<String>,
-        /// The stream's description, when the queried session has it.
-        description: Option<String>,
-    },
-    /// More than one Bash call named the launch's id.
-    Ambiguous { session: String },
-}
-
-impl Caller {
-    /// Strict: an unknown kind or a missing required field fails, like any
-    /// other malformed hrafnar JSON.
-    fn parse(row: &Value) -> Result<Caller> {
-        let c = match row.get("caller") {
-            None | Some(Value::Null) => return Ok(Caller::Unknown),
-            Some(c) => c,
-        };
-        let need = |k: &str| {
-            text(c, k).with_context(|| format!("hrafnar listed a caller without `{k}`: {row}"))
-        };
-        let optional = |k: &str| match c.get(k) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(s)) => Ok(Some(s.clone())),
-            Some(_) => bail!("hrafnar listed a caller whose `{k}` is not a string: {row}"),
-        };
-        Ok(match need("kind")?.as_str() {
-            "main" => Caller::Main {
-                session: need("session")?,
-                agent_type: optional("agent_type")?,
-            },
-            "agent" => Caller::Agent {
-                session: need("session")?,
-                agent_id: need("agent_id")?,
-                agent_type: optional("agent_type")?,
-                description: None,
-            },
-            "ambiguous" => Caller::Ambiguous {
-                session: need("session")?,
-            },
-            k => bail!("hrafnar listed a caller of unknown kind {k:?}: {row}"),
-        })
-    }
-
-    fn session(&self) -> Option<&str> {
-        match self {
-            Caller::Unknown => None,
-            Caller::Main { session, .. }
-            | Caller::Agent { session, .. }
-            | Caller::Ambiguous { session } => Some(session),
-        }
-    }
-
-    /// The group heading for a root run of `queried`.
-    fn heading(&self, queried: &str) -> String {
-        let elsewhere = match self.session() {
-            Some(s) if s != queried => format!(" in another Claude Code session, {s}"),
-            _ => String::new(),
-        };
-        match self {
-            Caller::Unknown => {
-                "from the session or a subagent of it (launcher not recorded)".to_string()
-            }
-            Caller::Main { .. } => format!("from the session's main conversation{elsewhere}"),
-            Caller::Agent {
-                agent_id,
-                description,
-                ..
-            } => match description {
-                Some(d) => format!("from subagent {agent_id} ({d}){elsewhere}"),
-                None => format!("from subagent {agent_id}{elsewhere}"),
-            },
-            Caller::Ambiguous { .. } => {
-                format!("from the session, launch id named by several Bash calls{elsewhere}")
-            }
-        }
-    }
-}
-
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Ledger {
@@ -429,8 +333,6 @@ pub enum Ledger {
     /// The run was read and recorded no ledger (older rows).
     #[default]
     Missing,
-    /// The listed row could not be matched to one run record.
-    Unjoinable { reason: String },
     /// A harness hrafnar records no per-invocation spend for.
     Unsupported,
 }
@@ -441,7 +343,6 @@ pub struct Spend {
     pub invocations: u64,
     pub without_ledger: u64,
     pub partial: u64,
-    pub unjoinable: u64,
     pub unsupported: u64,
     /// By `harness:model`, so a model name two harnesses use is not pooled.
     pub models: BTreeMap<String, HrafnarModel>,
@@ -450,7 +351,7 @@ pub struct Spend {
     /// The dollars claude stated; None when no claude run stated any.
     pub stated_usd: Option<f64>,
     /// The stated figure is a lower bound: a claude run's ledger is
-    /// missing, partial or unjoined, or some claude model's cost was not
+    /// missing or partial, or some claude model's cost was not
     /// stated. Gaps on other harnesses do not touch it.
     pub stated_incomplete: bool,
 }
@@ -460,7 +361,6 @@ impl Spend {
         self.invocations += o.invocations;
         self.without_ledger += o.without_ledger;
         self.partial += o.partial;
-        self.unjoinable += o.unjoinable;
         self.unsupported += o.unsupported;
         for (k, m) in &o.models {
             let e = self
@@ -483,7 +383,7 @@ impl Spend {
 
     /// Anything that makes the token figures a lower bound.
     fn incomplete(&self) -> bool {
-        self.without_ledger + self.partial + self.unjoinable + self.unsupported > 0
+        self.without_ledger + self.partial + self.unsupported > 0
     }
 }
 
@@ -559,18 +459,12 @@ pub trait Usage {
     /// invocation recorded under the session. None when hrafnar cannot be
     /// asked.
     fn listing(&mut self, session: &str) -> Result<Option<Value>>;
-    /// `hrafnar sessions --run ID --json`: one invocation with its ledger.
-    /// None when hrafnar has no recorded run of that id.
-    fn run(&mut self, run_id: &str) -> Result<Option<Value>>;
 }
 
 #[derive(Default)]
 pub struct HrafnarUsage {
     missing: bool,
 }
-
-/// hrafnar's answer to `sessions --run` for an id it does not know.
-const NO_RUN: &str = "no recorded run";
 
 impl HrafnarUsage {
     /// stdout as JSON; Err(stderr) on a failed exit.
@@ -612,20 +506,6 @@ impl Usage for HrafnarUsage {
             None => Ok(None),
             Some(Ok(v)) => Ok(Some(v)),
             Some(Err(e)) => bail!("hrafnar sessions --json: {e}"),
-        }
-    }
-
-    fn run(&mut self, run_id: &str) -> Result<Option<Value>> {
-        let args = [
-            "sessions".to_string(),
-            format!("--run={run_id}"),
-            "--json".to_string(),
-        ];
-        match self.ask(&args)? {
-            None => bail!("hrafnar stopped answering"),
-            Some(Ok(v)) => Ok(Some(v)),
-            Some(Err(e)) if e.contains(&format!("{NO_RUN} {run_id}")) => Ok(None),
-            Some(Err(e)) => bail!("hrafnar sessions --run {run_id}: {e}"),
         }
     }
 }
@@ -799,9 +679,7 @@ fn text(v: &Value, key: &str) -> Option<String> {
 }
 
 /// hrafnar's figure: the invocations listed under the session, selected by
-/// their effective item label, each joined to its own run record for its
-/// ledger. Membership, labels and parent links are the listing's, read
-/// once; a run read only supplies the ledger.
+/// their effective item label, with spend from each listing row.
 fn hrafnar(
     session: &str,
     items: &[String],
@@ -865,7 +743,7 @@ fn hrafnar(
             role: label("role"),
             ..Run::default()
         };
-        join(&mut run, row, &times, usage)?;
+        read_spend(&mut run, row)?;
         h.spend.add(&run.spend);
         h.runs.push(run);
     }
@@ -885,67 +763,21 @@ fn group_by(runs: &[Run], key: impl Fn(&Run) -> Option<String>) -> Vec<Group> {
         .collect()
 }
 
-/// The fields a run record shares with its listing row, which must agree
-/// for the ledger to be this row's: hrafnar's run index keeps the first row
-/// of an id, so an id alone could lend one ledger to two rows.
-const IDENTITY: [&str; 8] = [
-    "run_id",
-    "session",
-    "harness",
-    "kind",
-    "timestamp",
-    "project",
-    "launch",
-    "parent_run",
-];
-
-/// Fill `run`'s ledger and own spend from its run record.
-fn join(
-    run: &mut Run,
-    row: &Value,
-    times: &HashMap<String, usize>,
-    usage: &mut dyn Usage,
-) -> Result<()> {
+/// Fill the run's spend from its listing row.
+fn read_spend(run: &mut Run, row: &Value) -> Result<()> {
     run.spend.invocations = 1;
     // Only claude states a cost, so only a claude run's gaps leave what it
     // stated short.
     let claude = run.harness == "claude";
-    let unjoinable = |run: &mut Run, reason: &str| {
-        run.ledger = Ledger::Unjoinable {
-            reason: reason.to_string(),
-        };
-        run.spend.unjoinable = 1;
-        run.spend.stated_incomplete = claude;
-    };
     // hrafnar's usage report counts claude and codex only.
     if run.harness != "claude" && run.harness != "codex" {
         run.ledger = Ledger::Unsupported;
         run.spend.unsupported = 1;
         return Ok(());
     }
-    let Some(id) = run.run_id.clone() else {
-        unjoinable(run, "recorded without a run id");
-        return Ok(());
-    };
-    if times.get(&id).copied().unwrap_or(0) > 1 {
-        unjoinable(run, "its run id is listed more than once");
-        return Ok(());
-    }
-    let Some(rec) = usage.run(&id)? else {
-        unjoinable(run, "hrafnar has no run record of its id");
-        return Ok(());
-    };
-    if let Some(field) = IDENTITY.iter().find(|k| rec.get(**k) != row.get(**k)) {
-        unjoinable(run, &format!("its run record differs on `{field}`"));
-        return Ok(());
-    }
-    if text(&rec, "source").as_deref() != Some("session_log") {
-        unjoinable(run, "its run record is not from the session log");
-        return Ok(());
-    }
-    let Some(ledger) = rec.get("usage_ledger") else {
-        bail!("hrafnar's run record {id} has no `usage_ledger` field");
-    };
+    let ledger = row
+        .get("usage_ledger")
+        .with_context(|| format!("hrafnar listed a row without `usage_ledger`: {row}"))?;
     if ledger.is_null() {
         run.ledger = Ledger::Missing;
         run.spend.without_ledger = 1;
@@ -956,7 +788,7 @@ fn join(
         ledger.get("complete").and_then(Value::as_bool),
         ledger.get("models").and_then(Value::as_object),
     ) else {
-        bail!("hrafnar's run record {id} has a ledger without `complete` or `models`");
+        bail!("hrafnar listed a ledger without `complete` or `models`: {row}");
     };
     run.ledger = Ledger::Read { complete };
     run.spend.partial = u64::from(!complete);
@@ -1185,7 +1017,6 @@ fn spend_line(s: &Spend) -> String {
     for (n, what) in [
         (s.without_ledger, "without a ledger"),
         (s.partial, "partial"),
-        (s.unjoinable, "not joined to a run record"),
         (s.unsupported, "on a harness with no ledger"),
     ] {
         if n > 0 {
@@ -1380,7 +1211,6 @@ fn run_spend(r: &Run) -> String {
             }
         }
         Ledger::Missing => "no ledger recorded".to_string(),
-        Ledger::Unjoinable { reason } => format!("not counted: {reason}"),
         Ledger::Unsupported => "no ledger on this harness".to_string(),
     }
 }

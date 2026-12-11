@@ -21,12 +21,10 @@
 // session reported, so that session's native runs and every item's runs come
 // from one snapshot. A recorded root's tree is still walked by separate
 // reads, so a run that completes between them can be in one and not the
-// other. A Claude Code subagent shares its session's ID, so a run listed
-// under a session was launched by the session or one of its subagents. Which
-// is in the row's `caller` when the launch passed `--launch-id`; this reader
-// does not read it yet, so `transcripts` shows only that the run is listed
-// under the session (`orchestrate cost` groups by it).
+// other. The listing carries caller attribution for launches that passed
+// `--launch-id`.
 
+use crate::caller::Caller;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
@@ -248,6 +246,9 @@ pub struct Run {
     /// The `--item`s whose effective label this run carries.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
+    /// Caller from the listing, present on the roots of the native walk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caller: Option<Caller>,
     pub children: Vec<Run>,
 }
 
@@ -263,6 +264,7 @@ pub struct Row {
     /// The effective `item` label.
     pub item: Option<String>,
     pub claude_session: Option<String>,
+    pub caller: Caller,
 }
 
 fn rows(v: &Value) -> Result<Vec<Row>> {
@@ -287,6 +289,7 @@ fn rows(v: &Value) -> Result<Vec<Row>> {
             parent_run: opt_field(row, "parent_run")?,
             item,
             claude_session: opt_field(row, "claude_code_session")?,
+            caller: Caller::parse(row)?,
         });
     }
     Ok(out)
@@ -389,6 +392,7 @@ impl<'a> Walk<'a> {
             unrecorded: false,
             outcome: None,
             orphan_of: row.parent_run.clone(),
+            caller: Some(row.caller.clone()),
             items: Vec::new(),
             children: Vec::new(),
         };
@@ -449,6 +453,7 @@ impl<'a> Walk<'a> {
                 cycle: false,
                 unrecorded: false,
                 orphan_of: None,
+                caller: None,
                 items: Vec::new(),
                 outcome,
                 children,
@@ -480,6 +485,7 @@ impl<'a> Walk<'a> {
                 cycle: path.contains(&run_id),
                 unrecorded: false,
                 orphan_of: None,
+                caller: None,
                 items: Vec::new(),
                 outcome: None,
                 children: Vec::new(),

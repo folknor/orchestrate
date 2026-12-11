@@ -23,19 +23,14 @@
 // the record of the child names its parent run; the session cannot invent or
 // hide one. A Claude Code session hrafnar did not launch has no such record,
 // but hrafnar lists every run launched under it (its `CLAUDE_CODE_SESSION_ID`,
-// which its subagents share), so those runs are walked too, as launched by the
-// session or one of its subagents. hrafnar records which as the row's
-// `caller` when the launch passed `--launch-id`; this command does not show
-// it yet (`orchestrate cost` does).
+// which its subagents share). When the launch passed `--launch-id`, the
+// listing's `caller` can attribute a root to main or to a subagent.
 //
 // Transcript text. hrafnar prints `--- <harness> ---` and `session: <ID>` above
-// every run's response, and those two lines in a transcript are the only link
-// from a subagent to the runs it started. A steered agent can print a forged
-// pair, so each one is shown with its evidence: confirmed by an edge in the
-// main session's record, or listed under the Claude Code session (each shown
-// as a reference to where the record puts it, since neither can say which
-// subagent made the call), known to hrafnar but unconfirmed (its whole history
-// shown, labelled as such, because the text names a session and not a run),
+// every run's response. These pairs can point readers to records. A pair
+// names a session and can be forged, so it supplies no launch attribution.
+// Records may place a referenced session in the main session's tree or
+// listing. Other known sessions are shown as unconfirmed history,
 // or unknown to hrafnar.
 //
 // The main session's own transcript is scanned too. Text runs a subagent
@@ -59,6 +54,7 @@
 mod entries;
 mod records;
 
+use crate::caller::Caller;
 use anyhow::{Context, Result, bail};
 use entries::{Entry, Kind, Transcript, cut, snippets};
 use records::{
@@ -344,9 +340,11 @@ struct Agent {
     /// The main session's own record, when hrafnar launched it: the runs its
     /// invocations started.
     record: Option<Vec<Run>>,
-    /// For a Claude Code session hrafnar did not launch: the runs listed
-    /// under it, by it or one of its subagents.
+    /// Listed roots whose caller identifies this stream.
     launched: Option<Vec<Run>>,
+    /// Listed roots without a matching stream, reported at session level.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    other_launches: Vec<Run>,
     /// Runs hrafnar names but has no row for: branches a confirming edge
     /// could hide in.
     gaps: usize,
@@ -370,6 +368,7 @@ impl Agent {
             mentions: Vec::new(),
             record: None,
             launched: None,
+            other_launches: Vec::new(),
             gaps: 0,
         }
     }
@@ -427,8 +426,7 @@ enum Evidence {
     /// A child of the main session's recorded tree, by these runs, each with
     /// the run that started it.
     Recorded { edges: Vec<(String, String)> },
-    /// Run by these runs hrafnar lists under the Claude Code session: the
-    /// session or one of its subagents launched them; which is not read here.
+    /// A reference to these runs in the Claude Code session listing.
     Listed { runs: Vec<String> },
     /// hrafnar has the session, but no recorded edge confirms the mention:
     /// its whole history, since the text cannot say which run it meant.
@@ -661,7 +659,26 @@ fn collect(
         });
     }
     main.record = b.record;
-    main.launched = b.launched;
+    // Filtered runs are displayed in the item reports, which carry the caller.
+    if with_main && let Some(launched) = b.launched {
+        main.launched = Some(Vec::new());
+        for run in launched {
+            let target = match &run.caller {
+                Some(Caller::Main { session: owner, .. }) if owner == session => Some(&mut main),
+                Some(Caller::Agent {
+                    session: owner,
+                    agent_id,
+                    ..
+                }) if owner == session => agents.iter_mut().find(|agent| &agent.handle == agent_id),
+                _ => None,
+            };
+            if let Some(agent) = target {
+                agent.launched.get_or_insert_with(Vec::new).push(run);
+            } else {
+                main.other_launches.push(run);
+            }
+        }
+    }
     // The session itself is shown whenever there is something to say of it:
     // a transcript to summarize, or runs below it, even with nothing nested.
     if with_main && (has_main || main.launched.is_some()) {
@@ -1277,7 +1294,7 @@ fn print_report(report: &Report, header: bool) {
                 "  hrafnar runs labelled item={} (runs below each are context):",
                 note.item
             );
-            print_runs(&note.runs, 4);
+            print_runs(&note.runs, 4, Some(&report.session));
         }
         if let Some(why) = &note.unselected {
             println!("  not covered: {why}");
@@ -1326,15 +1343,18 @@ fn print_agent(agent: &Agent, session: &str) {
         println!("  recorded by hrafnar:");
         print_invocations(record, 4);
     }
-    if let Some(launched) = &agent.launched {
-        println!(
-            "  hrafnar runs listed under this Claude Code session, launched by it or one \
-             of its subagents:"
-        );
+    if let Some(launched) = &agent.launched
+        && (!launched.is_empty() || agent.other_launches.is_empty())
+    {
+        println!("  hrafnar runs launched by this stream:");
         if launched.is_empty() {
             println!("    (none)");
         }
-        print_runs(launched, 4);
+        print_runs(launched, 4, Some(session));
+    }
+    if !agent.other_launches.is_empty() {
+        println!("  hrafnar runs without a matching stream:");
+        print_runs(&agent.other_launches, 4, Some(session));
     }
     for m in &agent.mentions {
         print_mention(m, agent.gaps);
@@ -1367,10 +1387,7 @@ fn print_mention(m: &Mention, gaps: usize) {
         }
         Evidence::Listed { runs } => {
             for run in runs {
-                println!(
-                    "    named here; hrafnar lists run {run} in it under this session, \
-                     launcher not shown here"
-                );
+                println!("    reference to run {run} listed under this Claude Code session");
             }
         }
         Evidence::Unconfirmed { history } => {
@@ -1417,14 +1434,14 @@ fn print_invocations(invocations: &[Run], indent: usize) {
         if let Some(o) = &inv.outcome {
             print_outcome(o, &pad);
         }
-        print_runs(&inv.children, indent + 2);
+        print_runs(&inv.children, indent + 2, None);
     }
     if !nested {
         println!("{pad}(no nested runs)");
     }
 }
 
-fn print_runs(runs: &[Run], indent: usize) {
+fn print_runs(runs: &[Run], indent: usize, queried: Option<&str>) {
     for r in runs {
         let pad = " ".repeat(indent);
         let session = match &r.session {
@@ -1442,6 +1459,9 @@ fn print_runs(runs: &[Run], indent: usize) {
         if r.unrecorded {
             notes.push("not recorded".into());
         }
+        if let (Some(caller), Some(session)) = (&r.caller, queried) {
+            notes.push(caller.heading(session));
+        }
         if let Some(parent) = &r.orphan_of {
             notes.push(format!("started by run {parent}, not walked here"));
         }
@@ -1458,7 +1478,7 @@ fn print_runs(runs: &[Run], indent: usize) {
         if let Some(o) = &r.outcome {
             print_outcome(o, &pad);
         }
-        print_runs(&r.children, indent + 2);
+        print_runs(&r.children, indent + 2, queried);
     }
 }
 

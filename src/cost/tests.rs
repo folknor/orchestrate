@@ -37,22 +37,15 @@ fn row(id: Option<&str>, ts: &str, model: &str, input: u64, w1h: u64, output: u6
     format!("{r}\n")
 }
 
-/// hrafnar answering with a canned listing and run records.
+/// hrafnar answering with a canned listing.
 #[derive(Default)]
 struct Fake {
     listing: Option<Value>,
-    runs: HashMap<String, Value>,
-    asked: Vec<String>,
 }
 
 impl Usage for Fake {
     fn listing(&mut self, _: &str) -> Result<Option<Value>> {
         Ok(self.listing.clone())
-    }
-
-    fn run(&mut self, run_id: &str) -> Result<Option<Value>> {
-        self.asked.push(run_id.to_string());
-        Ok(self.runs.get(run_id).cloned())
     }
 }
 
@@ -62,20 +55,8 @@ fn listed(id: Option<&str>, harness: &str, parent: Option<&str>, item: &str, rol
         "run_id": id, "session": "x", "harness": harness, "kind": "run",
         "timestamp": "2026-12-11T13:00:00Z", "epoch_secs": 1, "project": "/p",
         "launch": "l", "parent_run": parent,
-        "labels": {"item": item, "role": role}, "claude_code_session": "S",
+        "usage_ledger": null, "labels": {"item": item, "role": role}, "claude_code_session": "S",
     })
-}
-
-/// The run record of a listing row, with `ledger` as its usage_ledger.
-fn record(row: &Value, ledger: Value) -> Value {
-    let mut r = row.clone();
-    let o = r.as_object_mut().expect("object");
-    o.remove("labels");
-    o.remove("claude_code_session");
-    o.remove("epoch_secs");
-    o.insert("source".into(), serde_json::json!("session_log"));
-    o.insert("usage_ledger".into(), ledger);
-    r
 }
 
 fn ledger(model: &str, input: u64, w: [u64; 3], cost: f64, unknown: bool, complete: bool) -> Value {
@@ -194,7 +175,7 @@ fn responses_count_once_and_shared_ones_belong_to_no_stream() {
 }
 
 fn reasoning_is_a_model_breakdown(r: &Report) {
-    assert_eq!(r.total.total(), 3_000_010);
+    assert_eq!(r.total.total(), 3_000_017);
     let json = serde_json::to_value(r).expect("serializes");
     let hrafnar = &json["hrafnar"];
     let model = "codex:claude-opus-5-5";
@@ -257,92 +238,62 @@ fn hrafnar_reads_by_item_then_by_role_and_keeps_only_stated_cost() {
         ),
     );
     let opus = "claude-opus-5-5";
-    // a: claude, item 26; b: codex child of a, inherits 26; c: claude on
-    // item 27 with no ledger; d: listed twice; e: no run id; f: maki;
-    // g: record disagrees with the row; h: claude, partial, invalid split.
-    let a = listed(Some("a"), "claude", None, "26", "implementer");
-    let b = listed(Some("b"), "codex", Some("a"), "26", "partner");
-    let c = listed(Some("c"), "claude", None, "27", "implementer");
-    let d = listed(Some("d"), "claude", None, "27", "x");
-    let e = listed(None, "codex", None, "27", "x");
-    let f = listed(Some("f"), "maki", None, "27", "x");
-    let g = listed(Some("g"), "claude", None, "27", "x");
-    let hh = listed(Some("h"), "claude", Some("gone"), "37+38", "x");
-    let mut fake = Fake {
-        listing: Some(serde_json::json!({"invocations": [
-            a, b, c, d, d, e, f, g, hh,
-        ]})),
-        ..Fake::default()
-    };
-    let ins = |fake: &mut Fake, id: &str, r: Value| {
-        fake.runs.insert(id.into(), r);
-    };
-    ins(
-        &mut fake,
-        "a",
-        // Stated $3.50 with some cost unstated: $3.50 or more.
-        record(&a, ledger(opus, 1_000_000, [0; 3], 3.5, true, true)),
-    );
+    let mut a = listed(Some("a"), "claude", None, "26", "implementer");
+    a["usage_ledger"] = ledger(opus, 1_000_000, [0; 3], 3.5, true, true);
+    let mut b = listed(Some("b"), "codex", Some("a"), "26", "partner");
     // A codex cost is never taken as stated, whatever its model's name.
     let mut codex = ledger(opus, 1_000_000, [0; 3], 0.0, true, true);
     codex["models"][opus]["output"] = serde_json::json!(10);
     codex["models"][opus]["reasoning_output"] = serde_json::json!(4);
-    ins(&mut fake, "b", record(&b, codex));
-    ins(&mut fake, "c", record(&c, Value::Null));
-    ins(&mut fake, "d", record(&d, Value::Null));
-    let mut gr = record(&g, Value::Null);
-    gr["kind"] = serde_json::json!("session");
-    ins(&mut fake, "g", gr);
-    ins(
-        &mut fake,
-        "h",
-        record(
-            &hh,
-            ledger(opus, 0, [1_000_000, 900_000, 900_000], 1.0, false, false),
-        ),
-    );
+    b["usage_ledger"] = codex;
+    let c = listed(Some("c"), "claude", None, "27", "implementer");
+    let mut d = listed(Some("d"), "codex", None, "27", "x");
+    let mut d_again = d.clone();
+    d["usage_ledger"] = ledger(opus, 1, [0; 3], 0.0, false, true);
+    d_again["usage_ledger"] = ledger(opus, 2, [0; 3], 0.0, false, true);
+    let mut e = listed(None, "codex", Some("d"), "27", "x");
+    e["usage_ledger"] = ledger(opus, 4, [0; 3], 0.0, false, true);
+    let f = listed(Some("f"), "maki", None, "27", "x");
+    let mut hh = listed(Some("h"), "claude", Some("gone"), "37+38", "x");
+    hh["usage_ledger"] = ledger(opus, 0, [1_000_000, 900_000, 900_000], 1.0, false, false);
+    let mut fake = Fake {
+        listing: Some(serde_json::json!({"invocations": [a, b, c, d, d_again, e, f, hh]})),
+    };
 
     let r = report(&dir, "S", &[], &mut fake).expect("reports");
     let h = &r.hrafnar;
     let s = &h.spend;
-    assert_eq!(h.runs.len(), 9);
+    assert_eq!(h.runs.len(), 8);
     assert_eq!(
-        (
-            s.invocations,
-            s.without_ledger,
-            s.partial,
-            s.unjoinable,
-            s.unsupported
-        ),
-        (9, 1, 1, 4, 1),
-        "c missing; h partial; d twice, e, g unjoinable; f unsupported"
+        (s.invocations, s.without_ledger, s.partial, s.unsupported),
+        (8, 1, 1, 1)
     );
-    assert_eq!(fake.asked, ["a", "b", "c", "g", "h"]);
-    // a and b a million input each; h's invalid split counted unsplit.
-    assert_eq!(s.tokens.input, 2_000_000);
+    assert_eq!(h.runs[3].spend.tokens.input, 1);
+    assert_eq!(h.runs[4].spend.tokens.input, 2);
+    assert_eq!(h.runs[5].spend.tokens.input, 4);
+    assert!(h.runs[5].parent_ambiguous);
+    assert_eq!(s.tokens.input, 2_000_007);
     assert_eq!(s.tokens.cache_write_unclassified, 1_000_000);
     reasoning_is_a_model_breakdown(&r);
     stated_only_where_claude_stated(h);
     // A listing row without labels fails rather than selecting nothing.
     let mut bad = Fake {
         listing: Some(serde_json::json!({"invocations": [{"run_id": "z", "harness": "claude"}]})),
-        ..Fake::default()
     };
     report(&dir, "S", &["26".to_string()], &mut bad).expect_err("no labels");
     let hm = &s.models["claude:claude-opus-5-5"];
     assert!(hm.split_invalid);
     assert_eq!(hm.tokens.cache_write_unclassified, 1_000_000);
     assert!(s.models["codex:claude-opus-5-5"].cost_unknown);
-    assert!(matches!(&h.runs[7].ledger, Ledger::Unjoinable { reason } if reason.contains("kind")));
-    assert!(!h.runs[8].parent_listed && h.runs[1].parent_listed);
+    assert!(!h.runs[7].parent_listed && h.runs[1].parent_listed);
     // Groups are sums of the runs, by exact label value.
     let item26 = h.by_item.iter().find(|g| g.value.as_deref() == Some("26"));
     assert_eq!(item26.expect("26").spend.invocations, 2);
     assert_eq!(
         h.by_role.iter().map(|g| g.spend.invocations).sum::<u64>(),
-        9
+        8
     );
-    assert_eq!(r.total.input, 2_000_000);
+    assert_eq!(r.total.input, 2_000_007);
 
     let r = report(&dir, "S", &["26".to_string()], &mut fake).expect("reports");
     assert!(r.streams.is_empty());
@@ -389,7 +340,6 @@ fn callers_name_the_launching_agent() {
     );
     let mut fake = Fake {
         listing: Some(serde_json::json!({"invocations": [a, b, c, d]})),
-        ..Fake::default()
     };
     let r = report(&dir, "S", &["26".to_string()], &mut fake).expect("reports");
     assert!(
@@ -439,7 +389,6 @@ fn callers_name_the_launching_agent() {
     ] {
         let mut fake = Fake {
             listing: Some(serde_json::json!({"invocations": [with("z", bad.clone())]})),
-            ..Fake::default()
         };
         report(&dir, "S", &[], &mut fake).expect_err(&bad.to_string());
     }

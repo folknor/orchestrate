@@ -51,6 +51,7 @@
 // its error, and only emitting fails, on the load error naming its path.
 
 mod admin;
+mod caller;
 mod config;
 mod cost;
 mod git;

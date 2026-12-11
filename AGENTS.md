@@ -48,7 +48,8 @@ transcripts behind an item. Where hrafnar launched a session it records which
 run started which, and the command walks those records (`hrafnar sessions
 --json`) run by run, each run with its recorded brief and outcome; below a
 Claude Code session hrafnar did not launch, it walks the runs hrafnar lists as
-launched under that session, by it or a subagent, without saying which.
+launched under that session, grouping roots by their recorded caller when
+its stream is known and showing the rest at session level.
 A session named in a subagent's transcript text is shown with what the records
 say of it. `--grep --tree` also searches the sessions those runs ran in, and
 `--show` reads one transcript, paged. `--item` selects subagents by launch
@@ -61,7 +62,7 @@ so the command fails on a meta file missing a field it reads rather than guess.
 what a session spent: per transcript stream (the session's own and each
 subagent's), recorded responses counted once by message id, token categories
 and the gaps over 5 minutes and 1 hour between responses; and, from `hrafnar
-sessions --json --claude-session` and each listed run's own ledger, the claude
+sessions --json --claude-session` and each row's `usage_ledger`, the claude
 and codex invocations hrafnar recorded under the session, by item and by role
 label, each root run grouped under the agent hrafnar recorded as launching
 it (the row's `caller`, present only for a launch that gave `--launch-id`,
