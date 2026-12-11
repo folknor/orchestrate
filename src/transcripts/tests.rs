@@ -122,13 +122,12 @@ fn e(kind: &str, ts: &str, text: &str) -> Value {
     serde_json::json!({ "kind": kind, "timestamp": ts, "text": text })
 }
 
-/// Records held in memory: session, run and launch objects by ID, the
+/// Records held in memory: session and run objects by ID, the
 /// listing, and transcript pages by session and agent.
 #[derive(Default)]
 struct Fake {
     sessions: Vec<(String, Value)>,
     runs: Vec<(String, Value)>,
-    launches: Vec<(String, Value)>,
     listing: Vec<Value>,
     transcripts: Vec<((String, Option<String>), Value)>,
     /// Fail on any question of the records; transcripts are still read.
@@ -147,7 +146,6 @@ impl Records for Fake {
         let (list, id) = match ask {
             Ask::Session(id) => (&self.sessions, id),
             Ask::Run(id) => (&self.runs, id),
-            Ask::Launch(id) => (&self.launches, id),
             Ask::Listing => {
                 return Ok(Found::Record(
                     serde_json::json!({ "invocations": self.listing }),
@@ -288,8 +286,7 @@ fn a_recorded_root_walks_its_runs() {
     );
 }
 
-/// A run's outcome comes from its own record, its brief included, its start
-/// from its launch.
+/// A run's outcome, including its brief and start, comes from its own record.
 #[test]
 fn a_run_carries_its_outcome() {
     let projects = fixture("outcome");
@@ -298,14 +295,10 @@ fn a_run_carries_its_outcome() {
         "r1".into(),
         serde_json::json!({
             "run_id": "r1", "children": [], "timestamp": "2026-12-11T12:29:14Z",
-            "launch": "L1", "response": "half", "error": null,
+            "launch": "L1", "started_epoch": 1_796_992_132, "response": "half", "error": null,
             "digest": {"exit_code": 0, "captured": false},
             "operator_prompt": {"text": "Do X", "chars": 4000, "truncated": true},
         }),
-    ));
-    fake.launches.push((
-        "L1".into(),
-        serde_json::json!({"launch": "L1", "started_epoch": 1_796_992_132}),
     ));
     let agents = agents_of(&projects, "cx", &mut fake);
     let run = &agents[0].record.as_ref().expect("record")[0].children[0];
@@ -319,7 +312,7 @@ fn a_run_carries_its_outcome() {
             }),
             session_brief: None,
             completed: Some("2026-12-11T12:29:14Z".into()),
-            launch_started_epoch: Some(1_796_992_132),
+            started_epoch: Some(1_796_992_132),
             exit_code: Some(0),
             captured: Some(false),
             error: None,

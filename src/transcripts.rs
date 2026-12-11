@@ -482,7 +482,7 @@ fn list(projects: &Path, query: &Query, records: &mut dyn Records) -> Result<Vec
                 r.items
                     .iter()
                     .flat_map(|i| &i.runs)
-                    .filter_map(|r| r.outcome.as_ref()?.launch_started_epoch.map(iso_utc)),
+                    .filter_map(|r| r.outcome.as_ref()?.started_epoch.map(iso_utc)),
             )
             .min();
         (start.is_none(), start)
@@ -492,7 +492,7 @@ fn list(projects: &Path, query: &Query, records: &mut dyn Records) -> Result<Vec
 
 impl Agent {
     /// The earliest time known of it: its transcript's start, else its
-    /// runs' earliest launch start, else their earliest completion, all
+    /// runs' earliest invocation start, else their earliest completion, all
     /// RFC 3339 in UTC.
     fn earliest(&self) -> Option<String> {
         let outcomes = || {
@@ -506,7 +506,7 @@ impl Agent {
             .clone()
             .or_else(|| {
                 outcomes()
-                    .filter_map(|o| o.launch_started_epoch)
+                    .filter_map(|o| o.started_epoch)
                     .min()
                     .map(iso_utc)
             })
@@ -1470,14 +1470,12 @@ fn print_brief(label: &str, b: &Brief, pad: &str) {
 }
 
 fn print_outcome(o: &records::Outcome, pad: &str) {
-    let launched = o
-        .launch_started_epoch
-        .map_or_else(|| "?".to_string(), iso_utc);
+    let started = o.started_epoch.map_or_else(|| "?".to_string(), iso_utc);
     let exit = o
         .exit_code
         .map_or_else(|| "not recorded".to_string(), |c| c.to_string());
     println!(
-        "{pad}  launch started {launched}, completed {}, exit {exit}",
+        "{pad}  started {started}, completed {}, exit {exit}",
         o.completed.as_deref().unwrap_or("?")
     );
     if let Some(b) = &o.brief {

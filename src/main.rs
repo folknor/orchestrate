@@ -633,7 +633,7 @@ launched SESSION, else those hrafnar lists as launched under it, by it
 or one of its subagents (hrafnar does not record which). Each subagent
 shows its first prompt, its last assistant text (a conclusion only once
 it finished), and its times. Each hrafnar run shows, from its own
-record, its brief, when its launch started, when it completed, its exit
+record, its brief, when it started, when it completed, its exit
 status, and its response, marked as an interim note when hrafnar
 captured no final answer. Every transcript is read through `hrafnar
 transcript`, whose entry numbers, from 0, are the ones shown here.

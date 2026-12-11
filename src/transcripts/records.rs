@@ -11,10 +11,8 @@
 //
 // What a run concluded comes from its own run record, not the session's: a
 // session's `response` is its latest row's, which may be another run's. A
-// run's `timestamp` is when it completed. When it started is not on the run:
-// the launch that made it (`hrafnar sessions --launch`) carries
-// `started_epoch`, shared by every attempt the launch made, so it is shown as
-// the launch's start; an attempt's own start is not recorded. The brief a run
+// run's `timestamp` is when it completed, and `started_epoch` is when the
+// invocation began, when recorded. The brief a run
 // was given is its record's `operator_prompt`, a preview hrafnar cuts.
 //
 // The listing (`hrafnar sessions --json --all`) is every logged invocation on
@@ -38,7 +36,6 @@ use std::process::Command;
 pub enum Ask<'a> {
     Session(&'a str),
     Run(&'a str),
-    Launch(&'a str),
     /// Every logged invocation on the host.
     Listing,
 }
@@ -156,12 +153,6 @@ impl Records for Hrafnar {
                 "run_id",
                 id,
             ),
-            Ask::Launch(id) => (
-                Some(format!("--launch={id}")),
-                format!("Error: no launch {id} recorded on this host"),
-                "launch",
-                id,
-            ),
         };
         let mut args = vec!["sessions".to_string(), "--json".to_string()];
         match flag {
@@ -209,9 +200,8 @@ pub struct Outcome {
     pub session_brief: Option<Brief>,
     /// When the run completed.
     pub completed: Option<String>,
-    /// When the launch that made it started, as Unix seconds; shared by
-    /// every attempt of that launch.
-    pub launch_started_epoch: Option<i64>,
+    /// When this invocation began, as Unix seconds.
+    pub started_epoch: Option<i64>,
     /// The harness process's exit status.
     pub exit_code: Option<i64>,
     /// False when `response` is an interim note, not a final answer.
@@ -300,13 +290,12 @@ fn rows(v: &Value) -> Result<Vec<Row>> {
     Ok(out)
 }
 
-/// The walk through hrafnar's records. Each run and launch is asked for once;
+/// The walk through hrafnar's records. Each run is asked for once;
 /// a run with several parents is shown under each, and only a run already
 /// open on the path from the root is cut short, as a cycle.
 pub struct Walk<'a> {
     pub records: &'a mut dyn Records,
     runs: HashMap<String, Option<Value>>,
-    launches: HashMap<String, Option<i64>>,
     /// The listing, asked for at most once; None inside when hrafnar
     /// cannot be asked.
     listing: Option<Option<Vec<Row>>>,
@@ -318,7 +307,6 @@ impl<'a> Walk<'a> {
         Walk {
             records,
             runs: HashMap::new(),
-            launches: HashMap::new(),
             listing: None,
             opened: HashMap::new(),
         }
@@ -535,15 +523,11 @@ impl<'a> Walk<'a> {
             (Some("run"), _) | (_, None) => None,
             (_, Some(s)) => self.opened(&s)?,
         };
-        let launch_started_epoch = match opt_field(run, "launch")? {
-            Some(launch) => self.launch_start(&launch)?,
-            None => None,
-        };
         Ok(Outcome {
             brief: brief(run.get("operator_prompt"))?,
             session_brief,
             completed: opt_field(run, "timestamp")?,
-            launch_started_epoch,
+            started_epoch: run.get("started_epoch").and_then(Value::as_i64),
             exit_code: digest
                 .and_then(|d| d.get("exit_code"))
                 .and_then(Value::as_i64),
@@ -567,18 +551,6 @@ impl<'a> Walk<'a> {
         };
         self.opened.insert(id.to_string(), b.clone());
         Ok(b)
-    }
-
-    fn launch_start(&mut self, id: &str) -> Result<Option<i64>> {
-        if let Some(v) = self.launches.get(id) {
-            return Ok(*v);
-        }
-        let start = match self.records.ask(Ask::Launch(id))? {
-            Found::Record(v) => v.get("started_epoch").and_then(Value::as_i64),
-            Found::Absent | Found::Unavailable => None,
-        };
-        self.launches.insert(id.to_string(), start);
-        Ok(start)
     }
 }
 
