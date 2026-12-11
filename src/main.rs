@@ -494,13 +494,13 @@ fn help_text(registry: &Registry) -> String {
     );
     entry(
         &mut out,
-        "transcripts SESSION [ITEM...] [--grep PATTERN]",
+        "transcripts SESSION... [--item ID]... [--grep PATTERN [--tree]] [--show] [--json]",
         &[
-            "List the subagents of Claude Code session SESSION and the",
-            "hrafnar sessions each ran, nested runs from hrafnar's",
-            "records. ITEM keeps only subagents whose description",
-            "names it. --grep prints matching messages.",
-            "See `orchestrate transcripts --help`.",
+            "List the subagents of Claude Code sessions and the hrafnar",
+            "runs each started, with what each concluded. --item keeps",
+            "subagents whose description names ID. --grep searches the",
+            "transcripts, --tree hrafnar's confirmed sessions too. --show",
+            "reads one transcript, paged. See `orchestrate transcripts --help`.",
         ],
     );
     entry(
@@ -600,15 +600,43 @@ Options:
     -h, --help    Print this help.";
 
 const TRANSCRIPTS_HELP: &str = "\
-usage: orchestrate transcripts SESSION [ITEM...] [--grep PATTERN]
+usage: orchestrate transcripts SESSION... [--item ID]... [--grep PATTERN [--tree]] [--json]
+       orchestrate transcripts SESSION --show [--agent HANDLE]
+                                       [--tail N | [--from N] [--limit N]] [--full] [--json]
 
-List the subagents of Claude Code session SESSION and the hrafnar
-sessions they ran. Supply ITEM IDs to select subagents whose descriptions
-name any of those IDs.
+List the subagents of each Claude Code SESSION, oldest session first,
+and the hrafnar runs they started. Each subagent shows its first prompt,
+its last assistant text (a conclusion only once it finished), and its
+times. Each hrafnar run shows, from hrafnar's records, when its launch
+started, when it completed, its exit status, and its response, marked
+as an interim note when hrafnar captured no final answer. hrafnar does
+not publish the prompt a run was given (hrafnar#54).
 
 Options:
-    --grep PATTERN    Print local transcript messages containing PATTERN
-                      as a plain substring.
+    --item ID         Keep only subagents whose description names ID.
+                      Repeatable.
+    --grep PATTERN    Search the sessions' transcripts for PATTERN as a
+                      plain substring. Each hit names its transcript and
+                      entry number, for --show --from. Ends with what
+                      was searched and what was not, and why.
+    --tree            With --grep, also search every session hrafnar's
+                      records confirm below SESSION, each whole, once.
+                      Only Claude Code transcripts are read; sessions on
+                      other harnesses are listed as not searched
+                      (hrafnar#56). Runs started from a Claude Code
+                      session hrafnar has no record of are not found
+                      (hrafnar#55). Takes no --item.
+    --show            Print one transcript: user and assistant text in
+                      full, one line per tool call, tool results and
+                      thinking cut. SESSION's own, a subagent's with
+                      --agent, or a Claude Code session hrafnar launched.
+    --agent HANDLE    With --show, the subagent HANDLE of SESSION.
+    --tail N          With --show, the last N entries.
+    --from N          With --show, entries from number N (default 1).
+    --limit N         With --show and not --tail, at most N entries
+                      (default 50).
+    --full            With --show, nothing cut.
+    --json            Print the result as one JSON object.
     -h, --help        Print this help.";
 
 const CHECK_HELP: &str = "\
@@ -857,7 +885,8 @@ mod tests {
         }
         assert!(matches!(
             parse(&["transcripts", "session", "--grep", "--help"]),
-            Ok(Command::Transcripts(query)) if query.grep.as_deref() == Some("--help")
+            Ok(Command::Transcripts(query))
+                if matches!(&query.mode, transcripts::Mode::Grep { pattern, .. } if pattern == "--help")
         ));
     }
 

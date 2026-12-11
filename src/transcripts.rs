@@ -1,7 +1,8 @@
-// `orchestrate transcripts`: find the subagents a Claude Code session launched,
-// and the hrafnar sessions each of them ran, so an agent auditing a session's
-// work can reach the transcripts behind it without anyone recording handles or
-// codex IDs by hand.
+// `orchestrate transcripts`: find the subagents Claude Code sessions launched,
+// and the hrafnar runs each of them started, say what each concluded, search
+// them, and read any one of them, so an agent auditing a session's work can
+// reach the transcripts behind it without anyone recording handles or codex
+// IDs by hand, and without Reading a JSONL of several megabytes.
 //
 // The harness keeps a session's subagents under
 // `<claude dir>/projects/<project slug>/<session>/subagents/`, one
@@ -9,23 +10,19 @@
 // it. The meta file carries the launch description, the model and, once the
 // agent is done, `finished: true`. These layouts are the harness's internals,
 // not a published format, so a meta file without the fields read here fails the
-// command rather than being guessed at.
+// command rather than being guessed at. Transcripts are decoded in
+// `transcripts/claude.rs`.
 //
 // Two sources say which hrafnar runs a session started, and they differ in
 // what they prove.
 //
-// hrafnar's records (`hrafnar man tree`). A `hrafnar` command inside a session
-// hrafnar launched is relayed and stamped by the launching hrafnar, so the
-// record of the child names its parent run; the session cannot invent or hide
-// one. Only sessions hrafnar launched have records, so a Claude Code
-// orchestrator and its Agent-tool subagents never do. The record is read through
-// `hrafnar sessions --json`, its published interface, never its files. The walk
-// is by run, not by session: a session reached by a later message from another
-// job has turns that belong to that job, so expanding it by session would
-// import them. Each run is asked for once; one with several parents is shown
-// under each, and only a run already open on the path above is cut short.
-// An invocation hrafnar recorded in its audit log only is an attempt that may
-// never have run in the session it names, so it confirms nothing.
+// hrafnar's records (`transcripts/records.rs`). A `hrafnar` command inside a
+// session hrafnar launched is relayed and stamped by the launching hrafnar, so
+// the record of the child names its parent run; the session cannot invent or
+// hide one. Only sessions hrafnar launched have records, so a Claude Code
+// orchestrator and its Agent-tool subagents never do. hrafnar does keep which
+// Claude Code session launched a run, but publishes that list only as text
+// (hrafnar#55), so from a native Claude root the records are not reached.
 //
 // Transcript text. hrafnar prints `--- <harness> ---` and `session: <ID>` above
 // every run's response, and those two lines in a transcript's messages are the
@@ -40,76 +37,287 @@
 // The main session's own transcript, `<project slug>/<session>.jsonl`, is
 // scanned too. Text runs a subagent already accounts for are not repeated
 // under it, since its transcript sees them again in the subagent's report.
+//
+// `--grep` reads local transcripts only and never asks hrafnar. `--grep
+// --tree` also searches every session the root's record confirms, each once,
+// whole: a session's transcript can hold turns of other jobs, so a hit there
+// is evidence about the session, not about any one run. Only Claude Code
+// transcripts are decoded here; a session on another harness is listed as not
+// searched, with the reason, as is what could not be discovered, so a search
+// that found nothing says where it did not look.
+
+mod claude;
+mod records;
 
 use anyhow::{Context, Result, bail};
+use claude::{Entry, Kind, Transcript, cut, snippets};
+use records::{Hrafnar, Records, Run, Walk, opt_field, recorded_at, sessions_below, unrecorded};
+use serde::Serialize;
 use serde_json::Value;
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-/// Bytes of context printed either side of a `--grep` hit.
-const GREP_CONTEXT: usize = 160;
+/// Bytes of a first prompt shown in a summary.
+const BRIEF_BYTES: usize = 300;
+/// Bytes of a last text or a run's response shown in a summary.
+const ANSWER_BYTES: usize = 500;
+/// Bytes of a tool call's argument, and of a thinking block or tool result,
+/// shown by `--show` without `--full`.
+const CALL_BYTES: usize = 200;
+const RESULT_BYTES: usize = 300;
+/// Entries `--show` prints when not told how many.
+const PAGE: usize = 50;
 
 /// What one `orchestrate transcripts` invocation asks for.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Query {
-    /// The main session's ID.
-    pub session: String,
+    /// The main sessions' IDs.
+    pub sessions: Vec<String>,
     /// Item IDs; when present, only subagents whose description names one.
     pub items: Vec<String>,
-    /// A plain substring to search the selected transcripts' messages for.
-    pub grep: Option<String>,
+    pub mode: Mode,
+    pub json: bool,
 }
 
-/// `SESSION [ITEM...] [--grep PATTERN]`.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Mode {
+    List,
+    /// A plain substring; with `tree`, hrafnar's confirmed sessions too.
+    Grep {
+        pattern: String,
+        tree: bool,
+    },
+    Show(Show),
+}
+
+/// `--show`: one transcript, a page of its entries.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Show {
+    /// A subagent of the session, by handle.
+    pub agent: Option<String>,
+    pub page: Page,
+    /// Print entries whole.
+    pub full: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Page {
+    /// `limit` entries from the 1-based entry `from`.
+    From {
+        from: usize,
+        limit: usize,
+    },
+    Tail(usize),
+}
+
+pub const USAGE: &str = "usage: orchestrate transcripts SESSION... [--item ID]... [--grep PATTERN [--tree]] [--json]
+       orchestrate transcripts SESSION --show [--agent HANDLE] [--tail N | [--from N] [--limit N]] [--full] [--json]";
+
+/// Flags given, before they are checked against each other.
+#[derive(Default)]
+struct Flags {
+    sessions: Vec<String>,
+    items: Vec<String>,
+    grep: Option<String>,
+    tree: bool,
+    json: bool,
+    show: bool,
+    agent: Option<String>,
+    tail: Option<usize>,
+    from: Option<usize>,
+    limit: Option<usize>,
+    full: bool,
+}
+
 pub fn parse(args: &[&str]) -> Result<Query> {
-    let mut session = None;
-    let mut items = Vec::new();
-    let mut grep = None;
-    let mut it = args.iter();
-    while let Some(&arg) = it.next() {
-        match arg {
-            "--grep" => {
-                let Some(&pattern) = it.next() else {
-                    bail!("transcripts: --grep needs a PATTERN");
-                };
-                if grep.replace(pattern.to_string()).is_some() {
-                    bail!("transcripts: --grep given twice");
-                }
-            }
-            s if s.starts_with('-') => bail!("transcripts: unknown option: {s}"),
-            s if session.is_none() => session = Some(s.to_string()),
-            s => items.push(s.to_string()),
-        }
+    let f = flags(args)?;
+    if f.sessions.is_empty() {
+        bail!("{USAGE}");
     }
-    let Some(session) = session else {
-        bail!("usage: orchestrate transcripts SESSION [ITEM...] [--grep PATTERN]");
+    let show_only =
+        f.agent.is_some() || f.tail.is_some() || f.from.is_some() || f.limit.is_some() || f.full;
+    if show_only && !f.show {
+        bail!("transcripts: --agent, --tail, --from, --limit and --full need --show");
+    }
+    if f.tree && f.grep.is_none() {
+        bail!("transcripts: --tree needs --grep");
+    }
+    if f.tree && !f.items.is_empty() {
+        bail!(
+            "transcripts: --tree takes no --item: hrafnar's record cannot say which subagent \
+             started a run"
+        );
+    }
+    let mode = if f.show {
+        if f.sessions.len() > 1 || !f.items.is_empty() || f.grep.is_some() {
+            bail!("transcripts: --show reads one SESSION and takes no --item or --grep");
+        }
+        let page = match (f.tail, f.from) {
+            (Some(_), Some(_)) => bail!("transcripts: --tail and --from are exclusive"),
+            (Some(_), None) if f.limit.is_some() => {
+                bail!("transcripts: --limit goes with --from, not --tail")
+            }
+            (Some(n), None) => Page::Tail(n),
+            (None, from) => Page::From {
+                from: from.unwrap_or(1),
+                limit: f.limit.unwrap_or(PAGE),
+            },
+        };
+        Mode::Show(Show {
+            agent: f.agent,
+            page,
+            full: f.full,
+        })
+    } else if let Some(pattern) = f.grep {
+        Mode::Grep {
+            pattern,
+            tree: f.tree,
+        }
+    } else {
+        Mode::List
     };
     Ok(Query {
-        session,
-        items,
-        grep,
+        sessions: f.sessions,
+        items: f.items,
+        mode,
+        json: f.json,
     })
 }
 
-/// One subagent, as its meta file and transcript describe it.
-#[derive(Debug)]
+fn flags(args: &[&str]) -> Result<Flags> {
+    let mut f = Flags::default();
+    let mut it = args.iter();
+    while let Some(&arg) = it.next() {
+        // A flag's value is taken as given, even one that reads as a flag:
+        // `--grep --help` searches for `--help`.
+        let mut value = |name: &str| -> Result<String> {
+            match it.next() {
+                Some(&v) => Ok(v.to_string()),
+                None => bail!("transcripts: {name} needs a value"),
+            }
+        };
+        match arg {
+            "--item" => f.items.push(value(arg)?),
+            "--grep" => once(&mut f.grep, value(arg)?, arg)?,
+            "--agent" => once(&mut f.agent, value(arg)?, arg)?,
+            "--tail" => once(&mut f.tail, count(&value(arg)?, arg)?, arg)?,
+            "--from" => once(&mut f.from, count(&value(arg)?, arg)?, arg)?,
+            "--limit" => once(&mut f.limit, count(&value(arg)?, arg)?, arg)?,
+            "--tree" => f.tree = true,
+            "--json" => f.json = true,
+            "--show" => f.show = true,
+            "--full" => f.full = true,
+            s if s.starts_with('-') => bail!("transcripts: unknown option: {s}"),
+            s => f.sessions.push(s.to_string()),
+        }
+    }
+    Ok(f)
+}
+
+fn once<T>(slot: &mut Option<T>, v: T, name: &str) -> Result<()> {
+    if slot.replace(v).is_some() {
+        bail!("transcripts: {name} given twice");
+    }
+    Ok(())
+}
+
+/// A count of at least 1.
+fn count(v: &str, name: &str) -> Result<usize> {
+    match v.parse::<usize>() {
+        Ok(n) if n > 0 => Ok(n),
+        _ => bail!("transcripts: {name} takes a whole number from 1, not `{v}`"),
+    }
+}
+
+pub fn run(query: &Query) -> Result<()> {
+    let projects = claude_dir()?.join("projects");
+    let mut hrafnar = Hrafnar::default();
+    match &query.mode {
+        Mode::List => {
+            let reports = list(&projects, query, &mut hrafnar)?;
+            if query.json {
+                print_json(&serde_json::json!({ "sessions": reports }))?;
+            } else {
+                for report in &reports {
+                    print_report(report, reports.len() > 1);
+                }
+            }
+        }
+        Mode::Grep { pattern, tree } => {
+            let mut reports = Vec::new();
+            for session in &query.sessions {
+                reports.push(grep(
+                    &projects,
+                    session,
+                    query,
+                    pattern,
+                    *tree,
+                    &mut hrafnar,
+                )?);
+            }
+            if query.json {
+                print_json(&serde_json::json!({ "sessions": reports }))?;
+            } else {
+                reports.iter().for_each(print_grep);
+            }
+        }
+        Mode::Show(show) => {
+            let page = read_page(&projects, &query.sessions[0], show, &mut hrafnar)?;
+            if query.json {
+                print_json(&page)?;
+            } else {
+                print_page(&page, &query.sessions[0], show);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn print_json(v: &impl Serialize) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(v)?);
+    Ok(())
+}
+
+/// A summary excerpt, with the entry it came from so `--show` can page to it.
+#[derive(Debug, Serialize)]
+struct Excerpt {
+    entry: usize,
+    timestamp: String,
+    text: String,
+}
+
+impl Excerpt {
+    fn of(e: &Entry, max: usize) -> Self {
+        Excerpt {
+            entry: e.n,
+            timestamp: e.timestamp.clone(),
+            text: cut(&e.text, Some(max)),
+        }
+    }
+}
+
+/// One subagent, or the main session, as its meta file and transcript
+/// describe it.
+#[derive(Debug, Serialize)]
 struct Agent {
     handle: String,
     /// The main session's own transcript rather than a subagent's.
     is_main: bool,
-    transcript: PathBuf,
+    /// None for a session hrafnar launched elsewhere, with no Claude files.
+    transcript: Option<PathBuf>,
     description: String,
+    /// None for the main session, which has no meta file.
     model: Option<String>,
-    finished: bool,
+    finished: Option<bool>,
     start: Option<String>,
-    end: Option<String>,
+    /// The last activity seen, an end only once the agent finished.
+    last_activity: Option<String>,
     unreadable: usize,
-    /// hrafnar sessions named in the transcript's text, as (harness, ID).
-    sessions: Vec<(String, String)>,
-    /// What the records say of each of `sessions`, parallel to it.
-    evidence: Vec<Evidence>,
+    first_prompt: Option<Excerpt>,
+    last_text: Option<Excerpt>,
+    /// hrafnar sessions named in the transcript's text, with what the
+    /// records say of each.
+    mentions: Vec<Mention>,
     /// The main session's own record: the runs its invocations started.
     record: Option<Vec<Run>>,
     /// Runs of the main session's record hrafnar names but has no row for:
@@ -117,424 +325,554 @@ struct Agent {
     gaps: usize,
 }
 
+impl Agent {
+    fn new(handle: String, transcript: Option<PathBuf>, description: String) -> Self {
+        Agent {
+            handle,
+            is_main: false,
+            transcript,
+            description,
+            model: None,
+            finished: None,
+            start: None,
+            last_activity: None,
+            unreadable: 0,
+            first_prompt: None,
+            last_text: None,
+            mentions: Vec::new(),
+            record: None,
+            gaps: 0,
+        }
+    }
+
+    /// Read the transcript: times, excerpts and the hrafnar sessions its
+    /// text names.
+    fn read(&mut self) -> Result<Transcript> {
+        let Some(path) = &self.transcript else {
+            return Ok(Transcript::default());
+        };
+        let t = claude::read(path)?;
+        self.start.clone_from(&t.start);
+        self.last_activity.clone_from(&t.end);
+        self.unreadable = t.unreadable;
+        self.first_prompt = t.first_prompt().map(|e| Excerpt::of(e, BRIEF_BYTES));
+        self.last_text = t.last_text().map(|e| Excerpt::of(e, ANSWER_BYTES));
+        self.mentions = t
+            .hrafnar_sessions()
+            .into_iter()
+            .map(|(harness, session)| Mention {
+                harness,
+                session,
+                evidence: Evidence::Unavailable,
+            })
+            .collect();
+        Ok(t)
+    }
+
+    fn names(&self, harness: &str, id: &str) -> bool {
+        self.mentions
+            .iter()
+            .any(|m| m.harness == harness && m.session == id)
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct Mention {
+    harness: String,
+    session: String,
+    evidence: Evidence,
+}
+
 /// What hrafnar's records say of a session named in transcript text.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
 enum Evidence {
     /// A child of the main session's recorded tree, by these runs, each with
     /// the run that started it.
-    Recorded(Vec<(String, String)>),
+    Recorded { edges: Vec<(String, String)> },
     /// hrafnar has the session, but no recorded edge confirms the mention:
     /// its whole history, since the text cannot say which run it meant.
-    Unconfirmed(Vec<Run>),
+    Unconfirmed { history: Vec<Run> },
     /// hrafnar has no record of the session.
     NoRecord,
     /// hrafnar could not be asked.
     Unavailable,
 }
 
-/// One recorded invocation and the runs it started.
-#[derive(Debug, PartialEq)]
-struct Run {
-    run_id: String,
-    /// The session the run ran in, or asked to; None when it has none.
-    session: Option<String>,
-    harness: String,
-    kind: Option<String>,
-    /// Recorded in hrafnar's audit log only: an attempt, not a turn.
-    audit: bool,
-    /// Recorded in the session log, `source = "session_log"`: a turn that
-    /// ran. Only such a run confirms a mention; an unknown source does not.
-    logged: bool,
-    /// The run is already open on the path above it.
-    cycle: bool,
-    /// The parent names the run but no row for it was written.
-    unrecorded: bool,
-    children: Vec<Run>,
+/// One session's listing.
+#[derive(Debug, Serialize)]
+struct Report {
+    session: String,
+    agents: Vec<Agent>,
 }
 
-/// A question for hrafnar's records.
-#[derive(Debug, Clone, Copy)]
-pub enum Ask<'a> {
-    Session(&'a str),
-    Run(&'a str),
-}
-
-/// hrafnar's answer.
-#[derive(Debug)]
-pub enum Found {
-    Record(Value),
-    Absent,
-    Unavailable,
-}
-
-/// The records, behind a trait so tests answer without a hrafnar.
-pub trait Records {
-    fn ask(&mut self, ask: Ask) -> Result<Found>;
-    /// Whether the records can be asked at all.
-    fn available(&self) -> bool;
-}
-
-/// The installed `hrafnar`.
-#[derive(Default)]
-struct Hrafnar {
-    missing: bool,
-}
-
-impl Records for Hrafnar {
-    fn available(&self) -> bool {
-        !self.missing
+/// Every session's listing, oldest first by its earliest start; a session
+/// with no start sorts last, in the order given.
+fn list(projects: &Path, query: &Query, records: &mut dyn Records) -> Result<Vec<Report>> {
+    let mut reports = Vec::new();
+    for session in &query.sessions {
+        reports.push(Report {
+            session: session.clone(),
+            agents: collect(projects, session, &query.items, records)?,
+        });
     }
+    reports.sort_by_cached_key(|r| {
+        let start = r.agents.iter().filter_map(Agent::earliest).min();
+        (start.is_none(), start)
+    });
+    Ok(reports)
+}
 
-    fn ask(&mut self, ask: Ask) -> Result<Found> {
-        if self.missing {
-            return Ok(Found::Unavailable);
-        }
-        let (args, absent, key, id) = match ask {
-            Ask::Session(id) => (
-                vec![
-                    "sessions".to_string(),
-                    "--json".to_string(),
-                    "--".to_string(),
-                    id.to_string(),
-                ],
-                format!("Error: no record of session {id} on this host"),
-                "session_id",
-                id,
-            ),
-            Ask::Run(id) => (
-                vec![
-                    "sessions".to_string(),
-                    "--json".to_string(),
-                    format!("--run={id}"),
-                ],
-                format!("Error: no recorded run {id}"),
-                "run_id",
-                id,
-            ),
+impl Agent {
+    /// The earliest time known of it: its transcript's start, else its
+    /// record's earliest launch start, else its earliest completion, all
+    /// RFC 3339 in UTC.
+    fn earliest(&self) -> Option<String> {
+        let outcomes = || {
+            self.record
+                .iter()
+                .flatten()
+                .filter_map(|r| r.outcome.as_ref())
         };
-        let out = match Command::new("hrafnar").args(&args).output() {
-            Ok(out) => out,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                self.missing = true;
-                eprintln!("transcripts: hrafnar not found; runs come from transcript text only");
-                return Ok(Found::Unavailable);
-            }
-            Err(e) => return Err(e).context("running hrafnar"),
-        };
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        if out.status.success() {
-            // hrafnar warns of records it skipped and still answers; the
-            // answer may be partial, so the warning stays visible.
-            for line in stderr.lines() {
-                eprintln!("{line}");
-            }
-            let v: Value = serde_json::from_slice(&out.stdout)
-                .with_context(|| format!("parsing hrafnar's record of {id}"))?;
-            // A bare ID that names only a run answers with the run.
-            if v.get(key).and_then(Value::as_str) != Some(id) {
-                bail!("hrafnar answered {id} with a record whose `{key}` is not {id}");
-            }
-            return Ok(Found::Record(v));
-        }
-        let lines: Vec<&str> = stderr.lines().collect();
-        if out.status.code() == Some(1)
-            && let Some(at) = lines.iter().position(|l| *l == absent)
-        {
-            // Warnings hrafnar printed before the diagnostic stay visible.
-            for line in &lines[..at] {
-                eprintln!("{line}");
-            }
-            return Ok(Found::Absent);
-        }
-        bail!("hrafnar sessions {id}: {}", stderr.trim());
+        self.start
+            .clone()
+            .or_else(|| {
+                outcomes()
+                    .filter_map(|o| o.launch_started_epoch)
+                    .min()
+                    .map(iso_utc)
+            })
+            .or_else(|| outcomes().filter_map(|o| o.completed.clone()).min())
     }
 }
 
-pub fn run(query: &Query) -> Result<()> {
-    let agents = collect(
-        &claude_dir()?.join("projects"),
-        query,
-        &mut Hrafnar::default(),
-    )?;
-    if query.grep.is_none() {
-        for agent in &agents {
-            print_agent(agent);
-        }
-    }
-    Ok(())
-}
-
-/// The main session and its subagents under `projects`, scanned, their runs
-/// weighed against hrafnar's records, sorted by start; with a grep, hits are
-/// printed during the scan.
-fn collect(projects: &Path, query: &Query, records: &mut dyn Records) -> Result<Vec<Agent>> {
-    check_session_id(&query.session)?;
-    // A grep reads local transcripts only; it never needs, or waits on, the
-    // records.
-    let mut walk = Walk {
-        records,
-        cache: HashMap::new(),
+/// The main session and its subagents under `projects`, read, their runs
+/// weighed against hrafnar's records, sorted by start.
+fn collect(
+    projects: &Path,
+    session: &str,
+    items: &[String],
+    records: &mut dyn Records,
+) -> Result<Vec<Agent>> {
+    check_session_id(session)?;
+    let mut walk = Walk::new(records);
+    let located = locate(projects, session)?;
+    let mut agents = match located.as_ref().and_then(|l| l.subagents.as_ref()) {
+        Some(dir) => subagents(dir, items)?,
+        None => Vec::new(),
     };
-    let located = locate(projects, &query.session)?;
-    let mut agents = Vec::new();
-    if let Some(dir) = located.as_ref().and_then(|l| l.subagents.as_ref()) {
-        agents = subagents(dir, query)?;
-    }
     // An item filter that selects nothing fails before hrafnar is asked.
-    if !query.items.is_empty() && agents.is_empty() {
-        bail!("no subagent of session {} matches", query.session);
+    if !items.is_empty() && agents.is_empty() {
+        bail!("no subagent of session {session} matches");
     }
     for agent in &mut agents {
-        scan(agent, query.grep.as_deref())?;
+        agent.read()?;
     }
-    let record = match query.grep {
-        Some(_) => None,
-        None => walk.session(&query.session)?,
+    let root = walk.session_record(session)?;
+    let record = match &root {
+        Some(v) => Some(walk.tree(session, v)?),
+        None => None,
     };
-    // A session hrafnar launched on another harness has no Claude transcripts;
-    // its record alone is the answer.
-    let found = match (located, &record) {
-        (Some(found), _) => found,
-        (None, Some(_)) => Located {
-            main: None,
-            subagents: None,
-        },
-        (None, None) => bail!("no session {} under {}", query.session, projects.display()),
+    // A session hrafnar launched has its transcript where hrafnar says, and
+    // one on another harness has none read here: its record is the answer.
+    let local = located.and_then(|l| l.main);
+    let main_path = match (local, &root) {
+        (Some(path), _) => Some(path),
+        (None, Some(v)) => {
+            let harness = opt_field(v, "harness")?.unwrap_or_default();
+            recorded_transcript(v, &harness).ok()
+        }
+        (None, None) if !agents.is_empty() => None,
+        (None, None) => bail!("no session {session} under {}", projects.display()),
     };
-    let mut main = Agent {
-        handle: "main".to_string(),
-        is_main: true,
-        transcript: found.main.clone().unwrap_or_default(),
-        description: format!("session {}", query.session),
-        model: None,
-        finished: false,
-        start: None,
-        end: None,
-        unreadable: 0,
-        sessions: Vec::new(),
-        evidence: Vec::new(),
-        record: None,
-        gaps: 0,
-    };
+    let mut main = Agent::new("main".to_string(), main_path, format!("session {session}"));
+    main.is_main = true;
     // The main session carries no launch description, so an item filter never
     // selects it, and its transcript is not read.
-    let with_main = query.items.is_empty();
-    if with_main && found.main.is_some() {
-        scan(&mut main, query.grep.as_deref())?;
+    let with_main = items.is_empty();
+    if with_main {
+        main.read()?;
     }
-    main.sessions
-        .retain(|s| !agents.iter().any(|a| a.sessions.contains(s)));
     let tree = record.as_deref().unwrap_or(&[]);
-    // The record already shows what the main transcript mentions of it.
-    main.sessions
-        .retain(|(harness, id)| recorded_at(tree, harness, id).is_empty());
+    // What a subagent names, and what the record already shows, the main
+    // transcript does not repeat.
+    main.mentions.retain(|m| {
+        !agents.iter().any(|a| a.names(&m.harness, &m.session))
+            && recorded_at(tree, &m.harness, &m.session).is_empty()
+    });
     let gaps = unrecorded(tree);
-    if query.grep.is_none() {
-        for agent in agents.iter_mut().chain(std::iter::once(&mut main)) {
-            agent.gaps = gaps;
-            for (harness, id) in &agent.sessions {
-                let at = recorded_at(tree, harness, id);
-                let evidence = if !at.is_empty() {
-                    Evidence::Recorded(at)
-                } else {
-                    match walk.session(id)? {
-                        Some(history) => Evidence::Unconfirmed(history),
-                        None if walk.records.available() => Evidence::NoRecord,
-                        None => Evidence::Unavailable,
-                    }
-                };
-                agent.evidence.push(evidence);
-            }
-        }
+    for agent in agents.iter_mut().chain(std::iter::once(&mut main)) {
+        agent.gaps = gaps;
+        weigh(agent, tree, &mut walk)?;
     }
     main.record = record;
-    // A root hrafnar knows is shown even with nothing nested, so the answer
-    // says so rather than that the session is unknown.
-    let shown = main.record.is_some()
-        || !main.sessions.is_empty()
-        || (query.grep.is_some() && found.main.is_some());
-    if with_main && shown {
+    // The session itself is shown whenever there is something to say of it:
+    // a transcript to summarize, or a record, even with nothing nested.
+    if with_main && (main.record.is_some() || main.transcript.is_some()) {
         agents.push(main);
-    }
-    if agents.is_empty() {
-        if query.items.is_empty() {
-            bail!(
-                "session {} has no subagents and ran no hrafnar session",
-                query.session
-            );
-        }
-        bail!("no subagent of session {} matches", query.session);
     }
     agents.sort_by(|a, b| a.start.cmp(&b.start));
     Ok(agents)
 }
 
-/// Every subagent in `dir` with a meta file, narrowed to `query.items`.
-fn subagents(dir: &Path, query: &Query) -> Result<Vec<Agent>> {
+/// Each mention's evidence, against the root's recorded `tree`.
+fn weigh(agent: &mut Agent, tree: &[Run], walk: &mut Walk) -> Result<()> {
+    for m in &mut agent.mentions {
+        let edges = recorded_at(tree, &m.harness, &m.session);
+        m.evidence = if !edges.is_empty() {
+            Evidence::Recorded { edges }
+        } else {
+            match walk.session(&m.session)? {
+                Some(history) => Evidence::Unconfirmed { history },
+                None if walk.records.available() => Evidence::NoRecord,
+                None => Evidence::Unavailable,
+            }
+        };
+    }
+    Ok(())
+}
+
+/// Every subagent in `dir` with a meta file, narrowed to `items`.
+fn subagents(dir: &Path, items: &[String]) -> Result<Vec<Agent>> {
     let mut agents = Vec::new();
     for (handle, transcript) in transcripts_in(dir)? {
         let Some((description, model, finished)) = read_meta(dir, &handle)? else {
             continue;
         };
-        if !query.items.is_empty() && !names_an_item(&description, &query.items) {
+        if !items.is_empty() && !names_an_item(&description, items) {
             continue;
         }
-        agents.push(Agent {
-            handle,
-            is_main: false,
-            transcript,
-            description,
-            model,
-            finished,
-            start: None,
-            end: None,
-            unreadable: 0,
-            sessions: Vec::new(),
-            evidence: Vec::new(),
-            record: None,
-            gaps: 0,
-        });
+        let mut agent = Agent::new(handle, Some(transcript), description);
+        agent.model = model;
+        agent.finished = Some(finished);
+        agents.push(agent);
     }
     Ok(agents)
 }
 
-/// The walk through hrafnar's records. Each run is asked for once; a run with
-/// several parents is shown under each, and only a run already open on the
-/// path from the root is cut short, as a cycle.
-struct Walk<'a> {
-    records: &'a mut dyn Records,
-    cache: HashMap<String, Option<Value>>,
+/// One `--grep` hit.
+#[derive(Debug, Serialize)]
+struct Hit {
+    /// `main`, a subagent's handle, or `hrafnar <harness> <session>`.
+    source: String,
+    transcript: PathBuf,
+    entry: usize,
+    timestamp: String,
+    kind: Kind,
+    snippet: String,
 }
 
-impl Walk<'_> {
-    /// A session's record as a tree: one node per invocation of the session,
-    /// each holding the runs it started. None when hrafnar has no record or
-    /// cannot be asked.
-    fn session(&mut self, id: &str) -> Result<Option<Vec<Run>>> {
-        let v = match self.records.ask(Ask::Session(id))? {
-            Found::Record(v) => v,
-            Found::Absent | Found::Unavailable => return Ok(None),
-        };
-        let harness = str_field(&v, "harness", "session record")?;
-        let Some(invocations) = v.get("invocations").and_then(Value::as_array) else {
-            bail!("hrafnar's record of session {id} has no `invocations`");
-        };
-        let mut out = Vec::new();
-        for inv in invocations {
-            let run_id = str_field(inv, "run_id", "invocation")?;
-            let mut path = vec![run_id.clone()];
-            let children = self.children(inv, &mut path)?;
-            let source = opt_field(inv, "source")?;
-            out.push(Run {
-                run_id,
-                session: Some(id.to_string()),
-                harness: harness.clone(),
-                kind: opt_field(inv, "kind")?,
-                audit: source.as_deref() == Some("audit"),
-                logged: source.as_deref() == Some("session_log"),
-                cycle: false,
-                unrecorded: false,
-                children,
-            });
-        }
-        Ok(Some(out))
-    }
+/// Where a `--grep` looked, or could not.
+#[derive(Debug, Serialize)]
+struct Coverage {
+    source: String,
+    searched: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+    /// Lines of a searched transcript that were not JSON, so not searched.
+    #[serde(skip_serializing_if = "is_zero")]
+    unreadable: usize,
+}
 
-    /// The `children` of an invocation or a run record, expanded. `path` holds
-    /// the runs open from the root down to this one.
-    fn children(&mut self, record: &Value, path: &mut Vec<String>) -> Result<Vec<Run>> {
-        let Some(list) = record.get("children").and_then(Value::as_array) else {
-            bail!("hrafnar's record has no `children`");
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+#[derive(Debug, Serialize)]
+struct GrepReport {
+    session: String,
+    hits: Vec<Hit>,
+    coverage: Vec<Coverage>,
+}
+
+impl GrepReport {
+    /// Search one transcript; one that cannot be read is listed as not
+    /// searched, so the rest of the report still stands.
+    fn search(&mut self, source: &str, path: &Path, pattern: &str) {
+        let t = match claude::read(path) {
+            Ok(t) => t,
+            Err(e) => return self.skipped(source.to_string(), format!("{e:#}")),
         };
-        let mut out = Vec::new();
-        for child in list {
-            let run_id = str_field(child, "run_id", "child record")?;
-            let session = match child.get("session") {
-                Some(Value::String(s)) => Some(s.clone()),
-                Some(Value::Null) => None,
-                _ => bail!("hrafnar's child record {run_id} has no `session`"),
-            };
-            let source = opt_field(child, "source")?;
-            let mut run = Run {
-                harness: str_field(child, "harness", "child record")?,
-                kind: opt_field(child, "kind")?,
-                audit: source.as_deref() == Some("audit"),
-                logged: source.as_deref() == Some("session_log"),
-                cycle: path.contains(&run_id),
-                unrecorded: false,
-                children: Vec::new(),
-                run_id,
-                session,
-            };
-            if !run.cycle {
-                match self.run(&run.run_id)? {
-                    Some(v) => {
-                        path.push(run.run_id.clone());
-                        run.children = self.children(&v, path)?;
-                        path.pop();
-                    }
-                    None => run.unrecorded = true,
-                }
+        for e in &t.entries {
+            let texts = e.searchable();
+            for snippet in texts.iter().flat_map(|t| snippets(t, pattern)) {
+                self.hits.push(Hit {
+                    source: source.to_string(),
+                    transcript: path.to_path_buf(),
+                    entry: e.n,
+                    timestamp: e.timestamp.clone(),
+                    kind: e.kind,
+                    snippet,
+                });
             }
-            out.push(run);
         }
-        Ok(out)
+        self.coverage.push(Coverage {
+            source: source.to_string(),
+            searched: true,
+            reason: None,
+            unreadable: t.unreadable,
+        });
     }
 
-    fn run(&mut self, id: &str) -> Result<Option<Value>> {
-        if let Some(v) = self.cache.get(id) {
-            return Ok(v.clone());
+    fn skipped(&mut self, source: String, reason: String) {
+        self.coverage.push(Coverage {
+            source,
+            searched: false,
+            reason: Some(reason),
+            unreadable: 0,
+        });
+    }
+}
+
+/// Search a session's local transcripts, and with `tree` every session its
+/// record confirms.
+fn grep(
+    projects: &Path,
+    session: &str,
+    query: &Query,
+    pattern: &str,
+    tree: bool,
+    records: &mut dyn Records,
+) -> Result<GrepReport> {
+    check_session_id(session)?;
+    let mut report = GrepReport {
+        session: session.to_string(),
+        hits: Vec::new(),
+        coverage: Vec::new(),
+    };
+    let located = locate(projects, session)?;
+    if let Some(dir) = located.as_ref().and_then(|l| l.subagents.as_ref()) {
+        let agents = subagents(dir, &query.items)?;
+        if !query.items.is_empty() && agents.is_empty() {
+            bail!("no subagent of session {session} matches");
         }
-        let v = match self.records.ask(Ask::Run(id))? {
-            Found::Record(v) => Some(v),
-            Found::Absent | Found::Unavailable => None,
-        };
-        self.cache.insert(id.to_string(), v.clone());
-        Ok(v)
-    }
-}
-
-fn str_field(v: &Value, key: &str, what: &str) -> Result<String> {
-    v.get(key)
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .with_context(|| format!("hrafnar's {what} has no `{key}`"))
-}
-
-/// A field hrafnar publishes as a string or null.
-fn opt_field(v: &Value, key: &str) -> Result<Option<String>> {
-    match v.get(key) {
-        Some(Value::String(s)) => Ok(Some(s.clone())),
-        Some(Value::Null) | None => Ok(None),
-        Some(other) => bail!("hrafnar's `{key}` is {other}, not a string"),
-    }
-}
-
-/// How many runs of `tree` hrafnar names but could not expand.
-fn unrecorded(tree: &[Run]) -> usize {
-    tree.iter()
-        .map(|r| usize::from(r.unrecorded) + unrecorded(&r.children))
-        .sum()
-}
-
-/// Every run below the root's invocations that ran in session `id` on
-/// `harness` and is in the session log, as (run, the run that started it). An
-/// audit-only attempt names a session it only asked for, and a run of unknown
-/// source proves no more, so neither confirms anything.
-fn recorded_at(tree: &[Run], harness: &str, id: &str) -> Vec<(String, String)> {
-    fn walk(runs: &[Run], parent: &str, harness: &str, id: &str, out: &mut Vec<(String, String)>) {
-        for r in runs {
-            if r.session.as_deref() == Some(id) && r.harness == harness && r.logged {
-                out.push((r.run_id.clone(), parent.to_string()));
+        for agent in &agents {
+            if let Some(path) = &agent.transcript {
+                report.search(&agent.handle, path, pattern);
             }
-            walk(&r.children, &r.run_id, harness, id, out);
+        }
+    } else if !query.items.is_empty() {
+        bail!("no subagent of session {session} matches");
+    }
+    // The main session carries no launch description, so an item filter
+    // never selects it.
+    let main = located.as_ref().and_then(|l| l.main.as_ref());
+    if let Some(path) = main.filter(|_| query.items.is_empty()) {
+        report.search("main", path, pattern);
+    }
+    if tree {
+        let here = Here {
+            any: located.is_some(),
+            main: main.is_some(),
+        };
+        grep_tree(&mut report, session, here, pattern, records)?;
+    } else if located.is_none() {
+        bail!("no session {session} under {}", projects.display());
+    }
+    Ok(report)
+}
+
+/// What of the root is under the Claude projects folder.
+#[derive(Clone, Copy)]
+struct Here {
+    /// Its transcript or its subagents.
+    any: bool,
+    /// Its own transcript.
+    main: bool,
+}
+
+/// The `--tree` part of a grep: the root's record, and every session it
+/// confirms, each searched once or listed with why not.
+fn grep_tree(
+    report: &mut GrepReport,
+    session: &str,
+    here: Here,
+    pattern: &str,
+    records: &mut dyn Records,
+) -> Result<()> {
+    let mut walk = Walk::new(records);
+    let Some(root) = walk.session_record(session)? else {
+        if !here.any {
+            bail!("no session {session} here or in hrafnar's records");
+        }
+        if !here.main {
+            let why = if walk.records.available() {
+                "hrafnar has no record locating one"
+            } else {
+                "hrafnar could not be asked for one"
+            };
+            report.skipped(
+                "main".to_string(),
+                format!("no transcript of the session itself is here, and {why}"),
+            );
+        }
+        let reason = if walk.records.available() {
+            "hrafnar has no record of this Claude Code session, and lists the runs launched \
+             from one only as text (hrafnar#55), so runs it started were not enumerated"
+        } else {
+            "hrafnar could not be asked, so runs this session started were not enumerated"
+        };
+        report.skipped(format!("hrafnar runs of {session}"), reason.to_string());
+        return Ok(());
+    };
+    // A root whose own transcript is not here is searched where its record
+    // says.
+    if !here.main {
+        search_recorded(report, session, &root, pattern)?;
+    }
+    let tree = walk.tree(session, &root)?;
+    let gaps = unrecorded(&tree);
+    if gaps > 0 {
+        report.skipped(
+            format!("hrafnar runs of {session}"),
+            format!("{gaps} run(s) of the record could not be expanded"),
+        );
+    }
+    // A descendant that resumed the root's own session is the root, already
+    // searched.
+    for child in sessions_below(&tree).into_iter().filter(|c| c != session) {
+        match walk.session_record(&child)? {
+            Some(v) => search_recorded(report, &child, &v, pattern)?,
+            None => report.skipped(
+                format!("hrafnar session {child}"),
+                "named by a recorded run, but hrafnar has no session record".to_string(),
+            ),
         }
     }
-    let mut out = Vec::new();
-    for inv in tree {
-        walk(&inv.children, &inv.run_id, harness, id, &mut out);
+    Ok(())
+}
+
+/// Search a hrafnar session through its record's transcript, when it is a
+/// Claude Code transcript hrafnar found.
+fn search_recorded(report: &mut GrepReport, id: &str, record: &Value, pattern: &str) -> Result<()> {
+    let harness = opt_field(record, "harness")?.unwrap_or_default();
+    let source = format!("hrafnar {harness} {id}");
+    match recorded_transcript(record, &harness) {
+        Ok(path) => report.search(&source, &path, pattern),
+        Err(reason) => report.skipped(source, reason),
     }
-    out
+    Ok(())
+}
+
+/// A hrafnar session's transcript, if it is one decoded here; else why not.
+fn recorded_transcript(record: &Value, harness: &str) -> std::result::Result<PathBuf, String> {
+    let t = record.get("transcript").filter(|t| !t.is_null());
+    let status = t.and_then(|t| t.get("status")).and_then(Value::as_str);
+    let path = t.and_then(|t| t.get("path")).and_then(Value::as_str);
+    match (status, path) {
+        (Some("found"), Some(path)) if harness == "claude" => Ok(PathBuf::from(path)),
+        (Some("found"), Some(path)) => Err(format!(
+            "{harness} transcript {path}: only Claude Code transcripts are decoded here; \
+             the format is the harness's own (hrafnar#56)"
+        )),
+        (Some(status), _) => Err(format!("hrafnar reports its transcript as {status}")),
+        (None, _) => Err("hrafnar does not locate this harness's transcript".to_string()),
+    }
+}
+
+/// A page of one transcript.
+#[derive(Debug, Serialize)]
+struct ShowPage {
+    transcript: PathBuf,
+    total: usize,
+    entries: Vec<Entry>,
+}
+
+fn read_page(
+    projects: &Path,
+    session: &str,
+    show: &Show,
+    records: &mut dyn Records,
+) -> Result<ShowPage> {
+    let path = show_path(projects, session, show.agent.as_deref(), records)?;
+    let t = claude::read(&path)?;
+    let total = t.entries.len();
+    let range = match show.page {
+        Page::From { from, limit } => {
+            let start = (from - 1).min(total);
+            start..start.saturating_add(limit).min(total)
+        }
+        Page::Tail(n) => total.saturating_sub(n)..total,
+    };
+    let mut entries = t.entries[range].to_vec();
+    if !show.full {
+        for e in &mut entries {
+            e.text = match e.kind {
+                Kind::User | Kind::Assistant => continue,
+                Kind::ToolCall => one_line(&call_argument(&e.text), CALL_BYTES),
+                Kind::Thinking | Kind::ToolResult => cut(&e.text, Some(RESULT_BYTES)),
+            };
+        }
+    }
+    Ok(ShowPage {
+        transcript: path,
+        total,
+        entries,
+    })
+}
+
+/// The transcript `--show` reads: a subagent's, the session's own, or one
+/// hrafnar's record locates.
+fn show_path(
+    projects: &Path,
+    session: &str,
+    agent: Option<&str>,
+    records: &mut dyn Records,
+) -> Result<PathBuf> {
+    check_session_id(session)?;
+    let located = locate(projects, session)?;
+    if let Some(handle) = agent {
+        let handle = handle.strip_prefix("agent-").unwrap_or(handle);
+        check_session_id(handle)?;
+        let Some(dir) = located.and_then(|l| l.subagents) else {
+            bail!("session {session} has no subagents here");
+        };
+        let path = dir.join(format!("agent-{handle}.jsonl"));
+        if !exists(&path, false)? {
+            bail!("session {session} has no subagent {handle}");
+        }
+        return Ok(path);
+    }
+    if let Some(path) = located.and_then(|l| l.main) {
+        return Ok(path);
+    }
+    let mut walk = Walk::new(records);
+    let Some(record) = walk.session_record(session)? else {
+        bail!(
+            "no session {session} under {} or in hrafnar's records",
+            projects.display()
+        );
+    };
+    let harness = opt_field(&record, "harness")?.unwrap_or_default();
+    recorded_transcript(&record, &harness)
+        .map_err(|reason| anyhow::anyhow!("hrafnar {harness} session {session}: {reason}"))
+}
+
+/// A tool call's main argument: the field that says what it does, else its
+/// whole input.
+fn call_argument(input: &str) -> String {
+    const KEYS: [&str; 9] = [
+        "command",
+        "file_path",
+        "pattern",
+        "path",
+        "url",
+        "query",
+        "skill",
+        "description",
+        "prompt",
+    ];
+    let Ok(v) = serde_json::from_str::<Value>(input) else {
+        return input.to_string();
+    };
+    KEYS.iter()
+        .find_map(|k| v.get(k).and_then(Value::as_str))
+        .map_or_else(|| input.to_string(), str::to_string)
+}
+
+fn one_line(text: &str, max: usize) -> String {
+    cut(&text.replace('\n', "\\n"), Some(max))
 }
 
 fn claude_dir() -> Result<PathBuf> {
@@ -626,6 +964,7 @@ fn transcripts_in(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
             out.push((handle.to_string(), path.clone()));
         }
     }
+    out.sort();
     Ok(out)
 }
 
@@ -663,135 +1002,19 @@ fn names_an_item(description: &str, items: &[String]) -> bool {
     })
 }
 
-/// Read the transcript once: its first and last timestamps, the hrafnar
-/// sessions it ran, and, with `grep`, every message hit, printed as it is met.
-fn scan(agent: &mut Agent, grep: Option<&str>) -> Result<()> {
-    let text = fs::read_to_string(&agent.transcript)
-        .with_context(|| format!("reading {}", agent.transcript.display()))?;
-    if grep.is_some() {
-        println!("{}  {}", agent.handle, agent.description);
+fn print_report(report: &Report, header: bool) {
+    if header {
+        println!("== session {}", report.session);
     }
-    for line in text.lines() {
-        let Ok(record) = serde_json::from_str::<Value>(line) else {
-            agent.unreadable += 1;
-            continue;
-        };
-        if let Some(ts) = record.get("timestamp").and_then(Value::as_str) {
-            if agent.start.is_none() {
-                agent.start = Some(ts.to_string());
-            }
-            agent.end = Some(ts.to_string());
-        }
-        // Only `message`: the harness repeats a tool's output in
-        // `toolUseResult`, which would double every hit.
-        let Some(message) = record.get("message") else {
-            continue;
-        };
-        let mut strings = Vec::new();
-        strings_in(message, &mut strings);
-        for s in &strings {
-            hrafnar_sessions(s, &mut agent.sessions);
-        }
-        // A record without a timestamp is the harness's own copy - an injected
-        // instruction file, or a repeat of a timestamped record - so grep
-        // skips it rather than print every hit twice.
-        if let (Some(pattern), Some(ts)) = (grep, record.get("timestamp").and_then(Value::as_str)) {
-            let role = message
-                .get("role")
-                .and_then(Value::as_str)
-                .unwrap_or("record");
-            for s in &strings {
-                for snippet in snippets(s, pattern) {
-                    println!("  {ts} {role}: {snippet}");
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn strings_in<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
-    match value {
-        Value::String(s) => out.push(s),
-        Value::Array(items) => items.iter().for_each(|v| strings_in(v, out)),
-        Value::Object(map) => map.values().for_each(|v| strings_in(v, out)),
-        _ => {}
+    for agent in &report.agents {
+        print_agent(agent, &report.session);
     }
 }
 
-/// Every `--- <harness> ---` line followed by `session: <ID>` in `text`, added
-/// to `out` once each. A line may carry the `N\t` prefix of a file read.
-fn hrafnar_sessions(text: &str, out: &mut Vec<(String, String)>) {
-    let lines: Vec<&str> = text.lines().map(strip_line_number).collect();
-    for pair in lines.windows(2) {
-        let Some(harness) = pair[0]
-            .strip_prefix("--- ")
-            .and_then(|l| l.strip_suffix(" ---"))
-        else {
-            continue;
-        };
-        let Some(id) = pair[1].strip_prefix("session: ").map(str::trim) else {
-            continue;
-        };
-        let plausible = id.starts_with(|c: char| c.is_ascii_alphanumeric())
-            && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-        let entry = (harness.to_string(), id.to_string());
-        if plausible && !out.contains(&entry) {
-            out.push(entry);
-        }
-    }
-}
-
-fn strip_line_number(line: &str) -> &str {
-    match line.split_once('\t') {
-        Some((n, rest)) if !n.is_empty() && n.trim().chars().all(|c| c.is_ascii_digit()) => rest,
-        _ => line,
-    }
-}
-
-/// Each hit of `pattern` in `text` with context either side, on one line, hits
-/// whose context overlaps reported once.
-fn snippets(text: &str, pattern: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    if pattern.is_empty() {
-        return out;
-    }
-    let mut from = 0;
-    while let Some(pos) = text[from..].find(pattern) {
-        let hit = from + pos;
-        let start = floor_boundary(text, hit.saturating_sub(GREP_CONTEXT));
-        let end = ceil_boundary(text, hit + pattern.len() + GREP_CONTEXT);
-        let lead = if start > 0 { "..." } else { "" };
-        let tail = if end < text.len() { "..." } else { "" };
-        out.push(format!(
-            "{lead}{}{tail}",
-            text[start..end].replace('\n', "\\n")
-        ));
-        from = end;
-    }
-    out
-}
-
-fn floor_boundary(text: &str, mut i: usize) -> usize {
-    while !text.is_char_boundary(i) {
-        i -= 1;
-    }
-    i
-}
-
-fn ceil_boundary(text: &str, i: usize) -> usize {
-    let mut i = i.min(text.len());
-    while !text.is_char_boundary(i) {
-        i += 1;
-    }
-    i
-}
-
-fn print_agent(agent: &Agent) {
+fn print_agent(agent: &Agent, session: &str) {
     println!("{}  {}", agent.handle, agent.description);
-    // The main session has no meta file, so no state or model to report.
-    if !agent.is_main {
-        let state = if agent.finished {
+    if let Some(finished) = agent.finished {
+        let state = if finished {
             "finished"
         } else {
             "running, or not yet recorded as finished"
@@ -802,13 +1025,21 @@ fn print_agent(agent: &Agent) {
             agent.model.as_deref().unwrap_or("not recorded")
         );
     }
-    println!(
-        "  time: {} .. {}",
-        agent.start.as_deref().unwrap_or("?"),
-        agent.end.as_deref().unwrap_or("?")
-    );
-    if !agent.transcript.as_os_str().is_empty() {
-        println!("  transcript: {}", agent.transcript.display());
+    if let Some(path) = &agent.transcript {
+        println!(
+            "  time: {} .. {} (last activity)",
+            agent.start.as_deref().unwrap_or("?"),
+            agent.last_activity.as_deref().unwrap_or("?")
+        );
+        println!("  transcript: {}", path.display());
+        print_excerpt("first prompt", agent.first_prompt.as_ref());
+        print_excerpt("last assistant text", agent.last_text.as_ref());
+        let agent_flag = if agent.is_main {
+            String::new()
+        } else {
+            format!(" --agent {}", agent.handle)
+        };
+        println!("  more: orchestrate transcripts {session} --show{agent_flag} --tail 20");
     }
     if agent.unreadable > 0 {
         println!("  unreadable lines: {}", agent.unreadable);
@@ -817,56 +1048,77 @@ fn print_agent(agent: &Agent) {
         println!("  recorded by hrafnar:");
         print_invocations(record, 4);
     }
-    for ((harness, id), evidence) in agent.sessions.iter().zip(&agent.evidence) {
-        println!("  {harness} session: {id}  (hrafnar sessions {id})");
-        match evidence {
-            Evidence::Recorded(at) => {
-                for (run, parent) in at {
-                    println!(
-                        "    named here; recorded in the main session's tree as run {run}, \
-                         started by run {parent}"
-                    );
-                }
-            }
-            Evidence::Unconfirmed(history) => {
-                println!("    named here only in text; no recorded edge confirms it");
-                println!("    its session history, invocation unknown:");
-                print_invocations(history, 6);
-            }
-            Evidence::NoRecord => {
-                println!("    named here only in text; hrafnar has no record of it");
-            }
-            Evidence::Unavailable => {
-                println!("    named here only in text; hrafnar could not be asked");
-            }
-        }
-        if agent.gaps > 0 && !matches!(evidence, Evidence::Recorded(_)) {
-            println!(
-                "    no matching edge in the records available: {} run(s) of the main \
-                 session's record could not be expanded and may hold one",
-                agent.gaps
-            );
-        }
+    for m in &agent.mentions {
+        print_mention(m, agent.gaps);
     }
     println!();
 }
 
-/// A session's invocations, each with the runs it started; an invocation that
-/// started none is left out.
+fn print_excerpt(label: &str, excerpt: Option<&Excerpt>) {
+    if let Some(e) = excerpt {
+        println!(
+            "  {label} (entry {}, {}): {}",
+            e.entry,
+            e.timestamp,
+            e.text.replace('\n', "\\n")
+        );
+    }
+}
+
+fn print_mention(m: &Mention, gaps: usize) {
+    let id = &m.session;
+    println!("  {} session: {id}  (hrafnar sessions {id})", m.harness);
+    match &m.evidence {
+        Evidence::Recorded { edges } => {
+            for (run, parent) in edges {
+                println!(
+                    "    named here; recorded in the main session's tree as run {run}, \
+                     started by run {parent}"
+                );
+            }
+        }
+        Evidence::Unconfirmed { history } => {
+            println!("    named here only in text; no recorded edge confirms it");
+            println!("    its session history, invocation unknown:");
+            print_invocations(history, 6);
+        }
+        Evidence::NoRecord => {
+            println!("    named here only in text; hrafnar has no record of it");
+        }
+        Evidence::Unavailable => {
+            println!("    named here only in text; hrafnar could not be asked");
+        }
+    }
+    if gaps > 0 && !matches!(m.evidence, Evidence::Recorded { .. }) {
+        println!(
+            "    no matching edge in the records available: {gaps} run(s) of the main \
+             session's record could not be expanded and may hold one"
+        );
+    }
+}
+
+/// A session's invocations, each with its outcome and the runs it started;
+/// an invocation with neither is left out.
 fn print_invocations(invocations: &[Run], indent: usize) {
     let pad = " ".repeat(indent);
-    let mut any = false;
-    for inv in invocations.iter().filter(|i| !i.children.is_empty()) {
-        any = true;
+    let mut nested = false;
+    for inv in invocations
+        .iter()
+        .filter(|i| !i.children.is_empty() || i.outcome.is_some())
+    {
+        nested |= !inv.children.is_empty();
         println!(
             "{pad}invocation {}  {}{}",
             inv.run_id,
             inv.kind.as_deref().unwrap_or("kind unknown"),
             if inv.audit { "  audit log only" } else { "" }
         );
+        if let Some(o) = &inv.outcome {
+            print_outcome(o, &pad);
+        }
         print_runs(&inv.children, indent + 2);
     }
-    if !any {
+    if !nested {
         println!("{pad}(no nested runs)");
     }
 }
@@ -896,381 +1148,119 @@ fn print_runs(runs: &[Run], indent: usize) {
             notes.join(", "),
             r.run_id
         );
+        if let Some(o) = &r.outcome {
+            print_outcome(o, &pad);
+        }
         print_runs(&r.children, indent + 2);
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_session_items_and_grep() {
-        let q = parse(&["abc", "BUG-1", "--grep", "L3", "BUG-2"]).expect("parses");
-        assert_eq!(
-            q,
-            Query {
-                session: "abc".into(),
-                items: vec!["BUG-1".into(), "BUG-2".into()],
-                grep: Some("L3".into()),
-            }
-        );
+fn print_outcome(o: &records::Outcome, pad: &str) {
+    let launched = o
+        .launch_started_epoch
+        .map_or_else(|| "?".to_string(), iso_utc);
+    let exit = o
+        .exit_code
+        .map_or_else(|| "not recorded".to_string(), |c| c.to_string());
+    println!(
+        "{pad}  launch started {launched}, completed {}, exit {exit}",
+        o.completed.as_deref().unwrap_or("?")
+    );
+    if let Some(error) = &o.error {
+        println!("{pad}  error: {}", one_line(error, ANSWER_BYTES));
     }
-
-    #[test]
-    fn refuses_a_missing_session_and_a_dangling_grep() {
-        parse(&[]).expect_err("no session");
-        parse(&["abc", "--grep"]).expect_err("no pattern");
-        parse(&["abc", "--bogus"]).expect_err("unknown option");
-    }
-
-    #[test]
-    fn an_item_matches_a_word_or_a_merged_part() {
-        let items = vec!["FMT-016".to_string()];
-        assert!(names_an_item("Scout FMT-016+FMT-017 inventory", &items));
-        assert!(names_an_item("Implement FMT-016 under spar", &items));
-        assert!(!names_an_item("Implement FMT-0161 under spar", &items));
-    }
-
-    #[test]
-    fn finds_each_hrafnar_session_once() {
-        let mut out = Vec::new();
-        let run = "harness: codex\n--- codex ---\nsession: 01a2-ff\nexit: 0\n";
-        hrafnar_sessions(run, &mut out);
-        hrafnar_sessions("6\t--- codex ---\n7\tsession: 01a2-ff\n", &mut out);
-        hrafnar_sessions(
-            "a `--- <harness> ---` header, then `session: <ID>`",
-            &mut out,
-        );
-        hrafnar_sessions("--- claude ---\nsession: <ID>\n", &mut out);
-        assert_eq!(out, vec![("codex".to_string(), "01a2-ff".to_string())]);
-    }
-
-    /// A fresh `projects` directory under the target dir, one per test.
-    fn fixture(name: &str) -> PathBuf {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target/test-fixtures/transcripts")
-            .join(name);
-        if dir.exists() {
-            fs::remove_dir_all(&dir).expect("clearing fixture");
-        }
-        fs::create_dir_all(dir.join("proj")).expect("creating fixture");
-        dir
-    }
-
-    /// One JSONL record whose message text is `text`.
-    fn record(ts: &str, text: &str) -> String {
-        let r = serde_json::json!({
-            "timestamp": ts,
-            "message": {"role": "user", "content": [{"type": "text", "text": text}]},
-        });
-        format!("{r}\n")
-    }
-
-    fn write(path: &Path, text: &str) {
-        fs::create_dir_all(path.parent().expect("has parent")).expect("mkdir");
-        fs::write(path, text).expect("write");
-    }
-
-    fn query(session: &str, items: &[&str]) -> Query {
-        Query {
-            session: session.into(),
-            items: items.iter().map(ToString::to_string).collect(),
-            grep: None,
-        }
-    }
-
-    fn sessions(agent: &Agent) -> Vec<&str> {
-        agent.sessions.iter().map(|(_, id)| id.as_str()).collect()
-    }
-
-    /// Records held in memory: session and run objects by ID.
-    #[derive(Default)]
-    struct Fake {
-        sessions: Vec<(String, Value)>,
-        runs: Vec<(String, Value)>,
-    }
-
-    impl Records for Fake {
-        fn available(&self) -> bool {
-            true
-        }
-
-        fn ask(&mut self, ask: Ask) -> Result<Found> {
-            let (list, id) = match ask {
-                Ask::Session(id) => (&self.sessions, id),
-                Ask::Run(id) => (&self.runs, id),
-            };
-            Ok(list
-                .iter()
-                .find(|(k, _)| k == id)
-                .map_or(Found::Absent, |(_, v)| Found::Record(v.clone())))
-        }
-    }
-
-    fn child(run: &str, session: Option<&str>) -> Value {
-        serde_json::json!({
-            "run_id": run, "session": session, "harness": "codex",
-            "kind": "run", "source": "session_log",
-        })
-    }
-
-    impl Fake {
-        fn session(mut self, id: &str, children: Vec<Value>) -> Self {
-            let v = serde_json::json!({
-                "session_id": id,
-                "harness": "claude",
-                "invocations": [{
-                    "run_id": format!("{id}-inv"), "kind": "run",
-                    "source": "session_log", "children": Value::Array(children),
-                }],
-            });
-            self.sessions.push((id.to_string(), v));
-            self
-        }
-
-        fn run(mut self, id: &str, children: Vec<Value>) -> Self {
-            let v = serde_json::json!({"run_id": id, "children": Value::Array(children)});
-            self.runs.push((id.to_string(), v));
-            self
-        }
-    }
-
-    fn none() -> Fake {
-        Fake::default()
-    }
-
-    /// A recorded root shows its tree run by run, nested runs included; a
-    /// subagent naming a recorded session gets a reference to where the
-    /// record puts it, and the main transcript does not repeat it.
-    #[test]
-    fn a_recorded_root_walks_its_runs() {
-        let projects = fixture("recorded");
-        let sub = projects.join("proj/s1/subagents");
-        write(
-            &sub.join("agent-a1.jsonl"),
-            &record("t2", "--- codex ---\nsession: c1\n"),
-        );
-        write(
-            &sub.join("agent-a1.meta.json"),
-            r#"{"description": "Fix BUG-1"}"#,
-        );
-        write(
-            &projects.join("proj/s1.jsonl"),
-            &record("t1", "--- codex ---\nsession: c2\n"),
-        );
-        let mut fake = none()
-            .session("s1", vec![child("r1", Some("c1"))])
-            .run("r1", vec![child("r2", Some("c2")), child("r3", None)])
-            .run("r2", vec![child("r1", Some("c1"))])
-            .run("r3", vec![]);
-        let agents = collect(&projects, &query("s1", &[]), &mut fake).expect("collects");
-        let main = agents.iter().find(|a| a.is_main).expect("main shown");
-        assert!(
-            main.sessions.is_empty(),
-            "c2 is in the record: {:?}",
-            main.sessions
-        );
-        let tree = main.record.as_ref().expect("record");
-        assert_eq!(tree.len(), 1, "one invocation");
-        assert_eq!(tree[0].run_id, "s1-inv");
-        let top = &tree[0].children;
-        assert_eq!(top[0].session.as_deref(), Some("c1"));
-        let nested = &top[0].children;
-        assert_eq!(nested[0].session.as_deref(), Some("c2"));
-        assert!(nested[0].children[0].cycle, "the cycle back to r1 stops");
-        assert_eq!(nested[1].session, None, "a run without a session is kept");
-        let a1 = agents.iter().find(|a| !a.is_main).expect("agent");
-        assert_eq!(
-            a1.evidence,
-            vec![Evidence::Recorded(vec![
-                ("r1".into(), "s1-inv".into()),
-                ("r1".into(), "r2".into()),
-            ])],
-            "every recorded edge into c1, each with its exact parent run"
-        );
-    }
-
-    /// A session named only in text is weighed: hrafnar knowing it shows its
-    /// history as unconfirmed, hrafnar not knowing it says so.
-    #[test]
-    fn a_text_mention_carries_its_evidence() {
-        let projects = fixture("evidence");
-        write(
-            &projects.join("proj/s1.jsonl"),
-            &record(
-                "t1",
-                "--- claude ---\nsession: known\n--- codex ---\nsession: forged\n",
-            ),
-        );
-        let mut fake = none()
-            .session("known", vec![child("k1", Some("kc"))])
-            .run("k1", vec![]);
-        let agents = collect(&projects, &query("s1", &[]), &mut fake).expect("collects");
-        assert_eq!(agents.len(), 1);
-        let ev = &agents[0].evidence;
-        let Evidence::Unconfirmed(history) = &ev[0] else {
-            panic!("{ev:?}");
+    if let Some(response) = &o.response {
+        let label = if o.captured == Some(false) {
+            "interim note, no final answer"
+        } else {
+            "response"
         };
-        assert_eq!(history[0].children[0].session.as_deref(), Some("kc"));
-        assert_eq!(ev[1], Evidence::NoRecord);
-    }
-
-    /// A mention confirms a recorded run only when the harness matches and
-    /// the run actually ran; an audit-only attempt or a forged harness leaves
-    /// it unconfirmed. A null `kind`, which hrafnar publishes, is accepted.
-    #[test]
-    fn only_a_matching_run_confirms_a_mention() {
-        let projects = fixture("confirm");
-        let sub = projects.join("proj/s1/subagents");
-        write(
-            &sub.join("agent-a1.jsonl"),
-            &record(
-                "t2",
-                "--- claude ---\nsession: c1\n--- codex ---\nsession: c2\n",
-            ),
-        );
-        write(&sub.join("agent-a1.meta.json"), r#"{"description": "x"}"#);
-        let mut audit = child("r2", Some("c2"));
-        audit["source"] = "audit".into();
-        audit["kind"] = Value::Null;
-        let mut fake = none()
-            .session("s1", vec![child("r1", Some("c1")), audit])
-            .run("r1", vec![]);
-        let agents = collect(&projects, &query("s1", &[]), &mut fake).expect("collects");
-        let a1 = agents.iter().find(|a| !a.is_main).expect("agent");
-        assert_eq!(
-            a1.evidence,
-            vec![Evidence::NoRecord, Evidence::NoRecord],
-            "c1 is codex, not claude; c2 was only attempted"
-        );
-        assert_eq!(
-            a1.gaps, 1,
-            "the attempt has no run row, so the verdict is qualified"
-        );
-        let main = agents.iter().find(|a| a.is_main).expect("main");
-        let audit = &main.record.as_ref().expect("record")[0].children[1];
-        assert!(audit.audit && audit.unrecorded && audit.kind.is_none());
-    }
-
-    /// A grep reads local transcripts only, and with an item filter not the
-    /// main transcript.
-    #[test]
-    fn grep_never_asks_hrafnar() {
-        struct Refuse;
-        impl Records for Refuse {
-            fn available(&self) -> bool {
-                true
-            }
-            fn ask(&mut self, _: Ask) -> Result<Found> {
-                bail!("asked")
-            }
-        }
-        let projects = fixture("grep");
-        write(
-            &projects.join("proj/s1.jsonl"),
-            &record("t1", "--- codex ---\nsession: c1\n"),
-        );
-        let mut q = query("s1", &[]);
-        q.grep = Some("codex".into());
-        collect(&projects, &q, &mut Refuse).expect("no lookup");
-    }
-
-    /// A session hrafnar launched on another harness has no Claude files; its
-    /// record is enough.
-    #[test]
-    fn a_recorded_root_needs_no_claude_files() {
-        let projects = fixture("record-only");
-        let mut fake = none()
-            .session("cx", vec![child("r1", Some("c1"))])
-            .run("r1", vec![]);
-        let agents = collect(&projects, &query("cx", &[]), &mut fake).expect("collects");
-        assert_eq!(agents.len(), 1);
-        assert!(agents[0].record.as_ref().is_some_and(|r| r.len() == 1));
-        collect(&projects, &query("-x", &[]), &mut none()).expect_err("reads as an option");
-        // No Claude projects folder at all is absence, not an error.
-        let gone = projects.join("no-such-dir");
-        let mut fake = none().session("cx", vec![]);
-        let agents = collect(&gone, &query("cx", &[]), &mut fake).expect("record alone");
-        assert_eq!(
-            agents.len(),
-            1,
-            "a known root with nothing nested is still shown"
-        );
-    }
-
-    #[test]
-    fn a_session_without_subagents_lists_its_own_hrafnar_runs() {
-        let projects = fixture("main-only");
-        write(
-            &projects.join("proj/s1.jsonl"),
-            &record("t1", "--- codex ---\nsession: nested-1\n"),
-        );
-        let agents = collect(&projects, &query("s1", &[]), &mut none()).expect("collects");
-        assert_eq!(agents.len(), 1);
-        assert!(agents[0].is_main);
-        assert_eq!(sessions(&agents[0]), vec!["nested-1"]);
-    }
-
-    #[test]
-    fn a_session_with_neither_fails_clearly() {
-        let projects = fixture("neither");
-        write(
-            &projects.join("proj/s1.jsonl"),
-            &record("t1", "nothing here"),
-        );
-        let err = collect(&projects, &query("s1", &[]), &mut none()).expect_err("nothing to list");
-        assert!(err.to_string().contains("no subagents"), "{err}");
-        let err = collect(&projects, &query("absent", &[]), &mut none()).expect_err("no session");
-        assert!(err.to_string().contains("no session absent"), "{err}");
-    }
-
-    #[test]
-    fn main_does_not_repeat_a_subagents_runs() {
-        let projects = fixture("both");
-        let sub = projects.join("proj/s1/subagents");
-        write(
-            &sub.join("agent-a1.jsonl"),
-            &record("t2", "--- codex ---\nsession: by-agent\n"),
-        );
-        write(
-            &sub.join("agent-a1.meta.json"),
-            r#"{"description": "Fix BUG-1"}"#,
-        );
-        write(
-            &projects.join("proj/s1.jsonl"),
-            &format!(
-                "{}{}",
-                record("t1", "--- claude ---\nsession: by-main\n"),
-                record("t3", "report:\n--- codex ---\nsession: by-agent\n"),
-            ),
-        );
-        let agents = collect(&projects, &query("s1", &[]), &mut none()).expect("collects");
-        assert_eq!(agents.len(), 2);
-        assert!(agents[0].is_main, "sorted by start");
-        assert_eq!(sessions(&agents[0]), vec!["by-main"]);
-        assert_eq!(sessions(&agents[1]), vec!["by-agent"]);
-        let agents = collect(&projects, &query("s1", &["BUG-1"]), &mut none()).expect("collects");
-        assert_eq!(agents.len(), 1, "an item filter leaves main out");
-        assert!(!agents[0].is_main);
-    }
-
-    #[test]
-    fn a_meta_file_without_a_description_fails() {
-        let projects = fixture("bad-meta");
-        let sub = projects.join("proj/s1/subagents");
-        write(&sub.join("agent-a1.jsonl"), &record("t1", "hi"));
-        write(&sub.join("agent-a1.meta.json"), r#"{"model": "x"}"#);
-        let err = collect(&projects, &query("s1", &[]), &mut none()).expect_err("no description");
-        assert!(err.to_string().contains("description"), "{err}");
-    }
-
-    #[test]
-    fn snippets_stay_on_char_boundaries_and_merge() {
-        let text = format!("{}L3 and L3{}", "\u{e9}".repeat(200), "\n".repeat(3));
-        let hits = snippets(&text, "L3");
-        assert_eq!(hits.len(), 1, "{hits:?}");
-        assert!(hits[0].starts_with("..."), "{hits:?}");
-        assert!(hits[0].contains("\\n"), "{hits:?}");
+        println!("{pad}  {label}: {}", one_line(response, ANSWER_BYTES));
     }
 }
+
+/// Unix seconds as `YYYY-MM-DDTHH:MM:SSZ`.
+fn iso_utc(epoch: i64) -> String {
+    let days = epoch.div_euclid(86_400);
+    let secs = epoch.rem_euclid(86_400);
+    // Howard Hinnant's days-to-civil.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        secs / 3600,
+        secs % 3600 / 60,
+        secs % 60
+    )
+}
+
+fn print_grep(report: &GrepReport) {
+    println!("== session {}", report.session);
+    for hit in &report.hits {
+        println!(
+            "{}  entry {}  {} {}: {}",
+            hit.source,
+            hit.entry,
+            hit.timestamp,
+            hit.kind.label(),
+            hit.snippet
+        );
+    }
+    if report.hits.is_empty() {
+        println!("(no hits)");
+    }
+    for c in &report.coverage {
+        match &c.reason {
+            None if c.unreadable > 0 => println!(
+                "  searched: {} ({} unreadable line(s) not searched)",
+                c.source, c.unreadable
+            ),
+            None => println!("  searched: {}", c.source),
+            Some(reason) => println!("  not searched: {}: {reason}", c.source),
+        }
+    }
+    println!();
+}
+
+fn print_page(page: &ShowPage, session: &str, show: &Show) {
+    println!("transcript: {}", page.transcript.display());
+    let (first, last) = match (page.entries.first(), page.entries.last()) {
+        (Some(a), Some(b)) => (a.n, b.n),
+        _ => {
+            println!("(no entries in this range; {} in all)", page.total);
+            return;
+        }
+    };
+    println!("entries {first}-{last} of {}", page.total);
+    for e in &page.entries {
+        let what = match (e.kind, &e.tool) {
+            (Kind::ToolCall, Some(tool)) => format!("call {tool}"),
+            (kind, _) => kind.label().to_string(),
+        };
+        let meta = if e.meta { " (harness)" } else { "" };
+        println!("[{}] {} {what}{meta}:", e.n, e.timestamp);
+        for line in e.text.lines() {
+            println!("    {line}");
+        }
+    }
+    if last < page.total {
+        let agent = show
+            .agent
+            .as_deref()
+            .map_or_else(String::new, |h| format!(" --agent {h}"));
+        println!(
+            "more: orchestrate transcripts {session} --show{agent} --from {}",
+            last + 1
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests;

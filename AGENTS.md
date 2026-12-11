@@ -40,14 +40,18 @@ run a session under. `orchestrate --help` is generated from the procedures'
 summaries, so a new procedure appears there by being declared.
 
 The builtins emit no procedure. `orchestrate transcripts
-SESSION [ITEM...] [--grep PATTERN]` (`src/transcripts.rs`) lists the subagents
-a Claude Code session launched, read from the harness's own `subagents/`
-directory, with the hrafnar sessions each ran, so `resolve spar`'s accountant
-can reach the transcripts behind an item. Where hrafnar launched a session it
-records which run started which, and the command walks those records
-(`hrafnar sessions --json`) run by run; a session named only in transcript
-text, the one link from a session hrafnar never launched, is shown with what
-the records say of it. The harness's file layout is undocumented, so the
+SESSION... [--item ID]... [--grep PATTERN [--tree]] [--show] [--json]`
+(`src/transcripts.rs`) lists the subagents Claude Code sessions launched, read
+from the harness's own `subagents/` directory, with what each concluded and the
+hrafnar runs each started, so `resolve spar`'s accountant can reach the
+transcripts behind an item. Where hrafnar launched a session it records which
+run started which, and the command walks those records (`hrafnar sessions
+--json`) run by run, each run with its recorded outcome; a session named only in
+transcript text, the one link from a session hrafnar never launched, is shown
+with what the records say of it. `--grep --tree` also searches the sessions the
+records confirm, and `--show` reads one transcript, paged. Only Claude Code
+transcripts are decoded (`src/transcripts/claude.rs`); other harnesses'
+formats are hrafnar's. The harness's file layout is undocumented, so the
 command fails on a meta file missing a field it reads rather than guess. `flush [SECS]` is a wall-clock sleep. `check PACKAGE`
 validates a package (tar or directory) as if installed, `install PACKAGE
 [--force]` checks and then installs it under the data root, and `list` shows

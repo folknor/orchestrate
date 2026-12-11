@@ -276,9 +276,11 @@ running agent reads.
 
 - **The session ID** of the orchestrator's own Claude Code session: the
   directory named after it in the output path the harness returns for every
-  background launch. With it, `orchestrate transcripts <session> <ID>` lists
-  every agent launched for an item, and the codex sessions each ran, and
-  `--grep` searches their transcripts.
+  background launch. With it, `orchestrate transcripts <session> --item <ID>`
+  lists every agent launched for an item, what each concluded, and the codex
+  sessions each ran, with what hrafnar's records say of each; `--grep` searches the
+  agents' transcripts and `--show` reads one, paged. A codex session's own
+  transcript is reached through `hrafnar sessions <ID>`.
 - **The scout reports' location** and **the rulings ledger**, by path.
 - **Every earlier accountant's report** in the session, by path, oldest first.
 - **The path for its own report**, in the same location, named `account-<n>.md`
