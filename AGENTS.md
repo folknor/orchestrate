@@ -51,6 +51,7 @@ run started which, and the command walks those records (`hrafnar sessions
 Claude Code session hrafnar did not launch, it walks the runs hrafnar lists as
 launched under that session, grouping roots by their recorded caller when
 its stream is known and showing the rest at session level.
+Item reports show the recorded caller when available.
 A session named in a subagent's transcript text is shown with what the records
 say of it. `--grep --tree` also searches the sessions those runs ran in, and
 `--show` reads one transcript, paged. `--item` selects subagents by launch
@@ -99,6 +100,10 @@ overlay, or an overlay without a section, gets the slot's default. A section
 with no slot of the base it extends fails at load, and a slot no procedure
 uses fails at load. Generic procedure goes in the masters or `shared.md`; only
 what is true of one project goes in its overlay.
+
+The mogwai overlay requires scouts and resolve-spar implementers to read the
+glossary and north star in full. The natle overlay requires scouts to read
+all of `reference/` in full before the rest of the inventory.
 
 The project is `--project NAME` when given (before or after the command), else
 the `project` key of the nearest `brokkr.toml` walking up from the working

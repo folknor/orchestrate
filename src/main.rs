@@ -630,8 +630,10 @@ usage: orchestrate transcripts SESSION... [--item ID]... [--grep PATTERN [--tree
 
 List the subagents of each Claude Code SESSION, oldest session first,
 and the hrafnar runs below it: those its record names when hrafnar
-launched SESSION, else those hrafnar lists as launched under it, by it
-or one of its subagents (which one is not shown here). Each subagent
+launched SESSION, else those hrafnar lists as launched under it. In the
+unfiltered report, those listed roots are grouped under the main stream
+or a matching subagent when the recorded caller identifies that stream.
+Other listed roots appear at session level. Each subagent
 shows its first prompt, its last assistant text, its times, and its model
 and finished state from hrafnar's inventory. In JSON, model and finished
 are null when unknown.
@@ -646,8 +648,9 @@ Options:
     --item ID         Keep only subagents whose description names ID (a
                       word, or a part of an A+B word), and hrafnar runs
                       whose effective item label is exactly ID, each
-                      with the runs it started as context. None matching
-                      is not an error. Repeatable.
+                      with the runs it started as context. Item reports
+                      show the recorded caller when available. None
+                      matching is not an error. Repeatable.
     --grep PATTERN    Search the sessions' transcripts for PATTERN as a
                       plain substring. Each hit names its transcript,
                       entry number, for --show --from, and the run
