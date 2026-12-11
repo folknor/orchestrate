@@ -1,17 +1,39 @@
-// Turn a package's procedure into a resolved workflow document: expand the
-// `{{SHARED_*}}` snippets, splice in the project's `{{PROJECT_*}}` slot values,
-// then substitute every remaining `{{TOKEN}}` with its autodetected value.
+// Turn a package's procedure into a resolved workflow document. Masters, shared
+// snippets and mode sections are minijinja templates written by the base's
+// author; overlay values are data and are never parsed. Resolution:
+//
+// 1. Assemble: splice the `{{SHARED_*}}` snippets into the mode sections, then
+//    the snippets and mode sections into the master, each placed to the column
+//    of its site. The result is one template source.
+// 2. Check names on the assembled source, by token: no `SHARED_*` or mode name
+//    left unspliced, no `PROJECT_*` name that is not a declared slot, and the
+//    reserved function name `slot` nowhere.
+// 3. Lower each bare slot site `{{PROJECT_X}}`: an empty value standing alone
+//    on its line takes the line (and one blank) away; any other becomes a call
+//    to `slot`, which places the value from Rust, so its text never reaches the
+//    parser and it lands at its site's column like a snippet.
+// 4. Render with `PROJECT` (the project name) and every slot value in the
+//    context, so `{% if PROJECT_X %}` and filters see the values as strings.
+//
+// Splicing and lowering act only at sites: the exact text `{{NAME}}`, found by
+// the engine's own tokenizer, so a token inside a raw block, a comment or a
+// string is not one. Inserted text is never rescanned, so no value or snippet
+// is expanded twice and the order of names cannot matter.
 //
 // Scope of a package's names, chosen as the simplest rule that keeps every
 // bundled emit unchanged: a procedure and its mode files expand the shared
 // snippets of their own package plus those of every base it lists in `uses`,
-// and splice the slots declared by the same set. A name declared twice across
+// and read the slots declared by the same set. A name declared twice across
 // that set is an error rather than a silent precedence. `{{PROJECT}}` is not a
 // slot: the resolver supplies it, as the project name.
 
 use crate::package::{Kind, Package, Procedure, Slot};
-use anyhow::{Context, Result, bail};
-use std::collections::BTreeMap;
+use anyhow::{Context, Result, anyhow, bail};
+use minijinja::machinery::{Span, Token, tokenize};
+use minijinja::syntax::SyntaxConfig;
+use minijinja::{AutoEscape, Environment, ErrorKind, UndefinedBehavior, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// Split a markdown file into its `# name` sections, in order. Each body runs to
 /// the next `# ` line, trimmed of the blank lines around it. Text before the
@@ -140,116 +162,330 @@ pub fn project_values(
         .collect())
 }
 
-/// Expand every `{{SHARED_*}}` snippet in place. Runs before `substitute`, so a
-/// snippet may carry ordinary tokens of its own. Snippets do not nest, so one
-/// pass suffices; anything left behind is caught by `substitute`'s check for an
-/// unresolved token.
-///
-/// Snippets are stored flush left and re-indented to wherever the token sits, so
-/// the same text can be a standalone paragraph in one master and a list item in
-/// another. A token that follows a `- ` bullet marker indents its continuation
-/// lines two further columns, to sit under the bullet's text rather than under
-/// its dash. A token inside a blockquote, as in a hunt brief, carries the whole
-/// `>    ` prefix onto every continuation line, blank ones included, so the
-/// snippet stays inside the quote.
-pub fn expand_shared(doc: &str, snippets: &[(String, String)]) -> String {
-    splice(doc, snippets)
+/// The engine's syntax: block tags alone on their line leave no trace (so a
+/// `{% if %}` around a heading drops cleanly), and a document keeps its final
+/// newline.
+fn syntax() -> Result<SyntaxConfig> {
+    SyntaxConfig::builder()
+        .trim_blocks(true)
+        .lstrip_blocks(true)
+        .keep_trailing_newline(true)
+        .build()
+        .map_err(|e| anyhow!("{e}"))
 }
 
-/// Splice the project's `{{PROJECT_*}}` sections in, placed like the shared
-/// snippets. An empty block section whose token stands alone on its line takes
-/// the line with it, and one blank line beside it, so a project without that
-/// section emits no trace of the slot.
-pub fn expand_project(doc: &str, values: &[(String, String)]) -> String {
-    let mut out = doc.to_string();
-    for (token, text) in values.iter().filter(|(_, t)| t.is_empty()) {
-        let tok = format!("{{{{{token}}}}}");
-        while let Some(pos) = out.find(&tok) {
-            let line_start = out[..pos].rfind('\n').map_or(0, |i| i + 1);
-            let line_end = out[pos..].find('\n').map_or(out.len(), |i| pos + i);
-            let line = &out[line_start..line_end];
-            if line.trim_start_matches(|c: char| c.is_whitespace() || c == '>') != tok {
-                out.replace_range(pos..pos + tok.len(), text);
-                continue;
+/// An environment for one resolution: strict about undefined names, escaping
+/// nothing, with no templates registered, so an `include` or `import` names
+/// nothing it can load.
+fn environment() -> Result<Environment<'static>> {
+    let mut env = Environment::new();
+    env.set_syntax(syntax()?);
+    env.set_undefined_behavior(UndefinedBehavior::Strict);
+    env.set_auto_escape_callback(|_| AutoEscape::None);
+    Ok(env)
+}
+
+/// The engine's tokens of `text`. A syntax error is reported against `name`.
+fn lex<'a>(name: &str, text: &'a str) -> Result<Vec<(Token<'a>, Span)>> {
+    tokenize(text, false, syntax()?)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| anyhow!("{name}: {e}"))
+}
+
+/// A site: the exact text `{{NAME}}`, as one interpolation of a bare name. A
+/// spaced or whitespace-controlled spelling is an ordinary expression.
+struct Site {
+    start: usize,
+    end: usize,
+    name: String,
+}
+
+fn offset(o: u32) -> Result<usize> {
+    usize::try_from(o).context("template offset out of range")
+}
+
+fn sites(text: &str, toks: &[(Token<'_>, Span)]) -> Result<Vec<Site>> {
+    let mut out = Vec::new();
+    for w in toks.windows(3) {
+        if let [
+            (Token::VariableStart, open),
+            (Token::Ident(name), _),
+            (Token::VariableEnd, close),
+        ] = w
+        {
+            let (start, end) = (offset(open.start_offset)?, offset(close.end_offset)?);
+            if text[start..end] == format!("{{{{{name}}}}}") {
+                out.push(Site {
+                    start,
+                    end,
+                    name: (*name).to_string(),
+                });
             }
-            // Drop the line and its newline; then, if that left two blank lines
-            // meeting, drop one of them.
-            let mut cut_end = (line_end + 1).min(out.len());
-            let blank_before = line_start == 0 || out[..line_start].ends_with("\n\n");
-            if blank_before && out[cut_end..].starts_with('\n') {
-                cut_end += 1;
-            }
-            out.replace_range(line_start..cut_end, "");
         }
-    }
-    let filled: Vec<(String, String)> = values
-        .iter()
-        .filter(|(_, t)| !t.is_empty())
-        .cloned()
-        .collect();
-    splice(&out, &filled)
-}
-
-/// Replace every `{{TOKEN}}` in `snippets` with its text, re-indented to where
-/// the token sits.
-fn splice(doc: &str, snippets: &[(String, String)]) -> String {
-    let mut out = doc.to_string();
-    for (token, text) in snippets {
-        let tok = format!("{{{{{token}}}}}");
-        while let Some(pos) = out.find(&tok) {
-            let line_start = out[..pos].rfind('\n').map_or(0, |i| i + 1);
-            let prefix = &out[line_start..pos];
-            let indent = if prefix.trim_start().starts_with("- ") {
-                format!("{}  ", &prefix[..prefix.len() - prefix.trim_start().len()])
-            } else {
-                prefix
-                    .chars()
-                    .take_while(|c| c.is_whitespace() || *c == '>')
-                    .collect()
-            };
-            let body = if indent.is_empty() {
-                text.clone()
-            } else {
-                text.lines()
-                    .enumerate()
-                    .map(|(i, l)| {
-                        if i == 0 {
-                            l.to_string()
-                        } else if l.is_empty() {
-                            indent.trim_end().to_string()
-                        } else {
-                            format!("{indent}{l}")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            };
-            out.replace_range(pos..pos + tok.len(), &body);
-        }
-    }
-    out
-}
-
-/// Substitute all `{{TOKEN}}` occurrences from `values`. Fails if any `{{...}}`
-/// token remains afterward, catching a token the map forgot.
-pub fn substitute(doc: &str, values: &BTreeMap<&str, String>) -> Result<String> {
-    let mut out = doc.to_string();
-    for (token, value) in values {
-        out = out.replace(&format!("{{{{{token}}}}}"), value);
-    }
-    if let Some(pos) = out.find("{{") {
-        let tail = &out[pos..];
-        let end = tail.find("}}").map(|e| pos + e + 2).unwrap_or(out.len());
-        // Escaped: the text has not yet passed `check_text`.
-        bail!("unsubstituted token: {}", out[pos..end].escape_debug());
     }
     Ok(out)
 }
 
+/// The prefix continuation lines take for text placed after `lead`, the part
+/// of its line before the site. Text is stored flush left and re-indented to
+/// wherever its site sits, so the same snippet can be a standalone paragraph in
+/// one master and a list item in another. After a `- ` bullet marker the
+/// continuation sits two columns past the dash, under the bullet's text; inside
+/// a blockquote, as in a hunt brief, the whole `>    ` prefix is carried, so
+/// the text stays inside the quote.
+fn continuation(lead: &str) -> String {
+    if lead.trim_start().starts_with("- ") {
+        format!("{}  ", &lead[..lead.len() - lead.trim_start().len()])
+    } else {
+        lead.chars()
+            .take_while(|c| c.is_whitespace() || *c == '>')
+            .collect()
+    }
+}
+
+/// `text` with `indent` put before every line but the first; a blank line gets
+/// the indent with its trailing whitespace trimmed (`>` inside a quote).
+fn place(text: &str, indent: &str) -> String {
+    if indent.is_empty() {
+        return text.to_string();
+    }
+    text.lines()
+        .enumerate()
+        .map(|(i, l)| {
+            if i == 0 {
+                l.to_string()
+            } else if l.is_empty() {
+                indent.trim_end().to_string()
+            } else {
+                format!("{indent}{l}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Refuse placing template `text` (named `name`) under a non-empty indent when
+/// one of its newlines falls inside a tag: the indent would land inside the
+/// tag's syntax, or inside a string literal there.
+fn check_placeable(name: &str, text: &str) -> Result<()> {
+    let toks = lex(name, text)?;
+    let mut open: Option<usize> = None;
+    for (tok, span) in &toks {
+        match tok {
+            Token::VariableStart | Token::BlockStart => open = Some(offset(span.end_offset)?),
+            Token::VariableEnd | Token::BlockEnd => {
+                if let Some(from) = open.take() {
+                    let to = offset(span.start_offset)?;
+                    if text[from..to].contains('\n') {
+                        bail!(
+                            "{name}: a tag spans lines, so the text cannot be placed under an \
+                             indent; place it flush left or keep each tag on one line"
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Replace every site in `host` (named `host_name`) whose name is a key of
+/// `pieces` with that piece, placed at the site's column. The text each piece
+/// brings is not rescanned. A piece that would form a tag opener with the text
+/// on either side of it is refused: neither piece had that syntax on its own.
+fn splice(host_name: &str, host: &str, pieces: &BTreeMap<String, String>) -> Result<String> {
+    let toks = lex(host_name, host)?;
+    let mut out = String::with_capacity(host.len());
+    let mut seams = Vec::new();
+    let mut last = 0;
+    for site in sites(host, &toks)? {
+        let Some(piece) = pieces.get(&site.name) else {
+            continue;
+        };
+        out.push_str(&host[last..site.start]);
+        let line_start = out.rfind('\n').map_or(0, |i| i + 1);
+        let indent = continuation(&out[line_start..]);
+        if !indent.is_empty() {
+            check_placeable(&format!("{{{{{}}}}}", site.name), piece)
+                .with_context(|| format!("placing it in {host_name}"))?;
+        }
+        seams.push((out.len(), site.name.clone()));
+        out.push_str(&place(piece, &indent));
+        seams.push((out.len(), site.name.clone()));
+        last = site.end;
+    }
+    out.push_str(&host[last..]);
+    let bytes = out.as_bytes();
+    for (at, name) in seams {
+        if at > 0 && at < bytes.len() && bytes[at - 1] == b'{' && b"{%#".contains(&bytes[at]) {
+            bail!("{host_name}: `{{{{{name}}}}}` and the text beside it form a tag opener");
+        }
+    }
+    Ok(out)
+}
+
+/// The assembled template source of `procedure` in `mode` (already checked to
+/// exist when the procedure has modes): every piece parsed on its own first, so
+/// a syntax error names the piece it is in, then the shared snippets spliced
+/// into the mode sections and both into the master.
+fn assemble(
+    packages: &[Package],
+    pkg: &Package,
+    procedure: &Procedure,
+    mode: &[(String, String)],
+) -> Result<String> {
+    let env = environment()?;
+    let parse = |name: &str, text: &str| -> Result<()> {
+        env.template_from_named_str(name, text)
+            .map(|_| ())
+            .map_err(|e| anyhow!("{name}: {e}"))
+    };
+    let mut pieces: BTreeMap<String, String> = BTreeMap::new();
+    for (token, body) in snippets(packages, pkg)? {
+        parse(&format!("shared section {{{{{token}}}}}"), &body)?;
+        pieces.insert(token, body);
+    }
+    let mut mode_pieces = BTreeMap::new();
+    for (token, body) in mode {
+        let name = format!("mode section {{{{{token}}}}}");
+        parse(&name, body)?;
+        mode_pieces.insert(token.clone(), splice(&name, body, &pieces)?);
+    }
+    parse(&procedure.source, &procedure.text)?;
+    pieces.extend(mode_pieces);
+    splice(&procedure.source, &procedure.text, &pieces)
+}
+
+/// Check the names of an assembled template, by token, so a name in a branch
+/// that never runs is checked too: no `SHARED_*` or `{prefix}_*` name left
+/// unspliced, no `PROJECT_*` name that is not one of `slots`, and no `slot`,
+/// the function lowering reserves. Returns the slots the template reads.
+fn check_names(
+    name: &str,
+    text: &str,
+    slots: &BTreeSet<String>,
+    prefix: Option<&str>,
+) -> Result<BTreeSet<String>> {
+    let toks = lex(name, text)?;
+    let mode_lead = prefix.map(|p| format!("{p}_"));
+    for (tok, span) in &toks {
+        let Token::Ident(id) = tok else { continue };
+        let line = span.start_line;
+        if *id == "slot" {
+            bail!("{name}, line {line}: `slot` is reserved to the resolver");
+        }
+        if id.starts_with("SHARED_") || mode_lead.as_deref().is_some_and(|l| id.starts_with(l)) {
+            bail!(
+                "{name}, line {line}: `{id}` is not expanded: no such section, or not written \
+                 exactly as `{{{{{id}}}}}`"
+            );
+        }
+        if id.starts_with("PROJECT_") && !slots.contains(*id) {
+            bail!("{name}, line {line}: `{id}` is not a slot of this package");
+        }
+    }
+    let env = environment()?;
+    let tmpl = env
+        .template_from_named_str(name, text)
+        .map_err(|e| anyhow!("{name}: {e}"))?;
+    let mut read: BTreeSet<String> = tmpl
+        .undeclared_variables(false)
+        .into_iter()
+        .filter(|v| slots.contains(v))
+        .collect();
+    for site in sites(text, &toks)? {
+        if slots.contains(&site.name) {
+            read.insert(site.name);
+        }
+    }
+    Ok(read)
+}
+
+/// Lower the bare slot sites of `text`, left to right. An empty value whose
+/// site stands alone on its line (ignoring whitespace and `>`) drops the line,
+/// and one blank line when blanks then sit on both sides, so a project without
+/// the value emits no trace of it. Every other site becomes `slot(NAME, N)`,
+/// N indexing the returned indents, which places the value from Rust. Returns
+/// the lowered source and the indents.
+fn lower(
+    name: &str,
+    text: &str,
+    values: &BTreeMap<String, String>,
+) -> Result<(String, Vec<String>)> {
+    let toks = lex(name, text)?;
+    let mut out = String::with_capacity(text.len());
+    let mut indents = Vec::new();
+    let mut last = 0;
+    for site in sites(text, &toks)? {
+        let Some(value) = values.get(&site.name) else {
+            continue;
+        };
+        out.push_str(&text[last..site.start]);
+        let line_start = out.rfind('\n').map_or(0, |i| i + 1);
+        let lead = &out[line_start..];
+        let line_end = text[site.end..]
+            .find('\n')
+            .map_or(text.len(), |i| site.end + i);
+        let alone = lead.chars().all(|c| c.is_whitespace() || c == '>') && line_end == site.end;
+        if value.is_empty() && alone {
+            out.truncate(line_start);
+            let mut cut_end = (line_end + 1).min(text.len());
+            let blank_before = line_start == 0 || out.ends_with("\n\n");
+            if blank_before && text[cut_end..].starts_with('\n') {
+                cut_end += 1;
+            }
+            last = cut_end;
+            continue;
+        }
+        indents.push(continuation(lead));
+        out.push_str(&format!(
+            "{{{{ slot({:?}, {}) }}}}",
+            site.name,
+            indents.len() - 1
+        ));
+        last = site.end;
+    }
+    out.push_str(&text[last..]);
+    Ok((out, indents))
+}
+
+/// Check, lower and render an assembled template. `values` are the slot
+/// values by token; `prefix` is the procedure's mode prefix.
+fn render(
+    name: &str,
+    text: &str,
+    values: &[(String, String)],
+    prefix: Option<&str>,
+    project: &str,
+) -> Result<String> {
+    let values: BTreeMap<String, String> = values.iter().cloned().collect();
+    let slots: BTreeSet<String> = values.keys().cloned().collect();
+    check_names(name, text, &slots, prefix)?;
+    let (lowered, indents) = lower(name, text, &values)?;
+    let mut ctx: BTreeMap<String, String> = values.clone();
+    ctx.insert("PROJECT".to_string(), project.to_string());
+    let mut env = environment()?;
+    let values = Arc::new(values);
+    env.add_function(
+        "slot",
+        move |slot: &str, at: usize| -> Result<Value, minijinja::Error> {
+            match (values.get(slot), indents.get(at)) {
+                (Some(v), Some(indent)) => Ok(Value::from_safe_string(place(v, indent))),
+                _ => Err(minijinja::Error::new(
+                    ErrorKind::InvalidOperation,
+                    format!("no slot `{slot}`"),
+                )),
+            }
+        },
+    );
+    env.template_from_named_str(name, &lowered)
+        .and_then(|t| t.render(Value::from(ctx)))
+        .map_err(|e| anyhow!("{name}: {e}"))
+}
+
 /// The whole pipeline for one procedure of `pkg`, in `mode` if it has modes:
-/// expand the shared snippets and then the project's slot values in the master
-/// and in every mode value, merge the mode values over the standing map for
-/// `project`, and substitute.
+/// assemble the template, then check, lower and render it for `project`.
 ///
 /// One procedure may serve several questions, each a mode file whose `# name`
 /// sections fill the master's `{{PREFIX_NAME}}` tokens. The hunt is the bundled
@@ -277,17 +513,11 @@ pub fn resolve(
             procedure.command.join(" ")
         ),
     };
-    let shared = snippets(packages, pkg)?;
     let values = project_values(packages, overlays, pkg)?;
-    let mut map = token_map(project);
-    for (key, value) in &extra {
-        map.insert(
-            key.as_str(),
-            expand_project(&expand_shared(value, &shared), &values),
-        );
-    }
-    let doc = expand_project(&expand_shared(&procedure.text, &shared), &values);
-    let doc = substitute(&doc, &map).with_context(|| format!("resolving {}", procedure.source))?;
+    let prefix = procedure.modes.as_ref().map(|m| m.prefix.as_str());
+    let doc = assemble(packages, pkg, procedure, &extra)
+        .and_then(|text| render(&procedure.source, &text, &values, prefix, project))
+        .with_context(|| format!("resolving {}", procedure.source))?;
     check_text(&doc).with_context(|| format!("resolving {}", procedure.source))?;
     Ok(doc)
 }
@@ -322,33 +552,34 @@ fn refused_char(c: char) -> bool {
         || matches!(c, '\u{feff}' | '\u{2028}' | '\u{2029}')
 }
 
-/// The standing token map: the autodetected project name. Everything else a
-/// project sets comes from its slot values, through `expand_project`.
-pub fn token_map(project: &str) -> BTreeMap<&str, String> {
-    BTreeMap::from([("PROJECT", project.to_string())])
-}
-
-/// Slots of `pkg` that none of its procedures or mode files carries, once its
-/// shared snippets are expanded: a slot nothing reads would accept a project's
-/// value and silently drop it. The registry runs it on every package it loads.
+/// Slots of `pkg` that none of its procedures reads in any mode, judged on
+/// each assembled template by the engine's own analysis (a bare site, or a
+/// name the template reads from its context), not by text search: a slot
+/// nothing reads would accept a project's value and silently drop it. A slot
+/// read only in a mode section the master never places is unused. The registry
+/// runs it on every package it loads, so the name checks of every assembled
+/// template run at load too.
 pub fn unused_slots(packages: &[Package], pkg: &Package) -> Result<Vec<String>> {
-    let shared = snippets(packages, pkg)?;
-    let mut raw: Vec<String> = Vec::new();
+    let declared: BTreeSet<String> = slots(packages, pkg)?
+        .keys()
+        .map(|name| section_token("PROJECT", name))
+        .collect();
+    let mut read = BTreeSet::new();
     for p in &pkg.procedures {
-        raw.push(expand_shared(&p.text, &shared));
-        for secs in p.modes.iter().flat_map(|m| m.modes.values()) {
-            for (_, body) in secs {
-                raw.push(expand_shared(body, &shared));
-            }
+        let modes: Vec<Vec<(String, String)>> = match &p.modes {
+            None => vec![Vec::new()],
+            Some(m) => m.modes.keys().filter_map(|name| m.values(name)).collect(),
+        };
+        let prefix = p.modes.as_ref().map(|m| m.prefix.as_str());
+        for mode in modes {
+            let text = assemble(packages, pkg, p, &mode)?;
+            read.extend(check_names(&p.source, &text, &declared, prefix)?);
         }
     }
     Ok(pkg
         .slots
         .keys()
-        .filter(|slot| {
-            let tok = format!("{{{{{}}}}}", section_token("PROJECT", slot));
-            !raw.iter().any(|doc| doc.contains(&tok))
-        })
+        .filter(|slot| !read.contains(&section_token("PROJECT", slot)))
         .cloned()
         .collect())
 }
@@ -438,24 +669,146 @@ pub(crate) mod tests {
             .collect()
     }
 
+    /// Splice the core snippets into `doc`.
+    fn expand_shared(doc: &str) -> String {
+        let pieces: BTreeMap<String, String> = core_snippets().into_iter().collect();
+        splice("test", doc, &pieces).expect("splices")
+    }
+
+    /// Render `doc` with slot values `values` for project `p`.
+    fn render_with(doc: &str, values: &[(&str, &str)]) -> Result<String> {
+        let values: Vec<(String, String)> = values
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect();
+        render("test", doc, &values, Some("HUNT"), "p")
+    }
+
     #[test]
-    fn substitutes_known_tokens() {
-        let mut map = BTreeMap::new();
-        map.insert("PROJECT", "gpt-x".to_string());
-        let out = substitute("model is {{PROJECT}}.", &map).expect("known token resolves");
-        assert_eq!(out, "model is gpt-x.");
+    fn substitutes_the_project_name() {
+        let out = render_with("model is {{PROJECT}}.", &[]).expect("resolves");
+        assert_eq!(out, "model is p.");
+    }
+
+    /// #37: a heading tied to a slot renders only when the slot has a value,
+    /// and the block tags leave no blank lines behind.
+    #[test]
+    fn a_conditional_heading_follows_its_slot() {
+        let doc = "a\n\n{% if PROJECT_X %}\n## Heading\n\n{{PROJECT_X}}\n\n{% endif %}\nb\n";
+        assert_eq!(
+            render_with(doc, &[("PROJECT_X", "")]).expect("resolves"),
+            "a\n\nb\n"
+        );
+        assert_eq!(
+            render_with(doc, &[("PROJECT_X", "body")]).expect("resolves"),
+            "a\n\n## Heading\n\nbody\n\nb\n"
+        );
+    }
+
+    /// #38: an overlay value is data. Template syntax in it comes out verbatim,
+    /// through a bare site and through an expression alike.
+    #[test]
+    fn slot_values_are_inert() {
+        let value = "{{PROJECT}} {{ x }} {% if y %}{# z #}";
+        let out = render_with("{{PROJECT_X}}|{{ PROJECT_X }}", &[("PROJECT_X", value)])
+            .expect("resolves");
+        assert_eq!(out, format!("{value}|{value}"));
+    }
+
+    /// #39: a value carrying another slot's site is not expanded, whichever
+    /// way the two names sort.
+    #[test]
+    fn slot_order_cannot_matter() {
+        let vals = [
+            ("PROJECT_A", "{{PROJECT_B}}"),
+            ("PROJECT_B", "{{PROJECT_A}}"),
+        ];
+        let out = render_with("{{PROJECT_A}} {{PROJECT_B}}", &vals).expect("resolves");
+        assert_eq!(out, "{{PROJECT_B}} {{PROJECT_A}}");
+    }
+
+    /// A filled value lands at its site's column even inside a conditional.
+    #[test]
+    fn a_slot_is_placed_inside_a_block() {
+        let doc = "{% if PROJECT_X %}\n- {{PROJECT_X}}\n{% endif %}\n";
+        let out = render_with(doc, &[("PROJECT_X", "one\ntwo")]).expect("resolves");
+        assert_eq!(out, "- one\n  two\n");
+    }
+
+    #[test]
+    fn names_are_checked_in_branches_that_never_run() {
+        for (doc, want) in [
+            (
+                "{% if false %}{{ PROJECT_TYPO }}{% endif %}",
+                "PROJECT_TYPO",
+            ),
+            (
+                "{% if false %}{% set PROJECT_T = PROJECT_T %}{% endif %}",
+                "PROJECT_T",
+            ),
+            ("{{ SHARED_X }}", "SHARED_X"),
+            ("{{HUNT_X}}", "HUNT_X"),
+            ("{{ slot('PROJECT_X', 0) }}", "reserved"),
+        ] {
+            let e = render_with(doc, &[("PROJECT_X", "v")]).expect_err(doc);
+            assert!(format!("{e:#}").contains(want), "{doc}: {e:#}");
+        }
+    }
+
+    /// A site is a real interpolation: the same text in a raw block or a
+    /// comment is not one, and the empty-line rule does not touch it.
+    #[test]
+    fn a_site_is_found_by_the_tokenizer() {
+        let doc = "{% raw %}\n{{PROJECT_X}}\n{% endraw %}\n";
+        let out = render_with(doc, &[("PROJECT_X", "")]).expect("resolves");
+        assert_eq!(out, "{{PROJECT_X}}\n");
+    }
+
+    /// #40: a slot is read when the template reads it, not when its token
+    /// appears as text: in a raw block it is prose.
+    #[test]
+    fn slot_use_is_judged_by_the_engine() {
+        let slots = BTreeSet::from(["PROJECT_X".to_string(), "PROJECT_Y".to_string()]);
+        let read = check_names(
+            "t",
+            "{% raw %}{{PROJECT_X}}{% endraw %}{% if PROJECT_Y %}y{% endif %}",
+            &slots,
+            None,
+        )
+        .expect("names check");
+        assert_eq!(read, BTreeSet::from(["PROJECT_Y".to_string()]));
+    }
+
+    /// Two pieces that are plain text apart must not become a tag together.
+    #[test]
+    fn a_splice_cannot_open_a_tag() {
+        let pieces = BTreeMap::from([("SHARED_OPEN".to_string(), "{".to_string())]);
+        assert!(splice("t", "{{SHARED_OPEN}}{PROJECT_X}}", &pieces).is_err());
+        assert!(splice("t", "{{SHARED_OPEN}}}", &pieces).is_ok());
+    }
+
+    /// A tag broken over lines cannot be indented: the indent would land
+    /// inside the tag.
+    #[test]
+    fn a_tag_spanning_lines_is_not_indented() {
+        let pieces = BTreeMap::from([(
+            "SHARED_X".to_string(),
+            "{% if\n  true %}x{% endif %}".to_string(),
+        )]);
+        assert!(splice("t", ">    {{SHARED_X}}", &pieces).is_err());
+        assert!(splice("t", "{{SHARED_X}}", &pieces).is_ok());
     }
 
     #[test]
     fn shared_snippet_expands() {
-        let out = expand_shared("a {{SHARED_LAUNCH}} b", &core_snippets());
+        let out = expand_shared("a {{SHARED_LAUNCH}} b");
         assert!(out.contains("no-pipes"), "snippet not expanded: {out:?}");
         assert!(!out.contains("{{SHARED_LAUNCH}}"), "token left: {out:?}");
     }
 
     #[test]
     fn shared_snippet_indents_under_a_bullet() {
-        let out = expand_shared("- {{SHARED_LAUNCH}}", &core_snippets());
+        let out = expand_shared("- {{SHARED_LAUNCH}}");
         let second = out.lines().nth(1).expect("snippet spans several lines");
         assert!(
             second.starts_with("  ") && !second.starts_with("   "),
@@ -465,7 +818,7 @@ pub(crate) mod tests {
 
     #[test]
     fn shared_snippet_flush_left_stays_flush() {
-        let out = expand_shared("{{SHARED_LAUNCH}}", &core_snippets());
+        let out = expand_shared("{{SHARED_LAUNCH}}");
         for line in out.lines() {
             assert!(
                 !line.starts_with(' '),
@@ -491,10 +844,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn unsubstituted_token_is_an_error() {
-        let map = BTreeMap::new();
-        let err = substitute("{{MISSING}}", &map).expect_err("missing token is an error");
-        assert!(err.to_string().contains("{{MISSING}}"), "err: {err}");
+    fn an_undefined_name_is_an_error() {
+        assert!(render_with("{{MISSING}}", &[]).is_err());
     }
 
     /// Every procedure of every bundled package resolves in every mode, for
@@ -537,10 +888,7 @@ pub(crate) mod tests {
     /// or the hunter reads the rest of the question as the orchestrator's prose.
     #[test]
     fn a_snippet_in_a_brief_stays_quoted() {
-        let out = expand_shared(
-            ">    lead\n>    {{SHARED_HOST_FOOTPRINT}}\n\nafter",
-            &core_snippets(),
-        );
+        let out = expand_shared(">    lead\n>    {{SHARED_HOST_FOOTPRINT}}\n\nafter");
         let quoted: Vec<&str> = out.lines().take_while(|l| !l.is_empty()).collect();
         assert!(quoted.len() > 2, "snippet did not expand: {out:?}");
         for line in &quoted {
@@ -751,18 +1099,17 @@ pub(crate) mod tests {
 
     #[test]
     fn an_empty_slot_leaves_no_trace() {
-        let values = vec![("PROJECT_X".to_string(), String::new())];
-        assert_eq!(expand_project("a\n\n{{PROJECT_X}}\n\nb", &values), "a\n\nb");
-        assert_eq!(
-            expand_project("- a\n{{PROJECT_X}}\n- b", &values),
-            "- a\n- b"
-        );
+        let values = [("PROJECT_X", "")];
+        let r = |doc| render_with(doc, &values).expect("resolves");
+        assert_eq!(r("a\n\n{{PROJECT_X}}\n\nb"), "a\n\nb");
+        assert_eq!(r("- a\n{{PROJECT_X}}\n- b"), "- a\n- b");
+        assert_eq!(r("a {{PROJECT_X}}b"), "a b");
     }
 
     #[test]
     fn a_filled_slot_is_placed_like_a_snippet() {
-        let values = vec![("PROJECT_X".to_string(), "one\ntwo".to_string())];
-        assert_eq!(expand_project("- {{PROJECT_X}}", &values), "- one\n  two");
+        let out = render_with("- {{PROJECT_X}}", &[("PROJECT_X", "one\ntwo")]).expect("resolves");
+        assert_eq!(out, "- one\n  two");
     }
 
     #[test]

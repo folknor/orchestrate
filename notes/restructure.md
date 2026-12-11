@@ -53,10 +53,10 @@ how it deviated from the plan, and what remains.
   examples (`resolve-spec.md`, `resolve-spar.md`, `shared.md`'s own gate note),
   and a whole passage on the brokkr lock (`resolve-spec.md` only). `shared.md`'s
   gate note contradicts the preamble directly.
-- `expand_project`'s empty-value handling only drops a line the token has to
-  itself; an empty token sharing a line is replaced inline, so one at the end of
-  a line after a space would leave trailing whitespace. Latent.
-- A literal `{{` anywhere in prose is a hard error at emit.
+- Slot lowering's empty-value handling (`lower` in `src/template.rs`) only
+  drops a line the site has to itself; an empty site sharing a line renders as
+  nothing in place, so one at the end of a line after a space leaves trailing
+  whitespace. Latent.
 - `Modes.dir` is parsed but nothing reads it.
 
 ## Open items

@@ -13,6 +13,12 @@ masters are the product; `src/` is only the machinery that resolves them. The
 package format, layering and every validation are in
 `reference/packages.md`.
 
+The masters, `shared.md` and the mode files are minijinja templates, so a
+conditional (`{% if PROJECT_FOO %}`) can tie text to a slot; overlay values
+are data, never parsed. The resolver splices snippets and mode sections into
+the master at their exact `{{NAME}}` sites, places slot values the same way,
+and renders the result.
+
 | Master | Verb | What it is |
 |---|---|---|
 | `procedures/core/resolve-waves.md` | `orchestrate resolve waves` | The workhorse. Triages an item list with the user into new features, items too deep for a wave, wave items and items not worth doing; tags each wave item easy, medium or complex on its face and assigns it to one of two fixer tiers by complexity, not size; then works them in waves: parallel fixers over disjoint footprints, a reconciliation where they collide, one review, one green pass, one commit per wave. |

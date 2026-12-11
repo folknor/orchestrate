@@ -537,10 +537,15 @@ fn modes(files: &mut Files, shown: &str, dir: &str, prefix: String) -> Result<Mo
     let dir = dir.trim_end_matches('/').to_string();
     if prefix.is_empty()
         || !prefix.chars().all(|c| c.is_ascii_uppercase() || c == '_')
-        || ["SHARED", "PROJECT"].contains(&prefix.as_str())
+        || ["SHARED", "PROJECT"]
+            .iter()
+            .any(|r| prefix == *r || prefix.starts_with(&format!("{r}_")))
     {
+        // A prefix of `PROJECT_FOO` would make mode section `bar` and slot
+        // `foo-bar` one name, `PROJECT_FOO_BAR`.
         bail!(
-            "command `{shown}`: mode-prefix `{prefix}` must be upper-case, and not SHARED or PROJECT"
+            "command `{shown}`: mode-prefix `{prefix}` must be upper-case, and neither be nor \
+             start with SHARED_ or PROJECT_"
         );
     }
     let lead = format!("{dir}/");
@@ -561,7 +566,7 @@ fn modes(files: &mut Files, shown: &str, dir: &str, prefix: String) -> Result<Mo
             bail!("{path}: a mode file must be .md");
         };
         check_ident("mode name", stem)?;
-        let secs = sections(&text).with_context(|| path.clone())?;
+        let secs = named_sections(&text).with_context(|| path.clone())?;
         modes.insert(stem.to_string(), secs);
     }
     let Some((first_name, first)) = modes.iter().next() else {
@@ -586,8 +591,19 @@ fn modes(files: &mut Files, shown: &str, dir: &str, prefix: String) -> Result<Mo
 fn take_sections(files: &mut Files, path: &str) -> Result<Option<Sections>> {
     files
         .remove(path)
-        .map(|text| sections(&text).with_context(|| path.to_string()))
+        .map(|text| named_sections(&text).with_context(|| path.to_string()))
         .transpose()
+}
+
+/// `sections`, with every name held to an identifier: a section fills the
+/// token its name maps to, and a name that is not one (`two words`) would map
+/// to a token the template engine cannot parse as a name.
+fn named_sections(text: &str) -> Result<Sections> {
+    let secs = sections(text)?;
+    for (name, _) in &secs {
+        check_ident("section name", name)?;
+    }
+    Ok(secs)
 }
 
 /// Whether one command is a prefix of the other (equal included): the longer

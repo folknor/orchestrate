@@ -113,8 +113,8 @@ Fields:
     directly in it is a mode, named by its stem, which must be an identifier and
     end in `.md`. The directory must hold at least one mode, and every mode file
     must fill exactly the same set of `# name` sections. `mode-prefix` must be
-    upper-case ascii letters and underscores and must not be `SHARED` or
-    `PROJECT`.
+    upper-case ascii letters and underscores, must not be `SHARED` or
+    `PROJECT`, and must not start with `SHARED_` or `PROJECT_`.
 - `[slots.NAME]`: bases only. `NAME` is an identifier; `default` (may be empty)
   is what a project without a value gets, and `doc` describes the slot. The
   bundled slots are declared in `procedures/core/package.toml`.
@@ -127,8 +127,8 @@ read as a mode of the shorter.
 
 `shared.md`, `values.md` and every mode file are `# name` section files: each
 `# ` line starts a section whose body runs to the next one, trimmed of the blank
-lines around it. Non-blank text before the first heading, and a section name
-used twice, are errors.
+lines around it. Non-blank text before the first heading, a section name used
+twice, and a section name that is not an identifier, are errors.
 
 - `shared.md` (optional, base): each section is the snippet `{{SHARED_NAME}}`.
 - `values.md` (required on an overlay, refused on a base): each section fills
@@ -144,25 +144,56 @@ stray.
 
 ## Resolution
 
+Masters, `shared.md` sections and mode sections are
+[minijinja](https://docs.rs/minijinja) templates, so `{{`, `{%` and `{#` are
+syntax in them (a literal is written `{{ "{{" }}` or inside
+`{% raw %}...{% endraw %}`). Overlay values are data: they are never parsed,
+and template syntax in one comes out verbatim. Block tags alone on their line
+leave no trace (`trim_blocks`, `lstrip_blocks`), so a heading tied to a slot is
+written
+
+```
+{% if PROJECT_FOO %}
+## Heading
+
+{{PROJECT_FOO}}
+{% endif %}
+```
+
+A *site* is the exact text `{{NAME}}`, no spaces, found by the engine's
+tokenizer, so the same text inside a raw block, a comment or a string is not
+one. Splicing and slot placement act only at sites, and text they insert is
+never rescanned.
+
 For one procedure of a base package, in one mode when it has modes, for one
 project:
 
 1. The package's scope is itself plus every base it lists in `uses`. Its shared
    snippets and its slots are those declared across the scope; a snippet or a
    slot declared twice across the scope is an error.
-2. Shared snippets are expanded in the master and in each mode value, re-indented
-   to the token's position: under a `- ` bullet, two columns past the dash;
-   inside a blockquote, the `>` prefix carried onto every line. One pass; they do
-   not nest.
-3. Slot values are spliced in the same way. Each slot starts at its default and
-   is overridden by the values of every overlay of the project that extends a
-   package of the scope. An empty value whose token stands alone on its line
-   (ignoring whitespace and `>`) drops the line, plus one blank line when blanks
-   sit on both sides; an empty value sharing its line with other text is
-   replaced inline.
-4. Mode values are merged over the standing token map, whose only entry is
-   `{{PROJECT}}`, the project name, and every token is substituted.
-5. Any `{{` left in the document is an error.
+2. Every piece (the master, each shared section, each section of the mode) is
+   parsed alone, so a syntax error names the piece. Shared snippets are spliced
+   at their sites in the mode's sections, then snippets and mode sections at
+   their sites in the master, re-indented to the site's position: under a `- `
+   bullet, two columns past the dash; inside a blockquote, the `>` prefix
+   carried onto every line. One pass; snippets do not nest. A piece with a tag
+   spanning lines cannot be placed under an indent, and a piece that forms a
+   tag opener with the text beside its site is refused. The result is one
+   template.
+3. Its names are checked by token, branches that never run included: a
+   `SHARED_*` or mode-prefix name left (no such section, or not written as an
+   exact site) is an error, so is a `PROJECT_*` name that is not a slot of the
+   scope, and so is the name `slot`, which the resolver reserves.
+4. Each slot starts at its default and is overridden by the values of every
+   overlay of the project that extends a package of the scope. Slot sites are
+   taken left to right: an empty value whose site stands alone on its source
+   line (ignoring whitespace and `>`) drops the line, plus one blank line when
+   blanks sit on both sides; every other site places its value like a snippet.
+   Placement follows the source line, not the rendered one: a site after a
+   block tag on the same line is not alone on its line.
+5. The template is rendered with `PROJECT`, the project name, and every slot by
+   its `PROJECT_*` name in its context, so a slot can be tested (`{% if %}`) or
+   filtered like any string. An undefined name is an error.
 
 ## Project identity
 
@@ -280,8 +311,11 @@ is parsed once per load):
   base, names only its slots, no slot set twice).
 - Every installed base parses, is placed correctly and named for its path.
 - Every base's `uses` names a loaded package.
-- No base declares a slot that none of its procedures or mode files carries,
-  once shared snippets are expanded.
+- Every procedure of every base assembles in every mode and passes the name
+  checks of resolution step 3, and no base declares a slot that none of those
+  assembled templates reads, at a site or as a name it takes from its context
+  (by the engine's analysis, not a text search; a read only inside a mode
+  section the master never places does not count).
 - Command collisions as described under layering.
 - Every procedure of every installed base resolves, in every mode, on its slot
   defaults, under the character policy below.
