@@ -4,16 +4,8 @@
 // transcripts behind it without anyone recording handles or codex IDs by
 // hand, and without Reading a JSONL of several megabytes.
 //
-// The harness keeps a session's subagents under
-// `<claude dir>/projects/<project slug>/<session>/subagents/`, one
-// `agent-<handle>.jsonl` transcript and one `agent-<handle>.meta.json` beside
-// it. The meta file carries the launch description, the model and, once the
-// agent is done, `finished: true`. These layouts are the harness's internals,
-// not a published format, so a meta file without the fields read here fails the
-// command rather than being guessed at. Which subagents exist, and what their
-// meta files say, is read here; every transcript, of any harness, is read
-// through `hrafnar transcript` (`transcripts/entries.rs`), so without hrafnar
-// the listing still names the streams but reads none of them.
+// hrafnar inventories Claude Code's streams and reads each transcript. Its
+// inventory can find surviving subagents after the main stream is removed.
 //
 // Two sources say which hrafnar runs a session started, and they differ in
 // what they prove.
@@ -58,8 +50,8 @@ use crate::caller::Caller;
 use anyhow::{Context, Result, bail};
 use entries::{Entry, Kind, Transcript, cut, snippets};
 use records::{
-    Brief, Hrafnar, Read, Records, Run, Walk, all_ids, mark, opt_field, recorded_at, runs_in,
-    selected, sessions_below, sessions_in, unrecorded,
+    Brief, Hrafnar, Inventory, Read, Records, Run, Walk, all_ids, mark, opt_field, recorded_at,
+    runs_in, selected, sessions_below, sessions_in, unrecorded,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -233,11 +225,10 @@ fn count(v: &str, name: &str, min: usize) -> Result<usize> {
 }
 
 pub fn run(query: &Query) -> Result<()> {
-    let projects = claude_dir()?.join("projects");
     let mut hrafnar = Hrafnar::default();
     match &query.mode {
         Mode::List => {
-            let reports = list(&projects, query, &mut hrafnar)?;
+            let reports = list(query, &mut hrafnar)?;
             if query.json {
                 print_json(&serde_json::json!({ "sessions": reports }))?;
             } else {
@@ -249,14 +240,7 @@ pub fn run(query: &Query) -> Result<()> {
         Mode::Grep { pattern, tree } => {
             let mut reports = Vec::new();
             for session in &query.sessions {
-                reports.push(grep(
-                    &projects,
-                    session,
-                    query,
-                    pattern,
-                    *tree,
-                    &mut hrafnar,
-                )?);
+                reports.push(grep(session, query, pattern, *tree, &mut hrafnar)?);
             }
             if query.json {
                 print_json(&serde_json::json!({ "sessions": reports }))?;
@@ -312,8 +296,7 @@ impl Excerpt {
     }
 }
 
-/// One subagent, or the main session, as its meta file and transcript
-/// describe it.
+/// One subagent, or the main session, as hrafnar describes it.
 #[derive(Debug, Serialize)]
 struct Agent {
     handle: String,
@@ -325,7 +308,7 @@ struct Agent {
     #[serde(skip_serializing_if = "Option::is_none")]
     unread: Option<String>,
     description: String,
-    /// None for the main session, which has no meta file.
+    /// Reserved JSON fields. hrafnar does not publish these sidecar values.
     model: Option<String>,
     finished: Option<bool>,
     start: Option<String>,
@@ -463,10 +446,10 @@ struct ItemNote {
 
 /// Every session's listing, oldest first by its earliest start; a session
 /// with no start sorts last, in the order given.
-fn list(projects: &Path, query: &Query, records: &mut dyn Records) -> Result<Vec<Report>> {
+fn list(query: &Query, records: &mut dyn Records) -> Result<Vec<Report>> {
     let mut reports = Vec::new();
     for session in &query.sessions {
-        let (agents, items) = collect(projects, session, &query.items, records)?;
+        let (agents, items) = collect(session, &query.items, records)?;
         reports.push(Report {
             session: session.clone(),
             agents,
@@ -596,38 +579,34 @@ fn unselected(walk: &mut Walk, session: &str, item: &str, native: bool) -> Resul
     }))
 }
 
-/// The main session and its subagents under `projects`, read, their runs
+/// The main session and its subagents, read, their runs
 /// weighed against hrafnar's records, sorted by start; with one note per item.
 fn collect(
-    projects: &Path,
     session: &str,
     items: &[String],
     records: &mut dyn Records,
 ) -> Result<(Vec<Agent>, Vec<ItemNote>)> {
     check_session_id(session)?;
     let mut walk = Walk::new(records);
-    let located = locate(projects, session)?;
-    let mut agents = match located.as_ref().and_then(|l| l.subagents.as_ref()) {
-        Some(dir) => subagents(dir, items)?,
-        None => Vec::new(),
-    };
+    let inventory = walk.records.agents(session)?;
+    let mut agents = subagents(inventory.as_ref(), items)?;
     // An item filter that selects no subagent is a result, not an error: the
     // item's work may all have run through hrafnar. The session must still
     // exist.
-    let here = located.is_some();
+    let here = inventory.is_some();
     for agent in &mut agents {
         agent.read(walk.records, session)?;
     }
     let b = below(&mut walk, session, items)?;
     if b.root.is_none() && !here {
-        bail!("no session {session} under {}", projects.display());
+        bail!("no session {session} found by hrafnar");
     }
     let mut main = Agent::new("main".to_string(), format!("session {session}"));
     main.is_main = true;
     // The main session carries no launch description, so an item filter never
     // selects it, and its transcript is not read.
     let with_main = items.is_empty();
-    let has_main = located.as_ref().is_some_and(|l| l.main.is_some()) || b.root.is_some();
+    let has_main = inventory.as_ref().is_some_and(|i| i.main_error().is_none()) || b.root.is_some();
     if with_main && has_main {
         main.read(walk.records, session)?;
     }
@@ -709,20 +688,31 @@ fn weigh(agent: &mut Agent, record: &[Run], launched: &[Run], walk: &mut Walk) -
     Ok(())
 }
 
-/// Every subagent in `dir` with a meta file, narrowed to `items`.
-fn subagents(dir: &Path, items: &[String]) -> Result<Vec<Agent>> {
+/// Subagents with launch descriptions, narrowed to `items`.
+fn subagents(inventory: Option<&Inventory>, items: &[String]) -> Result<Vec<Agent>> {
+    let Some(inventory) = inventory else {
+        return Ok(Vec::new());
+    };
+    for error in &inventory.errors {
+        if error.contains(" could not be listed in full: ") {
+            bail!("hrafnar transcript --agents: {error}");
+        }
+    }
     let mut agents = Vec::new();
-    for (handle, _) in transcripts_in(dir)? {
-        let Some((description, model, finished)) = read_meta(dir, &handle)? else {
-            continue;
-        };
-        if !items.is_empty() && !names_an_item(&description, items) {
+    for row in &inventory.agents {
+        if row.meta == "missing" {
             continue;
         }
-        let mut agent = Agent::new(handle, description);
-        agent.model = model;
-        agent.finished = Some(finished);
-        agents.push(agent);
+        let Some(description) = &row.description else {
+            bail!(
+                "agent {} has no description in hrafnar's inventory (metadata: {})",
+                row.agent_id,
+                row.meta
+            );
+        };
+        if items.is_empty() || names_an_item(description, items) {
+            agents.push(Agent::new(row.agent_id.clone(), description.clone()));
+        }
     }
     Ok(agents)
 }
@@ -872,7 +862,6 @@ impl GrepReport {
 /// Search a session's own streams, and with `tree` every session the
 /// records place below it.
 fn grep(
-    projects: &Path,
     session: &str,
     query: &Query,
     pattern: &str,
@@ -885,11 +874,8 @@ fn grep(
         hits: Vec::new(),
         coverage: Vec::new(),
     };
-    let located = locate(projects, session)?;
-    let agents = match located.as_ref().and_then(|l| l.subagents.as_ref()) {
-        Some(dir) => subagents(dir, &query.items)?,
-        None => Vec::new(),
-    };
+    let inventory = records.agents(session)?;
+    let agents = subagents(inventory.as_ref(), &query.items)?;
     for agent in &agents {
         report.search(
             records,
@@ -916,29 +902,28 @@ fn grep(
     }
     // The main session carries no launch description, so an item filter
     // never selects it.
-    let main = located.as_ref().is_some_and(|l| l.main.is_some());
-    if main && query.items.is_empty() {
-        report.search(records, (session, None), "main", pattern, None)?;
+    if query.items.is_empty()
+        && let Some(inventory) = &inventory
+    {
+        if let Some(error) = inventory.main_error() {
+            report.skipped("main".to_string(), error.to_string());
+        } else {
+            report.search(records, (session, None), "main", pattern, None)?;
+        }
     }
     if tree {
-        let here = Here {
-            any: located.is_some(),
-            main,
-        };
-        grep_tree(&mut report, session, here, query, pattern, records)?;
-    } else if located.is_none() {
-        bail!("no session {session} under {}", projects.display());
+        grep_tree(
+            &mut report,
+            session,
+            inventory.is_some(),
+            query,
+            pattern,
+            records,
+        )?;
+    } else if inventory.is_none() {
+        bail!("no session {session} found by hrafnar");
     }
     Ok(report)
-}
-
-/// What of the root is under the Claude projects folder.
-#[derive(Clone, Copy)]
-struct Here {
-    /// Its transcript or its subagents.
-    any: bool,
-    /// Its own transcript.
-    main: bool,
 }
 
 /// The `--tree` part of a grep: every session the records place below the
@@ -947,14 +932,14 @@ struct Here {
 fn grep_tree(
     report: &mut GrepReport,
     session: &str,
-    here: Here,
+    inventoried: bool,
     query: &Query,
     pattern: &str,
     records: &mut dyn Records,
 ) -> Result<()> {
     let mut walk = Walk::new(records);
     let b = below(&mut walk, session, &query.items)?;
-    if b.root.is_none() && !here.any {
+    if b.root.is_none() && !inventoried {
         bail!("no session {session} here or in hrafnar's records");
     }
     if b.root.is_none() && b.launched.is_none() {
@@ -967,7 +952,7 @@ fn grep_tree(
     }
     // A recorded root whose own transcript is not here is searched where
     // hrafnar finds it, unless an item filter leaves the main session out.
-    if b.root.is_some() && !here.main && query.items.is_empty() {
+    if b.root.is_some() && !inventoried && query.items.is_empty() {
         let source = format!("hrafnar {} {session}", harness_of(b.root.as_ref())?);
         report.search(walk.records, (session, None), &source, pattern, None)?;
     }
@@ -1305,18 +1290,6 @@ fn print_report(report: &Report, header: bool) {
 
 fn print_agent(agent: &Agent, session: &str) {
     println!("{}  {}", agent.handle, agent.description);
-    if let Some(finished) = agent.finished {
-        let state = if finished {
-            "finished"
-        } else {
-            "running, or not yet recorded as finished"
-        };
-        println!("  state: {state}");
-        println!(
-            "  model: {}",
-            agent.model.as_deref().unwrap_or("not recorded")
-        );
-    }
     if let Some(why) = &agent.unread {
         println!("  transcript not read: {why}");
     }

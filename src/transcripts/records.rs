@@ -26,7 +26,7 @@
 
 use crate::caller::Caller;
 use anyhow::{Context, Result, bail};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::process::Command;
@@ -58,9 +58,36 @@ pub enum Found {
     Unavailable,
 }
 
+/// Claude streams discovered by `hrafnar transcript SESSION --agents --json`.
+#[derive(Debug, Deserialize)]
+pub(super) struct Inventory {
+    pub path: String,
+    pub errors: Vec<String>,
+    pub agents: Vec<AgentRow>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct AgentRow {
+    pub agent_id: String,
+    pub meta: String,
+    pub description: Option<String>,
+}
+
+impl Inventory {
+    /// hrafnar reports failures to read the main stream separately from
+    /// failures to enumerate subagents.
+    pub fn main_error(&self) -> Option<&str> {
+        let prefix = format!("{} could not be read: ", self.path);
+        self.errors
+            .iter()
+            .find_map(|error| error.strip_prefix(&prefix))
+    }
+}
+
 /// The records, behind a trait so tests answer without a hrafnar.
 pub trait Records {
     fn ask(&mut self, ask: Ask) -> Result<Found>;
+    fn agents(&mut self, session: &str) -> Result<Option<Inventory>>;
     /// Whether the records can be asked at all.
     fn available(&self) -> bool;
     /// `hrafnar transcript SESSION [--agent AGENT] --json`, whole.
@@ -97,6 +124,39 @@ impl Hrafnar {
 impl Records for Hrafnar {
     fn available(&self) -> bool {
         !self.missing
+    }
+
+    fn agents(&mut self, session: &str) -> Result<Option<Inventory>> {
+        let args = ["transcript", "--agents", "--json", "--", session].map(str::to_string);
+        let Some(out) = self.output(&args)? else {
+            bail!("hrafnar is required to discover transcripts");
+        };
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if !out.status.success() {
+            let no_record = format!("Error: no record of session {session} on this host");
+            let no_streams = format!(
+                "Error: session {session} has neither a transcript nor a subagent directory under the claude config directories it used"
+            );
+            let said = stderr.lines().next().unwrap_or("").trim();
+            if said == no_record
+                || said.starts_with(&format!(
+                    "Error: no recorded session {session}, and no claude transcript or subagent directory for it under "
+                ))
+                || said == no_streams
+                || said.starts_with("Error: --agents applies to a claude session;")
+                || said.starts_with("Error: hrafnar does not read ")
+                || said == format!("Error: the transcript of session {session} is absent")
+            {
+                return Ok(None);
+            }
+            bail!("hrafnar transcript --agents: {}", stderr.trim());
+        }
+        for line in stderr.lines() {
+            eprintln!("{line}");
+        }
+        serde_json::from_slice(&out.stdout)
+            .map(Some)
+            .with_context(|| format!("parsing hrafnar's subagent inventory of {session}"))
     }
 
     fn transcript(&mut self, session: &str, agent: Option<&str>) -> Result<Read> {

@@ -76,39 +76,6 @@ fn iso_utc_converts_epochs() {
     assert_eq!(iso_utc(1_796_992_132), "2026-12-11T12:28:52Z");
 }
 
-/// A fresh `projects` directory under the target dir, one per test.
-fn fixture(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("target/test-fixtures/transcripts")
-        .join(name);
-    if dir.exists() {
-        fs::remove_dir_all(&dir).expect("clearing fixture");
-    }
-    fs::create_dir_all(dir.join("proj")).expect("creating fixture");
-    dir
-}
-
-fn write(path: &Path, text: &str) {
-    fs::create_dir_all(path.parent().expect("has parent")).expect("mkdir");
-    fs::write(path, text).expect("write");
-}
-
-/// A main transcript file, so the session is found here; its content is
-/// hrafnar's to read.
-fn main_file(projects: &Path, session: &str) {
-    write(&projects.join(format!("proj/{session}.jsonl")), "");
-}
-
-/// A subagent's files: an empty transcript and its meta file.
-fn subagent(projects: &Path, session: &str, handle: &str, description: &str) {
-    let dir = projects.join(format!("proj/{session}/subagents"));
-    write(&dir.join(format!("agent-{handle}.jsonl")), "");
-    write(
-        &dir.join(format!("agent-{handle}.meta.json")),
-        &serde_json::json!({ "description": description }).to_string(),
-    );
-}
-
 fn items(items: &[&str]) -> Vec<String> {
     items.iter().map(ToString::to_string).collect()
 }
@@ -126,6 +93,7 @@ fn e(kind: &str, ts: &str, text: &str) -> Value {
 /// listing, and transcript pages by session and agent.
 #[derive(Default)]
 struct Fake {
+    inventories: std::collections::HashMap<String, Value>,
     sessions: Vec<(String, Value)>,
     runs: Vec<(String, Value)>,
     listing: Vec<Value>,
@@ -156,6 +124,15 @@ impl Records for Fake {
             .iter()
             .find(|(k, _)| k == id)
             .map_or(Found::Absent, |(_, v)| Found::Record(v.clone())))
+    }
+
+    fn agents(&mut self, session: &str) -> Result<Option<Inventory>> {
+        self.inventories
+            .get(session)
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .context("fake inventory")
     }
 
     fn transcript(&mut self, session: &str, agent: Option<&str>) -> Result<Read> {
@@ -191,6 +168,27 @@ fn row(run: &str, session: &str, parent: Option<&str>, claude: &str, item: Optio
 }
 
 impl Fake {
+    fn inventory(mut self, session: &str, main: bool, agents: &[(&str, &str)]) -> Self {
+        let path = format!("/recorded-config/projects/proj/{session}.jsonl");
+        let errors = if main {
+            Vec::new()
+        } else {
+            vec![format!(
+                "{path} could not be read: No such file or directory"
+            )]
+        };
+        let agents = agents.iter().map(|(handle, description)| {
+            serde_json::json!({"agent_id": handle, "meta": "ok", "description": description})
+        }).collect::<Vec<_>>();
+        self.inventories.insert(
+            session.to_owned(),
+            serde_json::json!({
+                "path": path, "errors": errors, "complete": main, "agents": agents,
+            }),
+        );
+        self
+    }
+
     fn session(mut self, id: &str, children: Vec<Value>) -> Self {
         let v = serde_json::json!({
             "session_id": id,
@@ -233,8 +231,8 @@ fn none() -> Fake {
     Fake::default()
 }
 
-fn agents_of(projects: &Path, session: &str, fake: &mut Fake) -> Vec<Agent> {
-    collect(projects, session, &[], fake).expect("collects").0
+fn agents_of(session: &str, fake: &mut Fake) -> Vec<Agent> {
+    collect(session, &[], fake).expect("collects").0
 }
 
 /// A recorded root shows its tree run by run, nested runs included; a
@@ -242,10 +240,8 @@ fn agents_of(projects: &Path, session: &str, fake: &mut Fake) -> Vec<Agent> {
 /// record puts it, and the main transcript does not repeat it.
 #[test]
 fn a_recorded_root_walks_its_runs() {
-    let projects = fixture("recorded");
-    subagent(&projects, "s1", "a1", "Fix BUG-1");
-    main_file(&projects, "s1");
     let mut fake = none()
+        .inventory("s1", true, &[("a1", "Fix BUG-1")])
         .session("s1", vec![child("r1", Some("c1"))])
         .run("r1", vec![child("r2", Some("c2")), child("r3", None)])
         .run("r2", vec![child("r1", Some("c1"))])
@@ -260,7 +256,7 @@ fn a_recorded_root_walks_its_runs() {
             None,
             vec![e("assistant", "t1", "--- codex ---\nsession: c2\n")],
         );
-    let agents = agents_of(&projects, "s1", &mut fake);
+    let agents = agents_of("s1", &mut fake);
     let main = agents.iter().find(|a| a.is_main).expect("main shown");
     assert!(
         main.mentions.is_empty(),
@@ -289,7 +285,6 @@ fn a_recorded_root_walks_its_runs() {
 /// A run's outcome, including its brief and start, comes from its own record.
 #[test]
 fn a_run_carries_its_outcome() {
-    let projects = fixture("outcome");
     let mut fake = none().session("cx", vec![child("r1", Some("c1"))]);
     fake.runs.push((
         "r1".into(),
@@ -300,7 +295,7 @@ fn a_run_carries_its_outcome() {
             "operator_prompt": {"text": "Do X", "chars": 4000, "truncated": true},
         }),
     ));
-    let agents = agents_of(&projects, "cx", &mut fake);
+    let agents = agents_of("cx", &mut fake);
     let run = &agents[0].record.as_ref().expect("record")[0].children[0];
     assert_eq!(
         run.outcome,
@@ -329,9 +324,8 @@ fn a_run_carries_its_outcome() {
 /// history as unconfirmed, hrafnar not knowing it says so.
 #[test]
 fn a_text_mention_carries_its_evidence() {
-    let projects = fixture("evidence");
-    main_file(&projects, "s1");
     let mut fake = none()
+        .inventory("s1", true, &[])
         .session("known", vec![child("k1", Some("kc"))])
         .run("k1", vec![])
         .stream(
@@ -343,7 +337,7 @@ fn a_text_mention_carries_its_evidence() {
                 "--- claude ---\nsession: known\n--- codex ---\nsession: forged\n",
             )],
         );
-    let agents = agents_of(&projects, "s1", &mut fake);
+    let agents = agents_of("s1", &mut fake);
     assert_eq!(agents.len(), 1);
     let m = &agents[0].mentions;
     let Evidence::Unconfirmed { history } = &m[0].evidence else {
@@ -358,12 +352,11 @@ fn a_text_mention_carries_its_evidence() {
 /// it unconfirmed. A null `kind`, which hrafnar publishes, is accepted.
 #[test]
 fn only_a_matching_run_confirms_a_mention() {
-    let projects = fixture("confirm");
-    subagent(&projects, "s1", "a1", "x");
     let mut audit = child("r2", Some("c2"));
     audit["source"] = "audit".into();
     audit["kind"] = Value::Null;
     let mut fake = none()
+        .inventory("s1", false, &[("a1", "x")])
         .session("s1", vec![child("r1", Some("c1")), audit])
         .run("r1", vec![])
         .stream(
@@ -375,7 +368,7 @@ fn only_a_matching_run_confirms_a_mention() {
                 "--- claude ---\nsession: c1\n--- codex ---\nsession: c2\n",
             )],
         );
-    let agents = agents_of(&projects, "s1", &mut fake);
+    let agents = agents_of("s1", &mut fake);
     let a1 = agents.iter().find(|a| !a.is_main).expect("agent");
     let evidence: Vec<&Evidence> = a1.mentions.iter().map(|m| &m.evidence).collect();
     assert_eq!(
@@ -398,10 +391,8 @@ fn only_a_matching_run_confirms_a_mention() {
 /// listed evidence.
 #[test]
 fn a_native_root_walks_the_runs_listed_under_it() {
-    let projects = fixture("native");
-    subagent(&projects, "s1", "a1", "Fix BUG-1");
-    main_file(&projects, "s1");
     let mut fake = none()
+        .inventory("s1", true, &[("a1", "Fix BUG-1")])
         .run("r1", vec![child("r2", Some("c2"))])
         .run("r2", vec![])
         .run("r9", vec![child("r1", Some("c1"))])
@@ -422,7 +413,7 @@ fn a_native_root_walks_the_runs_listed_under_it() {
     fake.listing[2]["caller"] =
         serde_json::json!({"kind": "agent", "session": "s1", "agent_id": "a1"});
     fake.listing[4]["caller"] = serde_json::json!({"kind": "main", "session": "s1"});
-    let agents = agents_of(&projects, "s1", &mut fake);
+    let agents = agents_of("s1", &mut fake);
     let main = agents.iter().find(|a| a.is_main).expect("main");
     let a1 = agents.iter().find(|a| !a.is_main).expect("agent");
     let launched = a1.launched.as_ref().expect("agent's recorded launches");
@@ -445,7 +436,7 @@ fn a_native_root_walks_the_runs_listed_under_it() {
         }
     );
 
-    let (agents, items) = collect(&projects, "s1", &["BUG-1".into()], &mut fake).expect("filtered");
+    let (agents, items) = collect("s1", &["BUG-1".into()], &mut fake).expect("filtered");
     assert_eq!(agents.len(), 1);
     assert!(agents[0].launched.is_none());
     assert_eq!(items[0].runs.len(), 1);
@@ -460,9 +451,8 @@ fn a_native_root_walks_the_runs_listed_under_it() {
 /// children are context, and one labelled again is shown once, inside.
 #[test]
 fn an_item_selects_runs_by_label() {
-    let projects = fixture("item-runs");
-    main_file(&projects, "s1");
     let mut fake = none()
+        .inventory("s1", true, &[])
         .run("r1", vec![child("r2", Some("c2")), child("r3", Some("c3"))])
         .run("r2", vec![])
         .run("r3", vec![])
@@ -476,7 +466,7 @@ fn an_item_selects_runs_by_label() {
     let mut nameless = row("x", "c5", None, "s1", Some("A"));
     nameless["run_id"] = Value::Null;
     fake.listing.push(nameless);
-    let (agents, notes) = collect(&projects, "s1", &items(&["A"]), &mut fake).expect("collects");
+    let (agents, notes) = collect("s1", &items(&["A"]), &mut fake).expect("collects");
     assert!(agents.is_empty(), "no subagent; main is left out");
     let note = &notes[0];
     let tops: Vec<&str> = note.runs.iter().map(|r| r.run_id.as_str()).collect();
@@ -496,7 +486,6 @@ fn an_item_selects_runs_by_label() {
 /// invocations and a descendant of the first: selected once.
 #[test]
 fn a_run_reached_twice_is_selected_once() {
-    let projects = fixture("item-twice");
     let mut fake = none()
         .run("cr-inv", vec![child("d1", Some("cd"))])
         .run("d1", vec![child("msg", Some("cr"))])
@@ -520,7 +509,7 @@ fn a_run_reached_twice_is_selected_once() {
                 .expect("list");
             invs.reverse();
         }
-        let (_, notes) = collect(&projects, "cr", &items(&["A"]), &mut fake).expect("collects");
+        let (_, notes) = collect("cr", &items(&["A"]), &mut fake).expect("collects");
         let tops: Vec<&str> = notes[0].runs.iter().map(|r| r.run_id.as_str()).collect();
         assert_eq!(tops, vec!["cr-inv"], "descendant first: {descendant_first}");
     }
@@ -530,9 +519,7 @@ fn a_run_reached_twice_is_selected_once() {
 /// records; hits carry the entry they are in.
 #[test]
 fn grep_never_walks_the_records() {
-    let projects = fixture("grep");
-    main_file(&projects, "s1");
-    let mut fake = none().stream(
+    let mut fake = none().inventory("s1", true, &[]).stream(
         "s1",
         None,
         vec![
@@ -541,15 +528,7 @@ fn grep_never_walks_the_records() {
         ],
     );
     fake.refuse = true;
-    let report = grep(
-        &projects,
-        "s1",
-        &grep_query(false),
-        "needle",
-        false,
-        &mut fake,
-    )
-    .expect("no lookup");
+    let report = grep("s1", &grep_query(false), "needle", false, &mut fake).expect("no lookup");
     assert_eq!(report.hits.len(), 1);
     assert_eq!(
         (report.hits[0].entry, report.hits[0].kind),
@@ -574,26 +553,17 @@ fn grep_query(tree: bool) -> Query {
 /// harness, and lists what hrafnar cannot read with its reason.
 #[test]
 fn grep_tree_searches_confirmed_sessions_and_says_what_it_skipped() {
-    let projects = fixture("grep-tree");
-    main_file(&projects, "s1");
     let mut grok = child("r3", Some("cg"));
     grok["harness"] = "grok".into();
     let mut fake = none()
+        .inventory("s1", true, &[])
         .session("s1", vec![child("r1", Some("cx")), grok])
         .run("r1", vec![child("r9", Some("cx"))])
         .run("r9", vec![])
         .run("r3", vec![])
         .stream("s1", None, vec![e("user", "t1", "root")])
         .stream("cx", None, vec![e("assistant", "t2", "the needle")]);
-    let report = grep(
-        &projects,
-        "s1",
-        &grep_query(true),
-        "needle",
-        true,
-        &mut fake,
-    )
-    .expect("greps");
+    let report = grep("s1", &grep_query(true), "needle", true, &mut fake).expect("greps");
     assert_eq!(report.hits.len(), 1, "cx once, though two runs");
     assert_eq!(report.hits[0].source, "hrafnar codex cx");
     let skipped: Vec<&str> = report
@@ -609,9 +579,8 @@ fn grep_tree_searches_confirmed_sessions_and_says_what_it_skipped() {
 /// hit says per item how its run stands.
 #[test]
 fn grep_tree_by_item_relates_each_hit() {
-    let projects = fixture("grep-item");
-    main_file(&projects, "s1");
     let mut fake = none()
+        .inventory("s1", true, &[])
         .run("r1", vec![child("r2", Some("c1"))])
         .run("r2", vec![])
         .stream(
@@ -636,7 +605,7 @@ fn grep_tree_by_item_relates_each_hit() {
     ];
     let mut q = grep_query(true);
     q.items = items(&["A", "B"]);
-    let report = grep(&projects, "s1", &q, "needle", true, &mut fake).expect("greps");
+    let report = grep("s1", &q, "needle", true, &mut fake).expect("greps");
     let rels: Vec<Vec<(&str, Relation)>> = report
         .hits
         .iter()
@@ -660,22 +629,14 @@ fn grep_tree_by_item_relates_each_hit() {
 /// of a command matches, and a hrafnar header inside one is found.
 #[test]
 fn a_calls_strings_are_searched_as_written() {
-    let projects = fixture("call-text");
-    main_file(&projects, "s1");
     let call = serde_json::json!({"kind": "tool_call", "timestamp": "t1", "name": "Bash",
         "arguments": {"command": "echo 'a\nb'\n--- codex ---\nsession: c9\n"}});
-    let mut fake = none().stream("s1", None, vec![call]);
-    let report = grep(
-        &projects,
-        "s1",
-        &grep_query(false),
-        "a\nb",
-        false,
-        &mut fake,
-    )
-    .expect("greps");
+    let mut fake = none()
+        .inventory("s1", true, &[])
+        .stream("s1", None, vec![call]);
+    let report = grep("s1", &grep_query(false), "a\nb", false, &mut fake).expect("greps");
     assert_eq!(report.hits.len(), 1);
-    let agents = agents_of(&projects, "s1", &mut fake);
+    let agents = agents_of("s1", &mut fake);
     assert_eq!(sessions(&agents[0]), vec!["c9"]);
 }
 
@@ -683,7 +644,6 @@ fn a_calls_strings_are_searched_as_written() {
 /// that resumed the root is not searched again.
 #[test]
 fn a_root_invocation_has_its_outcome_and_is_searched_once() {
-    let projects = fixture("root-outcome");
     let mut resumed = child("r1", Some("cr"));
     resumed["harness"] = "claude".into();
     let mut fake = none()
@@ -694,7 +654,7 @@ fn a_root_invocation_has_its_outcome_and_is_searched_once() {
         "cr-inv".into(),
         serde_json::json!({"run_id": "cr-inv", "children": [], "response": "ok"}),
     ));
-    let agents = agents_of(&projects, "cr", &mut fake);
+    let agents = agents_of("cr", &mut fake);
     let inv = &agents[0].record.as_ref().expect("record")[0];
     assert_eq!(
         inv.outcome.as_ref().and_then(|o| o.response.as_deref()),
@@ -706,7 +666,7 @@ fn a_root_invocation_has_its_outcome_and_is_searched_once() {
     );
     let mut q = grep_query(true);
     q.sessions = vec!["cr".into()];
-    let report = grep(&projects, "cr", &q, "needle", true, &mut fake).expect("greps");
+    let report = grep("cr", &q, "needle", true, &mut fake).expect("greps");
     assert_eq!(report.hits.len(), 1, "{:?}", report.coverage);
 }
 
@@ -753,18 +713,16 @@ fn show_pages_and_cuts() {
 /// record is enough.
 #[test]
 fn a_recorded_root_needs_no_claude_files() {
-    let projects = fixture("record-only");
     let mut fake = none()
         .session("cx", vec![child("r1", Some("c1"))])
         .run("r1", vec![]);
-    let agents = agents_of(&projects, "cx", &mut fake);
+    let agents = agents_of("cx", &mut fake);
     assert_eq!(agents.len(), 1);
     assert!(agents[0].record.as_ref().is_some_and(|r| r.len() == 1));
-    collect(&projects, "-x", &[], &mut none()).expect_err("reads as an option");
-    // No Claude projects folder at all is absence, not an error.
-    let gone = projects.join("no-such-dir");
+    collect("-x", &[], &mut none()).expect_err("reads as an option");
+    // No Claude inventory is needed for a recorded root.
     let mut fake = none().session("cx", vec![]);
-    let agents = agents_of(&gone, "cx", &mut fake);
+    let agents = agents_of("cx", &mut fake);
     assert_eq!(
         agents.len(),
         1,
@@ -774,25 +732,24 @@ fn a_recorded_root_needs_no_claude_files() {
 
 #[test]
 fn a_lone_session_is_summarized_and_an_unknown_one_fails() {
-    let projects = fixture("neither");
-    main_file(&projects, "s1");
-    let mut fake = none().stream("s1", None, vec![e("user", "t1", "nothing here")]);
-    let agents = agents_of(&projects, "s1", &mut fake);
+    let mut fake =
+        none()
+            .inventory("s1", true, &[])
+            .stream("s1", None, vec![e("user", "t1", "nothing here")]);
+    let agents = agents_of("s1", &mut fake);
     assert_eq!(agents.len(), 1, "summarized though it launched nothing");
     assert_eq!(
         agents[0].first_prompt.as_ref().map(|e| e.text.as_str()),
         Some("nothing here")
     );
-    let err = collect(&projects, "absent", &[], &mut none()).expect_err("no session");
+    let err = collect("absent", &[], &mut none()).expect_err("no session");
     assert!(err.to_string().contains("no session absent"), "{err}");
 }
 
 #[test]
 fn main_does_not_repeat_a_subagents_runs() {
-    let projects = fixture("both");
-    subagent(&projects, "s1", "a1", "Fix BUG-1");
-    main_file(&projects, "s1");
     let mut fake = none()
+        .inventory("s1", true, &[("a1", "Fix BUG-1")])
         .stream(
             "s1",
             Some("a1"),
@@ -809,7 +766,7 @@ fn main_does_not_repeat_a_subagents_runs() {
                 e("user", "t3", "report:\n--- codex ---\nsession: by-agent\n"),
             ],
         );
-    let agents = agents_of(&projects, "s1", &mut fake);
+    let agents = agents_of("s1", &mut fake);
     assert_eq!(agents.len(), 2);
     assert!(agents[0].is_main, "sorted by start");
     assert_eq!(sessions(&agents[0]), vec!["by-main"]);
@@ -818,25 +775,23 @@ fn main_does_not_repeat_a_subagents_runs() {
         agents[1].last_text.as_ref().map(|e| e.text.as_str()),
         Some("all fixed")
     );
-    let (agents, _) = collect(&projects, "s1", &items(&["BUG-1"]), &mut fake).expect("collects");
+    let (agents, _) = collect("s1", &items(&["BUG-1"]), &mut fake).expect("collects");
     assert_eq!(agents.len(), 1, "an item filter leaves main out");
     assert!(!agents[0].is_main);
     // An item no description names is an empty result, since its work may
     // all have run through hrafnar.
-    let (agents, notes) =
-        collect(&projects, "s1", &items(&["BUG-2"]), &mut fake).expect("collects");
+    let (agents, notes) = collect("s1", &items(&["BUG-2"]), &mut fake).expect("collects");
     assert!(agents.is_empty());
     assert_eq!(notes[0].subagents, 0);
-    assert!(collect(&projects, "nowhere", &items(&["BUG-1"]), &mut none()).is_err());
+    assert!(collect("nowhere", &items(&["BUG-1"]), &mut none()).is_err());
 }
 
 /// Several sessions list oldest first.
 #[test]
 fn sessions_list_oldest_first() {
-    let projects = fixture("several");
-    main_file(&projects, "late");
-    main_file(&projects, "early");
     let mut fake = none()
+        .inventory("late", true, &[])
+        .inventory("early", true, &[])
         .stream("late", None, vec![e("user", "t9", "x")])
         .stream("early", None, vec![e("user", "t1", "y")]);
     let query = Query {
@@ -845,17 +800,31 @@ fn sessions_list_oldest_first() {
         mode: Mode::List,
         json: false,
     };
-    let reports = list(&projects, &query, &mut fake).expect("lists");
+    let reports = list(&query, &mut fake).expect("lists");
     let order: Vec<&str> = reports.iter().map(|r| r.session.as_str()).collect();
     assert_eq!(order, vec!["early", "late"]);
 }
 
 #[test]
-fn a_meta_file_without_a_description_fails() {
-    let projects = fixture("bad-meta");
-    let sub = projects.join("proj/s1/subagents");
-    write(&sub.join("agent-a1.jsonl"), "");
-    write(&sub.join("agent-a1.meta.json"), r#"{"model": "x"}"#);
-    let err = collect(&projects, "s1", &[], &mut none()).expect_err("no description");
+fn an_inventory_row_without_a_description_fails() {
+    let mut fake = none().inventory("s1", false, &[("a1", "x")]);
+    fake.inventories.get_mut("s1").expect("inventory")["agents"][0]["description"] = Value::Null;
+    let err = collect("s1", &[], &mut fake).expect_err("no description");
     assert!(err.to_string().contains("description"), "{err}");
+}
+
+#[test]
+fn grep_searches_surviving_subagents_when_main_is_missing() {
+    let mut fake = none()
+        .inventory("s1", false, &[("a1", "Fix BUG-1")])
+        .stream("s1", Some("a1"), vec![e("assistant", "t1", "needle")]);
+    let report = grep("s1", &grep_query(false), "needle", false, &mut fake).expect("greps");
+    assert_eq!(report.hits.len(), 1);
+    assert_eq!(report.hits[0].source, "a1");
+    assert!(
+        report
+            .coverage
+            .iter()
+            .any(|c| c.source == "main" && !c.searched)
+    );
 }

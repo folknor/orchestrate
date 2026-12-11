@@ -42,7 +42,7 @@ summaries, so a new procedure appears there by being declared.
 The builtins emit no procedure. `orchestrate transcripts
 SESSION... [--item ID]... [--grep PATTERN [--tree]] [--show] [--json]`
 (`src/transcripts.rs`) lists the subagents Claude Code sessions launched, read
-from the harness's own `subagents/` directory, with what each concluded and the
+through `hrafnar transcript --agents`, with what each concluded and the
 hrafnar runs below them, so `resolve spar`'s accountant can reach the
 transcripts behind an item. Where hrafnar launched a session it records which
 run started which, and the command walks those records (`hrafnar sessions
@@ -56,8 +56,8 @@ say of it. `--grep --tree` also searches the sessions those runs ran in, and
 description and hrafnar runs by their effective item label, matched exactly,
 the runs below a selected one shown as context. Every transcript, of any
 harness, is read through `hrafnar transcript` (`src/transcripts/entries.rs`);
-the formats are hrafnar's. The harness's subagent file layout is undocumented,
-so the command fails on a meta file missing a field it reads rather than guess.
+the formats are hrafnar's. The inventory can find surviving subagents after
+the main transcript is gone.
 `orchestrate cost SESSION... [--item ID]... [--json]` (`src/cost.rs`) reports
 what a session spent: per transcript stream (the session's own and each
 subagent's), recorded responses counted once by message id, token categories
