@@ -82,6 +82,8 @@ enum Command<'a> {
     InstallHelp,
     /// `check --help`: what checking validates.
     CheckHelp,
+    /// `transcripts --help`: how to list and search session transcripts.
+    TranscriptsHelp,
     /// Sleep this many wall-clock seconds.
     Flush(u64),
     /// Emit `procedure` of `package`, in `mode` when it has modes.
@@ -139,6 +141,7 @@ fn main() -> Result<()> {
         }
         (Command::InstallHelp, _) => println!("{INSTALL_HELP}"),
         (Command::CheckHelp, _) => println!("{CHECK_HELP}"),
+        (Command::TranscriptsHelp, _) => println!("{TRANSCRIPTS_HELP}"),
         (Command::Flush(secs), _) => std::thread::sleep(Duration::from_secs(secs)),
         (
             Command::Emit {
@@ -257,7 +260,10 @@ fn parse<'a, S: AsRef<str>>(registry: &'a Registry, args: &[S]) -> Result<Comman
             bail!("{word}: {PROJECT_FLAG} not allowed")
         }
         (Some("flush"), false) => parse_flush(&args[1..]),
-        (Some("transcripts"), false) => Ok(Command::Transcripts(transcripts::parse(&args[1..])?)),
+        (Some("transcripts"), false) => match &args[1..] {
+            ["-h" | "--help"] => Ok(Command::TranscriptsHelp),
+            rest => Ok(Command::Transcripts(transcripts::parse(rest)?)),
+        },
         (Some("check"), false) => match &args[1..] {
             ["-h" | "--help"] => Ok(Command::CheckHelp),
             [path] if !path.starts_with('-') => Ok(Command::Check(PathBuf::from(*path))),
@@ -494,6 +500,7 @@ fn help_text(registry: &Registry) -> String {
             "hrafnar sessions each ran, nested runs from hrafnar's",
             "records. ITEM keeps only subagents whose description",
             "names it. --grep prints matching messages.",
+            "See `orchestrate transcripts --help`.",
         ],
     );
     entry(
@@ -591,6 +598,18 @@ Options:
     --force       Replace an installed package of the same name. Without
                   it, installing over one is refused.
     -h, --help    Print this help.";
+
+const TRANSCRIPTS_HELP: &str = "\
+usage: orchestrate transcripts SESSION [ITEM...] [--grep PATTERN]
+
+List the subagents of Claude Code session SESSION and the hrafnar
+sessions they ran. Supply ITEM IDs to select subagents whose descriptions
+name any of those IDs.
+
+Options:
+    --grep PATTERN    Print local transcript messages containing PATTERN
+                      as a plain substring.
+    -h, --help        Print this help.";
 
 const CHECK_HELP: &str = "\
 usage: orchestrate check PACKAGE
@@ -826,6 +845,20 @@ mod tests {
         for word in ["check PACKAGE", "install PACKAGE", "list"] {
             assert!(help.contains(word), "{word}");
         }
+    }
+
+    #[test]
+    fn transcripts_help_parses_without_a_session() {
+        for flag in ["-h", "--help"] {
+            assert!(matches!(
+                parse(&["transcripts", flag]),
+                Ok(Command::TranscriptsHelp)
+            ));
+        }
+        assert!(matches!(
+            parse(&["transcripts", "session", "--grep", "--help"]),
+            Ok(Command::Transcripts(query)) if query.grep.as_deref() == Some("--help")
+        ));
     }
 
     #[test]
