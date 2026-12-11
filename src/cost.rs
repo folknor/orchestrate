@@ -531,9 +531,6 @@ pub fn report(
         bail!("no session {session} under {}", projects.display());
     };
     let all = listed(&located, session, items)?;
-    if !items.is_empty() && !all.iter().any(|s| s.3) {
-        bail!("no subagent of session {session} matches");
-    }
     let mut read = Vec::new();
     for (_, _, path, _) in &all {
         let text =

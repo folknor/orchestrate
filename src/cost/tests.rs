@@ -194,8 +194,9 @@ fn responses_count_once_and_shared_ones_belong_to_no_stream() {
     assert!(r.shared.models.is_empty());
     let r = report(&dir, "S", &["26".into(), "27".into()], &mut fake).expect("reports");
     assert_eq!(r.naming_several, vec!["a1".to_string()]);
-    report(&dir, "S", &["99".to_string()], &mut fake).expect_err("nothing matches");
-    report(&dir, "T", &[], &mut fake).expect_err("no such session");
+    let r = report(&dir, "S", &["99".to_string()], &mut fake).expect("reports");
+    assert!(r.streams.is_empty());
+    report(&dir, "T", &["99".to_string()], &mut fake).expect_err("no such session");
 }
 
 #[test]
@@ -233,16 +234,10 @@ fn hrafnar_reads_by_item_then_by_role_and_reprices() {
     assert!((r.total.dollars - 8.0).abs() < 1e-9);
 
     fake.asked.clear();
-    let r = report(&dir, "S", &["26".to_string()], &mut fake);
-    // No subagent names 26 in this fixture.
-    r.expect_err("nothing matches");
-    write(
-        &dir.join("proj/S/subagents/agent-b.meta.json"),
-        r#"{"description":"Scout 26"}"#,
-    );
-    write(&dir.join("proj/S/subagents/agent-b.jsonl"), "");
     let r = report(&dir, "S", &["26".to_string()], &mut fake).expect("reports");
+    assert!(r.streams.is_empty());
     assert_eq!(r.hrafnar.invocations, 2);
+    assert!((r.total.dollars - 4.0).abs() < 1e-9);
     assert_eq!(
         fake.asked,
         vec![
