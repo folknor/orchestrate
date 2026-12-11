@@ -14,23 +14,33 @@
 // which row is right. The format is the harness's internal one, not a
 // published contract.
 //
-// hrafnar: `hrafnar sessions --usage --all --claude-session SESSION --json`,
-// its published report of the claude invocations recorded under the Claude
-// Code session that started their tree, subagents' launches included. It
-// counts claude runs only, aggregated: which run, and which subagent launched
-// it, are not in it (listing a Claude Code session's runs is hrafnar#55).
+// hrafnar: `hrafnar sessions --json --all --claude-session SESSION` lists
+// every invocation recorded under the Claude Code session that started its
+// tree, subagents' launches included, with its effective labels and the run
+// that started it. Each listed claude or codex invocation is then read alone
+// (`sessions --run ID --json`) for its own ledger, which is per invocation
+// even where a codex digest is the session's running total. The listing
+// fixes membership, labels and parent links; the item and role groups are
+// sums of the per-run figures, so they cannot disagree with them. A row that
+// cannot be matched to exactly one run record is counted, never priced.
 // `--all` because the session, not the project, is the scope; no `--since`,
-// because a session has no window.
+// because a session has no window. A run with no hrafnar parent was launched
+// by the session or one of its Agent-tool subagents: hrafnar records only
+// `CLAUDE_CODE_SESSION_ID`, which a subagent shares, so which is not known,
+// and transcript text naming a run is not used to guess: a mention proves a
+// run exists, not who launched it.
 //
 // Dollars are list-price estimates at one fixed tariff, `RATES`, never the
-// bill. hrafnar's buckets are repriced at the same tariff so the two sources
-// compare; the cost claude itself reported is shown beside them. Tokens of a
-// model or category without a rate are reported as unpriced.
+// bill. hrafnar's claude tokens are repriced at the same tariff so the two
+// sources compare; the cost claude itself stated is shown beside them. Codex
+// tokens are always unpriced: there is no codex tariff and codex states no
+// cost. Tokens of a model or category without a rate are reported as
+// unpriced.
 //
 // The two sources read different files: the native transcripts are the
-// session's and its subagents', and every hrafnar claude run is a session of
-// its own. Their sum assumes no response appears in both, which the aggregate
-// cannot test, and says so. Sessions are reported one by one with no grand
+// session's and its subagents', and every hrafnar run is a session of its
+// own. Their sum assumes no response appears in both, which nothing here can
+// test, and says so. Sessions are reported one by one with no grand
 // total, since one given session may sit inside another's hrafnar tree.
 
 use crate::transcripts::{
@@ -348,43 +358,122 @@ pub struct Shared {
 pub struct Hrafnar {
     /// False when hrafnar could not be asked.
     pub available: bool,
+    /// The selected invocations, in the listing's order (oldest first).
+    pub runs: Vec<Run>,
+    /// Sums of the selected runs by their effective item label.
     pub by_item: Vec<Group>,
-    /// Absent when more than one item is selected: per-item role reads would
-    /// not share one snapshot.
-    pub by_role: Option<Vec<Group>>,
-    /// The role read's invocations differ from the item read's.
-    pub reads_disagree: bool,
+    /// Sums of the selected runs by their effective role label.
+    pub by_role: Vec<Group>,
+    pub spend: Spend,
+}
+
+/// One invocation as the listing recorded it, with what its own ledger says.
+#[derive(Debug, Default, Clone, Serialize)]
+pub struct Run {
+    pub run_id: Option<String>,
+    pub session: Option<String>,
+    pub harness: String,
+    pub kind: String,
+    pub timestamp: Option<String>,
+    /// The hrafnar run that started this one. None for a run started from
+    /// the Claude Code session or one of its Agent-tool subagents: hrafnar
+    /// records the session (`CLAUDE_CODE_SESSION_ID`, which a subagent
+    /// shares with its parent) and nothing naming the agent, so which of
+    /// them launched it is not known.
+    pub parent_run: Option<String>,
+    /// The parent is in the listing, though maybe not in the selection.
+    pub parent_listed: bool,
+    /// The parent's id is listed more than once, so it names no single run.
+    pub parent_ambiguous: bool,
+    /// Effective labels, inherited ones included, as hrafnar resolved them.
+    pub item: Option<String>,
+    pub role: Option<String>,
+    pub ledger: Ledger,
+    /// The invocation's own spend, never its children's.
+    pub spend: Spend,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ledger {
+    /// Read; `complete` false makes its figures a lower bound.
+    Read { complete: bool },
+    /// The run was read and recorded no ledger (older rows).
+    #[default]
+    Missing,
+    /// The listed row could not be matched to one run record.
+    Unjoinable { reason: String },
+    /// A harness hrafnar records no per-invocation spend for.
+    Unsupported,
+}
+
+/// Invocations and what their ledgers add up to.
+#[derive(Debug, Default, Clone, Serialize)]
+pub struct Spend {
     pub invocations: u64,
     pub without_ledger: u64,
     pub partial: u64,
+    pub unjoinable: u64,
+    pub unsupported: u64,
+    /// By `harness:model`, so a model name two harnesses use is not pooled.
     pub models: BTreeMap<String, HrafnarModel>,
-    pub reported_usd: f64,
-    /// Some model's reported cost was missing.
-    pub reported_incomplete: bool,
+    /// Claude tokens at the tariff; codex tokens are always unpriced.
     pub priced: Priced,
+    /// The dollars claude stated.
+    pub reported_usd: f64,
+    /// Some claude model's cost was not stated.
+    pub reported_incomplete: bool,
+}
+
+impl Spend {
+    fn add(&mut self, o: &Spend) {
+        self.invocations += o.invocations;
+        self.without_ledger += o.without_ledger;
+        self.partial += o.partial;
+        self.unjoinable += o.unjoinable;
+        self.unsupported += o.unsupported;
+        for (k, m) in &o.models {
+            let e = self
+                .models
+                .entry(k.clone())
+                .or_insert_with(|| HrafnarModel {
+                    harness: m.harness.clone(),
+                    ..HrafnarModel::default()
+                });
+            e.tokens.add(&m.tokens);
+            e.reported_usd += m.reported_usd;
+            e.cost_unknown |= m.cost_unknown;
+            e.split_invalid |= m.split_invalid;
+        }
+        self.priced.add(o.priced);
+        self.reported_usd += o.reported_usd;
+        self.reported_incomplete |= o.reported_incomplete;
+    }
+
+    /// Anything that makes the figures a lower bound.
+    fn incomplete(&self) -> bool {
+        self.without_ledger + self.partial + self.unjoinable + self.unsupported > 0
+    }
 }
 
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct Group {
     /// The label's value; None for invocations without the label.
     pub value: Option<String>,
-    pub invocations: u64,
-    pub without_ledger: u64,
-    pub partial: u64,
-    pub models: BTreeMap<String, HrafnarModel>,
-    pub priced: Priced,
-    pub reported_usd: f64,
-    pub reported_incomplete: bool,
+    pub spend: Spend,
 }
 
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct HrafnarModel {
+    pub harness: String,
     pub tokens: Tokens,
-    /// The cost claude reported, summed where it reported one.
+    /// The cost the harness stated, summed where it stated one.
     pub reported_usd: f64,
-    /// Some invocation's cost was not reported.
-    pub reported_incomplete: bool,
-    pub partial: bool,
+    /// Some invocation stated no cost (codex never does).
+    pub cost_unknown: bool,
+    /// Some ledger's 5m and 1h writes exceeded its cache writes; its writes
+    /// are counted unsplit, so unpriced.
+    pub split_invalid: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -409,11 +498,15 @@ pub struct Report {
     pub total: Priced,
 }
 
-/// hrafnar's usage report, behind a trait so tests answer without a hrafnar.
+/// hrafnar's records, behind a trait so tests answer without a hrafnar.
 pub trait Usage {
-    /// The report for invocations under `session`, grouped by label `key`,
-    /// narrowed to `item` when given. None when hrafnar cannot be asked.
-    fn report(&mut self, session: &str, key: &str, item: Option<&str>) -> Result<Option<Value>>;
+    /// `hrafnar sessions --json --all --claude-session SESSION`: every
+    /// invocation recorded under the session. None when hrafnar cannot be
+    /// asked.
+    fn listing(&mut self, session: &str) -> Result<Option<Value>>;
+    /// `hrafnar sessions --run ID --json`: one invocation with its ledger.
+    /// None when hrafnar has no recorded run of that id.
+    fn run(&mut self, run_id: &str) -> Result<Option<Value>>;
 }
 
 #[derive(Default)]
@@ -421,23 +514,16 @@ pub struct HrafnarUsage {
     missing: bool,
 }
 
-impl Usage for HrafnarUsage {
-    fn report(&mut self, session: &str, key: &str, item: Option<&str>) -> Result<Option<Value>> {
+/// hrafnar's answer to `sessions --run` for an id it does not know.
+const NO_RUN: &str = "no recorded run";
+
+impl HrafnarUsage {
+    /// stdout as JSON; Err(stderr) on a failed exit.
+    fn ask(&mut self, args: &[String]) -> Result<Option<std::result::Result<Value, String>>> {
         if self.missing {
             return Ok(None);
         }
-        let mut args = vec![
-            "sessions".to_string(),
-            "--usage".to_string(),
-            "--all".to_string(),
-            format!("--claude-session={session}"),
-            format!("--by=label:{key}"),
-            "--json".to_string(),
-        ];
-        if let Some(item) = item {
-            args.push(format!("--label=item={item}"));
-        }
-        let out = match Command::new("hrafnar").args(&args).output() {
+        let out = match Command::new("hrafnar").args(args).output() {
             Ok(out) => out,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 self.missing = true;
@@ -448,13 +534,44 @@ impl Usage for HrafnarUsage {
         };
         let stderr = String::from_utf8_lossy(&out.stderr);
         if !out.status.success() {
-            bail!("hrafnar sessions --usage: {}", stderr.trim());
+            return Ok(Some(Err(stderr.trim().to_string())));
         }
         for line in stderr.lines() {
             eprintln!("{line}");
         }
-        let v = serde_json::from_slice(&out.stdout).context("parsing hrafnar's usage report")?;
-        Ok(Some(v))
+        let v = serde_json::from_slice(&out.stdout)
+            .with_context(|| format!("parsing hrafnar {}", args.join(" ")))?;
+        Ok(Some(Ok(v)))
+    }
+}
+
+impl Usage for HrafnarUsage {
+    fn listing(&mut self, session: &str) -> Result<Option<Value>> {
+        let args = [
+            "sessions".to_string(),
+            "--json".to_string(),
+            "--all".to_string(),
+            format!("--claude-session={session}"),
+        ];
+        match self.ask(&args)? {
+            None => Ok(None),
+            Some(Ok(v)) => Ok(Some(v)),
+            Some(Err(e)) => bail!("hrafnar sessions --json: {e}"),
+        }
+    }
+
+    fn run(&mut self, run_id: &str) -> Result<Option<Value>> {
+        let args = [
+            "sessions".to_string(),
+            format!("--run={run_id}"),
+            "--json".to_string(),
+        ];
+        match self.ask(&args)? {
+            None => bail!("hrafnar stopped answering"),
+            Some(Ok(v)) => Ok(Some(v)),
+            Some(Err(e)) if e.contains(&format!("{NO_RUN} {run_id}")) => Ok(None),
+            Some(Err(e)) => bail!("hrafnar sessions --run {run_id}: {e}"),
+        }
     }
 }
 
@@ -613,95 +730,231 @@ pub fn report(
     out.native.add(out.shared.priced);
     out.hrafnar = hrafnar(session, items, usage)?;
     out.total = out.native;
-    out.total.add(out.hrafnar.priced);
+    out.total.add(out.hrafnar.spend.priced);
     Ok(out)
 }
 
-/// hrafnar's figure: one read grouped by item for the headline, and a second
-/// grouped by role when it covers the same invocations.
+fn text(v: &Value, key: &str) -> Option<String> {
+    v.get(key).and_then(Value::as_str).map(str::to_string)
+}
+
+/// hrafnar's figure: the invocations listed under the session, selected by
+/// their effective item label, each joined to its own run record for its
+/// ledger. Membership, labels and parent links are the listing's, read
+/// once; a run read only supplies the ledger.
 fn hrafnar(session: &str, items: &[String], usage: &mut dyn Usage) -> Result<Hrafnar> {
     let mut h = Hrafnar::default();
-    let Some(v) = usage.report(session, "item", None)? else {
+    let Some(v) = usage.listing(session)? else {
         return Ok(h);
     };
     h.available = true;
-    h.by_item = groups(&v)?
-        .into_iter()
-        .filter(|g| items.is_empty() || g.value.as_ref().is_some_and(|v| items.contains(v)))
-        .collect();
-    for g in &h.by_item {
-        h.invocations += g.invocations;
-        h.without_ledger += g.without_ledger;
-        h.partial += g.partial;
-        h.reported_usd += g.reported_usd;
-        h.reported_incomplete |= g.reported_incomplete;
-        h.priced.add(g.priced);
-        for (m, s) in &g.models {
-            let e = h.models.entry(m.clone()).or_default();
-            e.tokens.add(&s.tokens);
-            e.partial |= s.partial;
-            e.reported_usd += s.reported_usd;
-            e.reported_incomplete |= s.reported_incomplete;
+    let Some(list) = v.get("invocations").and_then(Value::as_array) else {
+        bail!("hrafnar's listing has no `invocations`");
+    };
+    let mut times: HashMap<String, usize> = HashMap::new();
+    for row in list {
+        if let Some(id) = text(row, "run_id") {
+            *times.entry(id).or_default() += 1;
         }
     }
-    if items.len() <= 1
-        && let Some(v) = usage.report(session, "role", items.first().map(String::as_str))?
-    {
-        let roles = groups(&v)?;
-        h.reads_disagree = roles.iter().map(|g| g.invocations).sum::<u64>() != h.invocations;
-        h.by_role = Some(roles);
+    for row in list {
+        let Some(labels) = row
+            .get("labels")
+            .and_then(Value::as_object)
+            .filter(|l| l.values().all(Value::is_string))
+            .map(|_| &row["labels"])
+        else {
+            bail!("hrafnar listed an invocation without a `labels` map of strings: {row}");
+        };
+        let label = |k: &str| text(labels, k);
+        let item = label("item");
+        if !items.is_empty() && !item.as_ref().is_some_and(|i| items.contains(i)) {
+            continue;
+        }
+        let Some(harness) = text(row, "harness") else {
+            bail!("hrafnar listed an invocation without a harness: {row}");
+        };
+        let mut run = Run {
+            run_id: text(row, "run_id"),
+            session: text(row, "session"),
+            harness,
+            kind: text(row, "kind").unwrap_or_default(),
+            timestamp: text(row, "timestamp"),
+            parent_listed: text(row, "parent_run").is_some_and(|p| times.contains_key(&p)),
+            parent_ambiguous: text(row, "parent_run")
+                .is_some_and(|p| times.get(&p).copied().unwrap_or(0) > 1),
+            parent_run: text(row, "parent_run"),
+            item,
+            role: label("role"),
+            ..Run::default()
+        };
+        join(&mut run, row, &times, usage)?;
+        h.spend.add(&run.spend);
+        h.runs.push(run);
     }
+    h.by_item = group_by(&h.runs, |r| r.item.clone());
+    h.by_role = group_by(&h.runs, |r| r.role.clone());
     Ok(h)
 }
 
-fn groups(v: &Value) -> Result<Vec<Group>> {
-    let Some(list) = v
-        .get("by_label")
-        .and_then(|b| b.get("groups"))
-        .and_then(Value::as_array)
-    else {
-        bail!("hrafnar's usage report has no `by_label.groups`");
-    };
-    let n = |g: &Value, k: &str| g.get(k).and_then(Value::as_u64).unwrap_or(0);
-    let mut out = Vec::new();
-    for g in list {
-        let mut group = Group {
-            value: g.get("value").and_then(Value::as_str).map(str::to_string),
-            invocations: n(g, "invocations"),
-            without_ledger: n(g, "without_ledger"),
-            partial: n(g, "partial"),
-            ..Group::default()
-        };
-        if let Some(models) = g.get("models").and_then(Value::as_object) {
-            for (model, m) in models {
-                let tokens = Tokens {
-                    input: n(m, "input"),
-                    cache_read: n(m, "cache_read"),
-                    cache_write_5m: n(m, "cache_write_5m"),
-                    cache_write_1h: n(m, "cache_write_1h"),
-                    cache_write_unclassified: n(m, "cache_write_unclassified"),
-                    output: n(m, "output"),
-                };
-                let reported = m.get("cost_usd").and_then(Value::as_f64);
-                group.priced.add(price(model, &tokens));
-                match reported {
-                    Some(d) => group.reported_usd += d,
-                    None => group.reported_incomplete = true,
-                }
-                group.models.insert(
-                    model.clone(),
-                    HrafnarModel {
-                        tokens,
-                        reported_usd: reported.unwrap_or(0.0),
-                        reported_incomplete: reported.is_none(),
-                        partial: m.get("partial").and_then(Value::as_bool) == Some(true),
-                    },
-                );
-            }
-        }
-        out.push(group);
+fn group_by(runs: &[Run], key: impl Fn(&Run) -> Option<String>) -> Vec<Group> {
+    let mut groups: BTreeMap<Option<String>, Spend> = BTreeMap::new();
+    for r in runs {
+        groups.entry(key(r)).or_default().add(&r.spend);
     }
-    Ok(out)
+    groups
+        .into_iter()
+        .map(|(value, spend)| Group { value, spend })
+        .collect()
+}
+
+/// The fields a run record shares with its listing row, which must agree
+/// for the ledger to be this row's: hrafnar's run index keeps the first row
+/// of an id, so an id alone could lend one ledger to two rows.
+const IDENTITY: [&str; 8] = [
+    "run_id",
+    "session",
+    "harness",
+    "kind",
+    "timestamp",
+    "project",
+    "launch",
+    "parent_run",
+];
+
+/// Fill `run`'s ledger and own spend from its run record.
+fn join(
+    run: &mut Run,
+    row: &Value,
+    times: &HashMap<String, usize>,
+    usage: &mut dyn Usage,
+) -> Result<()> {
+    run.spend.invocations = 1;
+    let unjoinable = |run: &mut Run, reason: &str| {
+        run.ledger = Ledger::Unjoinable {
+            reason: reason.to_string(),
+        };
+        run.spend.unjoinable = 1;
+    };
+    // hrafnar's usage report counts claude and codex only.
+    if run.harness != "claude" && run.harness != "codex" {
+        run.ledger = Ledger::Unsupported;
+        run.spend.unsupported = 1;
+        return Ok(());
+    }
+    let Some(id) = run.run_id.clone() else {
+        unjoinable(run, "recorded without a run id");
+        return Ok(());
+    };
+    if times.get(&id).copied().unwrap_or(0) > 1 {
+        unjoinable(run, "its run id is listed more than once");
+        return Ok(());
+    }
+    let Some(rec) = usage.run(&id)? else {
+        unjoinable(run, "hrafnar has no run record of its id");
+        return Ok(());
+    };
+    if let Some(field) = IDENTITY.iter().find(|k| rec.get(**k) != row.get(**k)) {
+        unjoinable(run, &format!("its run record differs on `{field}`"));
+        return Ok(());
+    }
+    if text(&rec, "source").as_deref() != Some("session_log") {
+        unjoinable(run, "its run record is not from the session log");
+        return Ok(());
+    }
+    let Some(ledger) = rec.get("usage_ledger") else {
+        bail!("hrafnar's run record {id} has no `usage_ledger` field");
+    };
+    if ledger.is_null() {
+        run.ledger = Ledger::Missing;
+        run.spend.without_ledger = 1;
+        return Ok(());
+    }
+    let (Some(complete), Some(models)) = (
+        ledger.get("complete").and_then(Value::as_bool),
+        ledger.get("models").and_then(Value::as_object),
+    ) else {
+        bail!("hrafnar's run record {id} has a ledger without `complete` or `models`");
+    };
+    run.ledger = Ledger::Read { complete };
+    run.spend.partial = u64::from(!complete);
+    for (model, m) in models {
+        let (key, spent) = model_spend(&run.harness, model, m)?;
+        let priced = if run.harness == "claude" {
+            price(model, &spent.tokens)
+        } else {
+            Priced {
+                dollars: 0.0,
+                unpriced_tokens: spent.tokens.total(),
+            }
+        };
+        run.spend.priced.add(priced);
+        if run.harness == "claude" {
+            run.spend.reported_usd += spent.reported_usd;
+            run.spend.reported_incomplete |= spent.cost_unknown;
+        }
+        run.spend.models.insert(key, spent);
+    }
+    Ok(())
+}
+
+/// One model's ledger entry. `input` is uncached; `cache_write` is every
+/// write, of which the 5m and 1h parts are the split ones.
+/// The counters a ledger always carries are required, so a schema change
+/// fails the report instead of reading as zero spend; the cache split is
+/// optional, since a harness without one may leave it out.
+fn model_spend(harness: &str, model: &str, m: &Value) -> Result<(String, HrafnarModel)> {
+    let need = |k: &str| {
+        m.get(k)
+            .and_then(Value::as_u64)
+            .with_context(|| format!("hrafnar's ledger for {model} has no counter `{k}`"))
+    };
+    // An optional field may be absent, never present with the wrong type.
+    let bad = |k: &str| anyhow::anyhow!("hrafnar's ledger for {model} has a malformed `{k}`");
+    let n = |k: &str| match m.get(k) {
+        None => Ok(0),
+        Some(v) => v.as_u64().ok_or_else(|| bad(k)),
+    };
+    let (written, w5, w1) = (
+        need("cache_write")?,
+        n("cache_write_5m")?,
+        n("cache_write_1h")?,
+    );
+    let unknown_flag = match m.get("cost_unknown") {
+        None => false,
+        Some(v) => v.as_bool().ok_or_else(|| bad("cost_unknown"))?,
+    };
+    // A null cost reads as unstated, the side that can only understate.
+    let reported = match m.get("cost_usd") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_f64().ok_or_else(|| bad("cost_usd"))?),
+    };
+    let split_invalid = w5.checked_add(w1).is_none_or(|s| s > written);
+    let tokens = Tokens {
+        input: need("input")?,
+        cache_read: need("cache_read")?,
+        cache_write_5m: if split_invalid { 0 } else { w5 },
+        cache_write_1h: if split_invalid { 0 } else { w1 },
+        cache_write_unclassified: if split_invalid {
+            written
+        } else {
+            written - w5 - w1
+        },
+        output: need("output")?,
+    };
+    // hrafnar sums the stated costs and flags any unstated one, so a figure
+    // with `cost_unknown` is a lower bound, not nothing.
+    let cost_unknown = reported.is_none() || unknown_flag;
+    Ok((
+        format!("{harness}:{model}"),
+        HrafnarModel {
+            harness: harness.to_string(),
+            tokens,
+            reported_usd: reported.unwrap_or(0.0),
+            cost_unknown,
+            split_invalid,
+        },
+    ))
 }
 
 /// `YYYY-MM-DDTHH:MM:SS[.fff]Z` as Unix seconds; None for any other shape.
@@ -819,42 +1072,64 @@ fn print_report(r: &Report) {
         println!("  {h} names several of the items; counted once, not split between them");
     }
     println!("  transcripts: {}", dollars(r.native));
-    println!("\nhrafnar claude invocations recorded under this session:");
+    println!("\nhrafnar invocations recorded under this session, each with its own ledger:");
     let h = &r.hrafnar;
     if h.available {
+        print_runs(&h.runs);
         print_groups("item", &h.by_item);
-        if let Some(roles) = &h.by_role {
-            print_groups("role", roles);
-            if h.reads_disagree {
-                println!("  (the role read counts other invocations than the item read)");
-            }
-        } else {
-            println!("  by role: not shown for several items");
+        print_groups("role", &h.by_role);
+        println!("  hrafnar: {}", spend_line(&h.spend));
+        for (key, m) in &h.spend.models {
+            println!("    {key}: {}", tokens_line(&m.tokens));
         }
-        let reported = if h.reported_incomplete {
-            format!("${:.2} or more", h.reported_usd)
-        } else {
-            format!("${:.2}", h.reported_usd)
-        };
         println!(
-            "  hrafnar: {} invocations ({} without a ledger, {} partial), {} at list rates, \
-             {reported} as claude reported",
-            h.invocations,
-            h.without_ledger,
-            h.partial,
-            dollars(h.priced)
-        );
-        println!(
-            "  not counted: runs on other harnesses (hrafnar counts claude only); which \
-             subagent launched which run is not published (hrafnar#55)"
+            "  codex tokens are unpriced: no codex tariff, and codex states no cost. A run \
+             whose parent is the session was launched by it or one of its subagents; \
+             hrafnar does not record which"
         );
     } else {
         println!("  hrafnar could not be asked; its runs are not counted");
     }
     println!(
-        "\ntotal: {} (assumes no response is in both sources)\n",
-        dollars(r.total)
+        "\ntotal: {}{} (assumes no response is in both sources)\n",
+        dollars(r.total),
+        if !r.hrafnar.available || r.hrafnar.spend.incomplete() {
+            " or more"
+        } else {
+            ""
+        }
     );
+}
+
+/// Invocations, what made them a lower bound, and the dollars.
+fn spend_line(s: &Spend) -> String {
+    let mut gaps = Vec::new();
+    for (n, what) in [
+        (s.without_ledger, "without a ledger"),
+        (s.partial, "partial"),
+        (s.unjoinable, "not joined to a run record"),
+        (s.unsupported, "on a harness with no ledger"),
+    ] {
+        if n > 0 {
+            gaps.push(format!("{n} {what}"));
+        }
+    }
+    let mut line = format!("{} invocations", s.invocations);
+    if !gaps.is_empty() {
+        line.push_str(&format!(" ({})", gaps.join(", ")));
+    }
+    let bound = if s.incomplete() { " or more" } else { "" };
+    let claude_bound = if s.incomplete() || s.reported_incomplete {
+        " or more"
+    } else {
+        ""
+    };
+    line.push_str(&format!(
+        ", {}{bound} at list rates, ${:.2}{claude_bound} as claude stated",
+        dollars(s.priced),
+        s.reported_usd
+    ));
+    line
 }
 
 fn print_groups(key: &str, groups: &[Group]) {
@@ -864,11 +1139,137 @@ fn print_groups(key: &str, groups: &[Group]) {
     }
     for g in groups {
         println!(
-            "    {}: {} invocations, {} at list rates",
+            "    {}: {}",
             g.value.as_deref().unwrap_or("(none)"),
-            g.invocations,
-            dollars(g.priced)
+            spend_line(&g.spend)
         );
+    }
+}
+
+/// The selected runs as a tree by `parent_run`, each with its own spend.
+fn print_runs(runs: &[Run]) {
+    // Only an id listed once can be a parent: a duplicated one names no
+    // single run.
+    let mut ids: HashMap<&str, Option<usize>> = HashMap::new();
+    for (i, r) in runs.iter().enumerate() {
+        if let Some(id) = r.run_id.as_deref() {
+            ids.entry(id).and_modify(|e| *e = None).or_insert(Some(i));
+        }
+    }
+    let parent = |r: &Run| {
+        r.parent_run
+            .as_deref()
+            .filter(|_| !r.parent_ambiguous)
+            .and_then(|p| ids.get(p).copied().flatten())
+    };
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); runs.len()];
+    let mut roots = Vec::new();
+    for (i, r) in runs.iter().enumerate() {
+        match parent(r) {
+            Some(p) if p != i => children[p].push(i),
+            _ => roots.push(i),
+        }
+    }
+    let mut shown = vec![false; runs.len()];
+    let mut order = Vec::new();
+    let mut walk = |root: usize, cycle: bool, order: &mut Vec<_>| {
+        let mut stack = vec![(root, 0)];
+        while let Some((i, depth)) = stack.pop() {
+            if shown[i] {
+                continue;
+            }
+            shown[i] = true;
+            order.push((i, depth, cycle && depth == 0));
+            for &c in children[i].iter().rev() {
+                stack.push((c, depth + 1));
+            }
+        }
+    };
+    for &i in &roots {
+        walk(i, false, &mut order);
+    }
+    // Runs left unshown hang off a loop of parent links that reaches no
+    // root. Climb from one to a run on the loop and enter there, so what
+    // hangs off the loop is nested under it rather than taken for part of
+    // it.
+    for i in 0..runs.len() {
+        let mut on_loop = i;
+        let mut climbed = vec![false; runs.len()];
+        while !climbed[on_loop] {
+            climbed[on_loop] = true;
+            match parent(&runs[on_loop]) {
+                Some(p) => on_loop = p,
+                None => break,
+            }
+        }
+        walk(on_loop, true, &mut order);
+    }
+    if order.is_empty() {
+        println!("  (no invocations)");
+    }
+    for (i, depth, cycle) in order {
+        let r = &runs[i];
+        let pad = "  ".repeat(depth + 1);
+        let from = if depth > 0 {
+            String::new()
+        } else if cycle {
+            "  [in a parent_run cycle]".to_string()
+        } else {
+            match (&r.parent_run, r.parent_listed) {
+                (None, _) => "  [from the session or a subagent of it]".to_string(),
+                (Some(p), _) if r.run_id.as_ref() == Some(p) => "  [its own parent]".to_string(),
+                (Some(p), _) if r.parent_ambiguous => {
+                    format!("  [parent {p}, listed more than once]")
+                }
+                (Some(p), true) => format!("  [parent {p}, not selected]"),
+                (Some(p), false) => format!("  [parent {p}, not in the listing]"),
+            }
+        };
+        let labels = format!(
+            "item={} role={}",
+            r.item.as_deref().unwrap_or("-"),
+            r.role.as_deref().unwrap_or("-")
+        );
+        println!(
+            "{pad}{} {} {} {} {labels}{from}",
+            r.timestamp.as_deref().unwrap_or("?"),
+            r.harness,
+            r.kind,
+            r.run_id.as_deref().unwrap_or("(no run id)"),
+        );
+        println!("{pad}  {}", run_spend(r));
+    }
+}
+
+/// One run's own spend, or why it has none.
+fn run_spend(r: &Run) -> String {
+    match &r.ledger {
+        Ledger::Read { complete } => {
+            let mut s = r
+                .spend
+                .models
+                .iter()
+                .map(|(k, m)| {
+                    let bad = if m.split_invalid {
+                        " (its 5m and 1h writes exceed its writes: counted unsplit)"
+                    } else {
+                        ""
+                    };
+                    format!("{k}: {}{bad}", tokens_line(&m.tokens))
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            if s.is_empty() {
+                s = "no spend".to_string();
+            }
+            if !complete {
+                s.push_str(" (partial)");
+            }
+            format!("{s}; {}", dollars(r.spend.priced))
+        }
+        Ledger::Missing => "no ledger recorded".to_string(),
+        Ledger::Unjoinable { reason } => format!("not counted: {reason}"),
+        Ledger::Unsupported => "no ledger on this harness".to_string(),
     }
 }
 

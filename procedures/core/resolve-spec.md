@@ -572,7 +572,8 @@ closing report is where deferred work, honest gate failures, and wrongly-declare
 victories surface; a capped read is how they get missed. Each landed item's
 cost figure comes from `orchestrate cost SESSION --item ID`, run on this
 session: it sums the Agent calls whose description names the item and the
-claude `hrafnar` runs labelled with it. It does not count runs on other
-providers, so a codex run's `usage` is taken from the run's own report.
+`hrafnar` runs labelled with it, each run's spend from its own ledger. A codex
+digest's `usage` is the session's running total, never one run's spend. Codex
+tokens are counted but unpriced, since codex states no cost.
 
 {{SHARED_CONSTRAINTS}}

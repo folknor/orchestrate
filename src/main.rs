@@ -678,18 +678,23 @@ responses after them read and wrote. A response found in several streams
 (a resumed or forked history) is charged to none of them and counted once
 on its own line.
 
-hrafnar: the claude invocations hrafnar recorded under SESSION, subagents'
-launches included, grouped by their item label and by their role label,
-with the cost claude reported. Runs on other harnesses are not counted,
-and which subagent launched which run is not known (hrafnar#55).
+hrafnar: every invocation hrafnar recorded under SESSION, subagents'
+launches included, as a tree by the run that started each, with each
+invocation's own spend from its ledger, then summed by item label and by
+role label, with the cost claude stated. Claude and codex runs carry
+ledgers; older rows without one, and runs on other harnesses, are counted
+but add nothing, and figures they touch are marked as a lower bound. A run
+with no hrafnar parent was launched by the session or one of its
+subagents; hrafnar does not record which.
 
 Dollars are list-price estimates at one fixed tariff, not the bill;
-tokens of a model without a rate are shown as unpriced. The total adds
-the two sources, assuming no response is in both.
+tokens of a model without a rate, and every codex token, are shown as
+unpriced. The total adds the two sources, assuming no response is in both.
 
 Options:
     --item ID     Keep only subagents whose description names ID, and
-                  hrafnar invocations labelled item=ID. The session's own
+                  hrafnar invocations whose item label, inherited ones
+                  included, is exactly ID. The session's own
                   stream names no item and is left out. Repeatable.
     --json        Print the result as one JSON object.
     -h, --help    Print this help.";
