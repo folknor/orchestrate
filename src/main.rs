@@ -632,7 +632,9 @@ List the subagents of each Claude Code SESSION, oldest session first,
 and the hrafnar runs below it: those its record names when hrafnar
 launched SESSION, else those hrafnar lists as launched under it, by it
 or one of its subagents (which one is not shown here). Each subagent
-shows its first prompt, its last assistant text, and its times.
+shows its first prompt, its last assistant text, its times, and its model
+and finished state from hrafnar's inventory. In JSON, model and finished
+are null when unknown.
 Hrafnar can inventory surviving subagents when the main transcript is
 missing. Each hrafnar run shows, from its own
 record, its brief, when it started, when it completed, its exit

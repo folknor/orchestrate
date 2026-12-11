@@ -806,6 +806,48 @@ fn sessions_list_oldest_first() {
 }
 
 #[test]
+fn subagent_report_preserves_inventory_model_and_finished_state() {
+    let mut fake = none().inventory(
+        "s1",
+        true,
+        &[
+            ("done", "Fix"),
+            ("active", "Review"),
+            ("unknown", "Scout"),
+            ("legacy", "Scout"),
+        ],
+    );
+    let inventory = fake.inventories.get_mut("s1").expect("inventory");
+    inventory["agents"][0]["model"] = serde_json::json!("sonnet");
+    inventory["agents"][0]["finished"] = serde_json::json!(true);
+    inventory["agents"][1]["model"] = Value::Null;
+    inventory["agents"][1]["finished"] = serde_json::json!(false);
+    inventory["agents"][2]["model"] = serde_json::json!("opus");
+    inventory["agents"][2]["finished"] = Value::Null;
+    let (agents, _) = collect("s1", &[], &mut fake).expect("collects");
+    let metadata: Vec<_> = agents
+        .iter()
+        .map(|agent| {
+            (
+                agent.handle.as_str(),
+                agent.model.as_deref(),
+                agent.finished,
+            )
+        })
+        .collect();
+    assert_eq!(
+        metadata,
+        [
+            ("done", Some("sonnet"), Some(true)),
+            ("active", None, Some(false)),
+            ("unknown", Some("opus"), None),
+            ("legacy", None, None),
+            ("main", None, None),
+        ]
+    );
+}
+
+#[test]
 fn an_inventory_row_without_a_description_fails() {
     let mut fake = none().inventory("s1", false, &[("a1", "x")]);
     fake.inventories.get_mut("s1").expect("inventory")["agents"][0]["description"] = Value::Null;

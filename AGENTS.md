@@ -42,7 +42,8 @@ summaries, so a new procedure appears there by being declared.
 The builtins emit no procedure. `orchestrate transcripts
 SESSION... [--item ID]... [--grep PATTERN [--tree]] [--show] [--json]`
 (`src/transcripts.rs`) lists the subagents Claude Code sessions launched, read
-through `hrafnar transcript --agents`, with what each concluded and the
+through `hrafnar transcript --agents`, with what each concluded, its model
+and finished state from that inventory (null in JSON when unknown), and the
 hrafnar runs below them, so `resolve spar`'s accountant can reach the
 transcripts behind an item. Where hrafnar launched a session it records which
 run started which, and the command walks those records (`hrafnar sessions

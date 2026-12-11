@@ -308,11 +308,11 @@ struct Agent {
     #[serde(skip_serializing_if = "Option::is_none")]
     unread: Option<String>,
     description: String,
-    /// Reserved JSON fields. hrafnar does not publish these sidecar values.
+    /// Subagent sidecar values from hrafnar's inventory, when recorded.
     model: Option<String>,
     finished: Option<bool>,
     start: Option<String>,
-    /// The last activity seen, an end only once the agent finished.
+    /// The last activity seen in the transcript.
     last_activity: Option<String>,
     unreadable: usize,
     first_prompt: Option<Excerpt>,
@@ -711,7 +711,10 @@ fn subagents(inventory: Option<&Inventory>, items: &[String]) -> Result<Vec<Agen
             );
         };
         if items.is_empty() || names_an_item(description, items) {
-            agents.push(Agent::new(row.agent_id.clone(), description.clone()));
+            let mut agent = Agent::new(row.agent_id.clone(), description.clone());
+            agent.model.clone_from(&row.model);
+            agent.finished = row.finished;
+            agents.push(agent);
         }
     }
     Ok(agents)
@@ -1290,6 +1293,18 @@ fn print_report(report: &Report, header: bool) {
 
 fn print_agent(agent: &Agent, session: &str) {
     println!("{}  {}", agent.handle, agent.description);
+    if !agent.is_main {
+        let state = match agent.finished {
+            Some(true) => "finished",
+            Some(false) => "running, or not yet recorded as finished",
+            None => "unknown",
+        };
+        println!("  state: {state}");
+        println!(
+            "  model: {}",
+            agent.model.as_deref().unwrap_or("not recorded")
+        );
+    }
     if let Some(why) = &agent.unread {
         println!("  transcript not read: {why}");
     }

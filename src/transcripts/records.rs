@@ -71,6 +71,8 @@ pub(super) struct AgentRow {
     pub agent_id: String,
     pub meta: String,
     pub description: Option<String>,
+    pub model: Option<String>,
+    pub finished: Option<bool>,
 }
 
 impl Inventory {
