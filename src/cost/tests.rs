@@ -193,6 +193,28 @@ fn responses_count_once_and_shared_ones_belong_to_no_stream() {
     report(&dir, "T", &["99".to_string()], &mut fake).expect_err("no such session");
 }
 
+fn reasoning_is_a_model_breakdown(r: &Report) {
+    assert_eq!(r.total.total(), 3_000_010);
+    let json = serde_json::to_value(r).expect("serializes");
+    let hrafnar = &json["hrafnar"];
+    let model = "codex:claude-opus-5-5";
+    for spend in [
+        &hrafnar["runs"][1]["spend"],
+        &hrafnar["by_item"][0]["spend"],
+        &hrafnar["by_role"][1]["spend"],
+        &hrafnar["spend"],
+    ] {
+        assert_eq!(spend["models"][model]["reasoning_output"], 4);
+        assert_eq!(spend["models"][model]["tokens"]["output"], 10);
+    }
+    assert!(
+        hrafnar["spend"]["models"]["claude:claude-opus-5-5"]
+            .get("reasoning_output")
+            .is_none()
+    );
+    assert!(run_spend(&r.hrafnar.runs[1]).contains("output 10 (4 of output for reasoning)"));
+}
+
 /// The stated figures of `hrafnar_reads_by_item_then_by_role_and_keeps_only_stated_cost`'s
 /// fixture: a states $3.50 with some cost unstated, h $1 on a partial
 /// ledger, codex b states nothing.
@@ -262,11 +284,10 @@ fn hrafnar_reads_by_item_then_by_role_and_keeps_only_stated_cost() {
         record(&a, ledger(opus, 1_000_000, [0; 3], 3.5, true, true)),
     );
     // A codex cost is never taken as stated, whatever its model's name.
-    ins(
-        &mut fake,
-        "b",
-        record(&b, ledger(opus, 1_000_000, [0; 3], 0.0, true, true)),
-    );
+    let mut codex = ledger(opus, 1_000_000, [0; 3], 0.0, true, true);
+    codex["models"][opus]["output"] = serde_json::json!(10);
+    codex["models"][opus]["reasoning_output"] = serde_json::json!(4);
+    ins(&mut fake, "b", record(&b, codex));
     ins(&mut fake, "c", record(&c, Value::Null));
     ins(&mut fake, "d", record(&d, Value::Null));
     let mut gr = record(&g, Value::Null);
@@ -300,6 +321,7 @@ fn hrafnar_reads_by_item_then_by_role_and_keeps_only_stated_cost() {
     // a and b a million input each; h's invalid split counted unsplit.
     assert_eq!(s.tokens.input, 2_000_000);
     assert_eq!(s.tokens.cache_write_unclassified, 1_000_000);
+    reasoning_is_a_model_breakdown(&r);
     stated_only_where_claude_stated(h);
     // A listing row without labels fails rather than selecting nothing.
     let mut bad = Fake {

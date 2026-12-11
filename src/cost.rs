@@ -372,6 +372,7 @@ impl Spend {
                     ..HrafnarModel::default()
                 });
             e.tokens.add(&m.tokens);
+            e.reasoning_output += m.reasoning_output;
             add_stated(&mut e.stated_usd, m.stated_usd);
             e.cost_unknown |= m.cost_unknown;
             e.split_invalid |= m.split_invalid;
@@ -398,6 +399,9 @@ pub struct Group {
 pub struct HrafnarModel {
     pub harness: String,
     pub tokens: Tokens,
+    /// The reported reasoning portion of output, already included in `tokens.output`.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub reasoning_output: u64,
     /// The cost the harness stated, summed where it stated one; None when
     /// none did. A zero with `cost_unknown` is hrafnar's placeholder for
     /// unstated, so it is None, not a stated zero.
@@ -408,6 +412,23 @@ pub struct HrafnarModel {
     /// Some ledger's 5m and 1h writes exceeded its cache writes; its writes
     /// are counted unsplit.
     pub split_invalid: bool,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+impl HrafnarModel {
+    fn tokens_line(&self) -> String {
+        let mut line = tokens_line(&self.tokens);
+        if self.reasoning_output > 0 {
+            line.push_str(&format!(
+                " ({} of output for reasoning)",
+                self.reasoning_output
+            ));
+        }
+        line
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -836,8 +857,8 @@ fn join(
 /// One model's ledger entry. `input` is uncached; `cache_write` is every
 /// write, of which the 5m and 1h parts are the split ones.
 /// The counters a ledger always carries are required, so a schema change
-/// fails the report instead of reading as zero spend; the cache split is
-/// optional, since a harness without one may leave it out.
+/// fails the report instead of reading as zero spend. The cache split and
+/// reasoning breakdown are optional.
 fn model_spend(harness: &str, model: &str, m: &Value) -> Result<(String, HrafnarModel)> {
     let need = |k: &str| {
         m.get(k)
@@ -887,6 +908,7 @@ fn model_spend(harness: &str, model: &str, m: &Value) -> Result<(String, Hrafnar
         HrafnarModel {
             harness: harness.to_string(),
             tokens,
+            reasoning_output: n("reasoning_output")?,
             stated_usd: stated,
             cost_unknown,
             split_invalid,
@@ -1012,7 +1034,7 @@ fn print_report(r: &Report) {
         print_groups("role", &h.by_role);
         println!("  hrafnar: {}", spend_line(&h.spend));
         for (key, m) in &h.spend.models {
-            println!("    {key}: {}", tokens_line(&m.tokens));
+            println!("    {key}: {}", m.tokens_line());
         }
         println!(
             "  codex states no cost. A run whose parent is the session was launched by it \
@@ -1183,7 +1205,7 @@ fn run_spend(r: &Run) -> String {
                     } else {
                         ""
                     };
-                    format!("{k}: {}{bad}", tokens_line(&m.tokens))
+                    format!("{k}: {}{bad}", m.tokens_line())
                 })
                 .collect::<Vec<_>>()
                 .join("; ");
