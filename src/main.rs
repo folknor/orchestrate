@@ -522,7 +522,7 @@ fn help_text(registry: &Registry) -> String {
         "cost SESSION... [--item ID]... [--json]",
         &[
             "Report what Claude Code sessions, their subagents and the",
-            "hrafnar claude runs under them spent, as list-price estimates.",
+            "hrafnar runs under them spent, in tokens.",
             "See `orchestrate cost --help`.",
         ],
     );
@@ -691,9 +691,11 @@ but add nothing, and figures they touch are marked as a lower bound. A run
 with no hrafnar parent was launched by the session or one of its
 subagents; hrafnar does not record which.
 
-Dollars are list-price estimates at one fixed tariff, not the bill;
-tokens of a model without a rate, and every codex token, are shown as
-unpriced. The total adds the two sources, assuming no response is in both.
+Spend is reported in tokens. orchestrate prices no tokens, for any
+provider; the only dollars shown are those claude stated in hrafnar's
+ledger, labelled as stated and absent where nothing was stated. Codex
+states no cost. The total adds the two sources' tokens, assuming no
+response is in both.
 
 Options:
     --item ID     Keep only subagents whose description names ID, and

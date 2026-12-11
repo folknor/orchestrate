@@ -59,12 +59,13 @@ the formats are hrafnar's. The harness's subagent file layout is undocumented,
 so the command fails on a meta file missing a field it reads rather than guess.
 `orchestrate cost SESSION... [--item ID]... [--json]` (`src/cost.rs`) reports
 what a session spent: per transcript stream (the session's own and each
-subagent's), recorded responses counted once by message id, token categories,
-list-price dollars and the gaps over 5 minutes and 1 hour between responses;
-and, from `hrafnar sessions --usage --claude-session`, the claude invocations
-hrafnar recorded under the session, by item and by role label. Dollars are
-list-price estimates at the tariff in `cost.rs`, never the bill. Pricing
-tokens, for any provider, is not ours: we can't, and won't.
+subagent's), recorded responses counted once by message id, token categories
+and the gaps over 5 minutes and 1 hour between responses; and, from `hrafnar
+sessions --json --claude-session` and each listed run's own ledger, the claude
+and codex invocations hrafnar recorded under the session, by item and by role
+label. Spend is tokens. Pricing tokens, for any provider, is not ours: we
+can't, and won't. The only dollars shown are a cost the provider itself
+stated (claude does, codex does not), labelled as stated.
 `flush [SECS]` is a wall-clock sleep. `check PACKAGE`
 validates a package (tar or directory) as if installed, `install PACKAGE
 [--force]` checks and then installs it under the data root, and `list` shows

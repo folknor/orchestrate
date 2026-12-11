@@ -101,34 +101,6 @@ fn parses_and_refuses() {
 }
 
 #[test]
-fn rates_match_dated_ids_only() {
-    assert!(rates_of("claude-haiku-4-5-20251001").is_some());
-    assert!(rates_of("claude-opus-5-5").is_some());
-    assert!(rates_of("claude-opus-5-5-x").is_none());
-    assert!(rates_of("claude-opus-5").is_none());
-    let p = price(
-        "claude-opus-5-5",
-        &Tokens {
-            input: 4,
-            cache_read: 18_090,
-            cache_write_1h: 18_265,
-            output: 326,
-            ..Tokens::default()
-        },
-    );
-    // Claude Code's own cost-state figure for these tokens.
-    assert!((p.dollars - 0.156_274).abs() < 1e-9, "{p:?}");
-    let p = price(
-        "claude-new",
-        &Tokens {
-            input: 5,
-            ..Tokens::default()
-        },
-    );
-    assert_eq!(p.unpriced_tokens, 5);
-}
-
-#[test]
 fn epoch_secs_reads_utc_timestamps() {
     assert_eq!(epoch_secs("1970-01-01T00:00:00Z"), Some(0.0));
     assert_eq!(
@@ -189,12 +161,18 @@ fn responses_count_once_and_shared_ones_belong_to_no_stream() {
     );
     assert_eq!(main.gaps.after_5m.output, 1_000_000);
     assert_eq!(main.gaps.after_5m.cache_write_1h, 1_000_000);
-    // $4 input + $20 output + $8 1h write + 1 token of input.
-    assert!(
-        (main.priced.dollars - 32.000_004).abs() < 1e-9,
-        "{:?}",
-        main.priced
+    // m1 input, m2 output, m3 1h write, m4 one input token; s1 is shared.
+    assert_eq!(
+        main.tokens,
+        Tokens {
+            input: 1_000_001,
+            cache_write_1h: 1_000_000,
+            output: 1_000_000,
+            ..Tokens::default()
+        }
     );
+    // The shared s1 counts once, in the native total, beside a1's two.
+    assert_eq!(r.native.input, 1_000_001 + 2 + 7);
     let a = r.streams.iter().find(|s| s.handle == "a1").expect("a1");
     assert_eq!(a.conflicting, 1);
     assert_eq!(a.models["claude-opus-5-5"].responses, 1);
@@ -215,8 +193,35 @@ fn responses_count_once_and_shared_ones_belong_to_no_stream() {
     report(&dir, "T", &["99".to_string()], &mut fake).expect_err("no such session");
 }
 
+/// The stated figures of `hrafnar_reads_by_item_then_by_role_and_keeps_only_stated_cost`'s
+/// fixture: a states $3.50 with some cost unstated, h $1 on a partial
+/// ledger, codex b states nothing.
+fn stated_only_where_claude_stated(h: &Hrafnar) {
+    let s = &h.spend;
+    assert!((s.stated_usd.expect("stated") - 4.5).abs() < 1e-9 && s.stated_incomplete);
+    assert_eq!(s.models["codex:claude-opus-5-5"].stated_usd, None);
+    // Run a: a complete ledger, a partly stated cost.
+    assert!(h.runs[0].spend.stated_incomplete);
+    assert_eq!(
+        stated(&h.runs[0].spend).as_deref(),
+        Some("$3.50 or more as claude stated")
+    );
+    // The codex-only role states nothing; its tokens still show.
+    let partner = h
+        .by_role
+        .iter()
+        .find(|g| g.value.as_deref() == Some("partner"));
+    let partner = &partner.expect("partner").spend;
+    assert_eq!(
+        (partner.stated_usd, partner.stated_incomplete),
+        (None, false)
+    );
+    assert_eq!(partner.tokens.input, 1_000_000);
+    assert!(!spend_line(partner).contains('$'));
+}
+
 #[test]
-fn hrafnar_reads_by_item_then_by_role_and_reprices() {
+fn hrafnar_reads_by_item_then_by_role_and_keeps_only_stated_cost() {
     let dir = fixture("hrafnar");
     write(
         &dir.join("proj/S.jsonl"),
@@ -256,7 +261,7 @@ fn hrafnar_reads_by_item_then_by_role_and_reprices() {
         // Stated $3.50 with some cost unstated: $3.50 or more.
         record(&a, ledger(opus, 1_000_000, [0; 3], 3.5, true, true)),
     );
-    // A codex model named like a claude one is still not priced.
+    // A codex cost is never taken as stated, whatever its model's name.
     ins(
         &mut fake,
         "b",
@@ -292,11 +297,10 @@ fn hrafnar_reads_by_item_then_by_role_and_reprices() {
         "c missing; h partial; d twice, e, g unjoinable; f unsupported"
     );
     assert_eq!(fake.asked, ["a", "b", "c", "g", "h"]);
-    // a at $4; b's million codex tokens unpriced; h's invalid split is
-    // counted unsplit, so unpriced.
-    assert!((s.priced.dollars - 4.0).abs() < 1e-9, "{:?}", s.priced);
-    assert_eq!(s.priced.unpriced_tokens, 2_000_000);
-    assert!((s.reported_usd - 4.5).abs() < 1e-9 && s.reported_incomplete);
+    // a and b a million input each; h's invalid split counted unsplit.
+    assert_eq!(s.tokens.input, 2_000_000);
+    assert_eq!(s.tokens.cache_write_unclassified, 1_000_000);
+    stated_only_where_claude_stated(h);
     // A listing row without labels fails rather than selecting nothing.
     let mut bad = Fake {
         listing: Some(serde_json::json!({"invocations": [{"run_id": "z", "harness": "claude"}]})),
@@ -316,12 +320,13 @@ fn hrafnar_reads_by_item_then_by_role_and_reprices() {
         h.by_role.iter().map(|g| g.spend.invocations).sum::<u64>(),
         9
     );
-    assert!((r.total.dollars - 4.0).abs() < 1e-9);
+    assert_eq!(r.total.input, 2_000_000);
 
     let r = report(&dir, "S", &["26".to_string()], &mut fake).expect("reports");
     assert!(r.streams.is_empty());
     assert_eq!(r.hrafnar.spend.invocations, 2);
-    assert!((r.total.dollars - 4.0).abs() < 1e-9);
+    assert_eq!(r.total.input, 2_000_000);
+    assert!((r.hrafnar.spend.stated_usd.expect("stated") - 3.5).abs() < 1e-9);
     let r = report(&dir, "S", &["37".to_string()], &mut fake).expect("reports");
     assert_eq!(r.hrafnar.spend.invocations, 0, "labels match exactly");
 }

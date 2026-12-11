@@ -22,7 +22,7 @@
 // even where a codex digest is the session's running total. The listing
 // fixes membership, labels and parent links; the item and role groups are
 // sums of the per-run figures, so they cannot disagree with them. A row that
-// cannot be matched to exactly one run record is counted, never priced.
+// cannot be matched to exactly one run record is counted, its tokens unknown.
 // `--all` because the session, not the project, is the scope; no `--since`,
 // because a session has no window. A run with no hrafnar parent was launched
 // by the session or one of its Agent-tool subagents: hrafnar records only
@@ -30,12 +30,12 @@
 // and transcript text naming a run is not used to guess: a mention proves a
 // run exists, not who launched it.
 //
-// Dollars are list-price estimates at one fixed tariff, `RATES`, never the
-// bill. hrafnar's claude tokens are repriced at the same tariff so the two
-// sources compare; the cost claude itself stated is shown beside them. Codex
-// tokens are always unpriced: there is no codex tariff and codex states no
-// cost. Tokens of a model or category without a rate are reported as
-// unpriced.
+// Spend is tokens. orchestrate prices no tokens, for any provider: it has no
+// rate table and keeps none. The only dollars shown are those a provider
+// stated, through hrafnar's ledger: claude states a cost, codex states none
+// (hrafnar's `cost_usd` 0 with `cost_unknown` true means unstated, not free).
+// A stated figure is absent, not zero, where nothing was stated, and its
+// "or more" comes only from gaps on the side that states it.
 //
 // The two sources read different files: the native transcripts are the
 // session's and its subagents', and every hrafnar run is a session of its
@@ -89,51 +89,6 @@ pub fn parse(args: &[&str]) -> Result<Query> {
     Ok(q)
 }
 
-/// The tariff: standard list rates, dollars per million tokens, as Anthropic
-/// published them in 2026-12, which Claude Code's own `cost-state` arithmetic
-/// reproduces exactly: `scripts/probe_prices.py` collects those records from
-/// a projects folder and `scripts/fit_prices.py` recovers the rates, so a
-/// new model's are checked the same way. A model not listed is unpriced.
-pub const TARIFF: &str = "Anthropic standard list rates as of 2026-12";
-
-#[derive(Debug, Clone, Copy)]
-struct Rates {
-    input: f64,
-    output: f64,
-    read: f64,
-    write_5m: f64,
-    write_1h: f64,
-}
-
-/// Each model's rates, by the model id the transcripts and hrafnar record. A
-/// dated id matches its family's entry.
-const RATES: [(&str, Rates); 5] = [
-    ("claude-opus-5-5", rates(4.0, 20.0, 0.2, 5.0, 8.0)),
-    ("claude-sonnet-5-5", rates(2.0, 10.0, 0.1, 2.5, 4.0)),
-    ("claude-fable-5-2", rates(8.0, 40.0, 0.2, 10.0, 16.0)),
-    ("claude-sonnet-5", rates(2.0, 10.0, 0.2, 2.5, 4.0)),
-    ("claude-haiku-4-5", rates(1.0, 5.0, 0.1, 1.25, 2.0)),
-];
-
-const fn rates(input: f64, output: f64, read: f64, write_5m: f64, write_1h: f64) -> Rates {
-    Rates {
-        input,
-        output,
-        read,
-        write_5m,
-        write_1h,
-    }
-}
-
-fn rates_of(model: &str) -> Option<Rates> {
-    RATES.iter().find_map(|(name, r)| {
-        let dated = model.strip_prefix(name).is_some_and(|rest| {
-            rest.starts_with('-') && rest[1..].chars().all(|c| c.is_ascii_digit())
-        });
-        (model == *name || dated).then_some(*r)
-    })
-}
-
 /// Tokens by category. `input` is uncached input only.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Tokens {
@@ -183,36 +138,10 @@ impl Tokens {
     }
 }
 
-/// Dollars at the tariff for what it prices, and the tokens it does not.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
-pub struct Priced {
-    pub dollars: f64,
-    pub unpriced_tokens: u64,
-}
-
-impl Priced {
-    fn add(&mut self, o: Priced) {
-        self.dollars += o.dollars;
-        self.unpriced_tokens += o.unpriced_tokens;
-    }
-}
-
-fn price(model: &str, t: &Tokens) -> Priced {
-    let Some(r) = rates_of(model) else {
-        return Priced {
-            dollars: 0.0,
-            unpriced_tokens: t.total(),
-        };
-    };
-    #[allow(clippy::cast_precision_loss)]
-    let m = |n: u64, rate: f64| n as f64 * rate / 1e6;
-    Priced {
-        dollars: m(t.input, r.input)
-            + m(t.output, r.output)
-            + m(t.cache_read, r.read)
-            + m(t.cache_write_5m, r.write_5m)
-            + m(t.cache_write_1h, r.write_1h),
-        unpriced_tokens: t.cache_write_unclassified,
+/// A sum of stated costs: None until something is stated.
+fn add_stated(sum: &mut Option<f64>, o: Option<f64>) {
+    if let Some(v) = o {
+        *sum = Some(sum.unwrap_or(0.0) + v);
     }
 }
 
@@ -221,7 +150,6 @@ fn price(model: &str, t: &Tokens) -> Priced {
 pub struct ModelSpend {
     pub responses: usize,
     pub tokens: Tokens,
-    pub priced: Priced,
 }
 
 type Models = BTreeMap<String, ModelSpend>;
@@ -230,15 +158,15 @@ fn charge(models: &mut Models, model: &str, t: &Tokens) {
     let s = models.entry(model.to_string()).or_default();
     s.responses += 1;
     s.tokens.add(t);
-    s.priced.add(price(model, t));
 }
 
-fn priced(models: &Models) -> Priced {
-    let mut p = Priced::default();
+/// Every model's tokens, summed.
+fn summed(models: &Models) -> Tokens {
+    let mut t = Tokens::default();
     for s in models.values() {
-        p.add(s.priced);
+        t.add(&s.tokens);
     }
-    p
+    t
 }
 
 /// One response as a stream records it: its first row's position and time.
@@ -339,7 +267,8 @@ pub struct Stream {
     pub transcript: PathBuf,
     /// Responses only this stream recorded, by model.
     pub models: Models,
-    pub priced: Priced,
+    /// Those responses' tokens, every model summed.
+    pub tokens: Tokens,
     /// Responses this stream shares with another stream of the session.
     pub shared: usize,
     pub unidentified_rows: usize,
@@ -351,7 +280,7 @@ pub struct Stream {
 #[derive(Debug, Default, Serialize)]
 pub struct Shared {
     pub models: Models,
-    pub priced: Priced,
+    pub tokens: Tokens,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -417,12 +346,14 @@ pub struct Spend {
     pub unsupported: u64,
     /// By `harness:model`, so a model name two harnesses use is not pooled.
     pub models: BTreeMap<String, HrafnarModel>,
-    /// Claude tokens at the tariff; codex tokens are always unpriced.
-    pub priced: Priced,
-    /// The dollars claude stated.
-    pub reported_usd: f64,
-    /// Some claude model's cost was not stated.
-    pub reported_incomplete: bool,
+    /// Every model's tokens, summed.
+    pub tokens: Tokens,
+    /// The dollars claude stated; None when no claude run stated any.
+    pub stated_usd: Option<f64>,
+    /// The stated figure is a lower bound: a claude run's ledger is
+    /// missing, partial or unjoined, or some claude model's cost was not
+    /// stated. Gaps on other harnesses do not touch it.
+    pub stated_incomplete: bool,
 }
 
 impl Spend {
@@ -441,16 +372,16 @@ impl Spend {
                     ..HrafnarModel::default()
                 });
             e.tokens.add(&m.tokens);
-            e.reported_usd += m.reported_usd;
+            add_stated(&mut e.stated_usd, m.stated_usd);
             e.cost_unknown |= m.cost_unknown;
             e.split_invalid |= m.split_invalid;
         }
-        self.priced.add(o.priced);
-        self.reported_usd += o.reported_usd;
-        self.reported_incomplete |= o.reported_incomplete;
+        self.tokens.add(&o.tokens);
+        add_stated(&mut self.stated_usd, o.stated_usd);
+        self.stated_incomplete |= o.stated_incomplete;
     }
 
-    /// Anything that makes the figures a lower bound.
+    /// Anything that makes the token figures a lower bound.
     fn incomplete(&self) -> bool {
         self.without_ledger + self.partial + self.unjoinable + self.unsupported > 0
     }
@@ -467,19 +398,21 @@ pub struct Group {
 pub struct HrafnarModel {
     pub harness: String,
     pub tokens: Tokens,
-    /// The cost the harness stated, summed where it stated one.
-    pub reported_usd: f64,
-    /// Some invocation stated no cost (codex never does).
+    /// The cost the harness stated, summed where it stated one; None when
+    /// none did. A zero with `cost_unknown` is hrafnar's placeholder for
+    /// unstated, so it is None, not a stated zero.
+    pub stated_usd: Option<f64>,
+    /// Some invocation stated no cost, or only part of it (codex never
+    /// states one).
     pub cost_unknown: bool,
     /// Some ledger's 5m and 1h writes exceeded its cache writes; its writes
-    /// are counted unsplit, so unpriced.
+    /// are counted unsplit.
     pub split_invalid: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Report {
     pub session: String,
-    pub tariff: &'static str,
     /// The streams selected: the session's own (without --item) and the
     /// subagents whose description names an item.
     pub streams: Vec<Stream>,
@@ -491,11 +424,13 @@ pub struct Report {
     /// Selected streams that name more than one of the items.
     pub naming_several: Vec<String>,
     pub main_excluded: bool,
-    pub native: Priced,
+    /// The selected streams' tokens plus `shared`.
+    pub native: Tokens,
     pub hrafnar: Hrafnar,
-    /// `native` plus hrafnar's repriced figure, assuming no response is in
-    /// both.
-    pub total: Priced,
+    /// `native` plus every hrafnar model's tokens, claude and codex alike,
+    /// assuming no response is in both: a count of recorded usage, not a
+    /// price.
+    pub total: Tokens,
 }
 
 /// hrafnar's records, behind a trait so tests answer without a hrafnar.
@@ -657,15 +592,14 @@ pub fn report(
     let seen = ids(&read);
     let mut out = Report {
         session: session.to_string(),
-        tariff: TARIFF,
         streams: Vec::new(),
         shared: Shared::default(),
         shared_outside: Shared::default(),
         naming_several: Vec::new(),
         main_excluded: !items.is_empty() && located.main.is_some(),
-        native: Priced::default(),
+        native: Tokens::default(),
         hrafnar: Hrafnar::default(),
-        total: Priced::default(),
+        total: Tokens::default(),
     };
     let mut shared_done: Vec<&str> = Vec::new();
     for (s, (rs, _)) in read.iter().enumerate() {
@@ -721,16 +655,16 @@ pub fn report(
             stream.gaps.step(last, t, &r.tokens);
             last = t;
         }
-        stream.priced = priced(&stream.models);
-        out.native.add(stream.priced);
+        stream.tokens = summed(&stream.models);
+        out.native.add(&stream.tokens);
         out.streams.push(stream);
     }
-    out.shared.priced = priced(&out.shared.models);
-    out.shared_outside.priced = priced(&out.shared_outside.models);
-    out.native.add(out.shared.priced);
+    out.shared.tokens = summed(&out.shared.models);
+    out.shared_outside.tokens = summed(&out.shared_outside.models);
+    out.native.add(&out.shared.tokens);
     out.hrafnar = hrafnar(session, items, usage)?;
     out.total = out.native;
-    out.total.add(out.hrafnar.spend.priced);
+    out.total.add(&out.hrafnar.spend.tokens);
     Ok(out)
 }
 
@@ -830,11 +764,15 @@ fn join(
     usage: &mut dyn Usage,
 ) -> Result<()> {
     run.spend.invocations = 1;
+    // Only claude states a cost, so only a claude run's gaps leave what it
+    // stated short.
+    let claude = run.harness == "claude";
     let unjoinable = |run: &mut Run, reason: &str| {
         run.ledger = Ledger::Unjoinable {
             reason: reason.to_string(),
         };
         run.spend.unjoinable = 1;
+        run.spend.stated_incomplete = claude;
     };
     // hrafnar's usage report counts claude and codex only.
     if run.harness != "claude" && run.harness != "codex" {
@@ -868,6 +806,7 @@ fn join(
     if ledger.is_null() {
         run.ledger = Ledger::Missing;
         run.spend.without_ledger = 1;
+        run.spend.stated_incomplete = claude;
         return Ok(());
     }
     let (Some(complete), Some(models)) = (
@@ -878,20 +817,16 @@ fn join(
     };
     run.ledger = Ledger::Read { complete };
     run.spend.partial = u64::from(!complete);
+    run.spend.stated_incomplete = claude && !complete;
     for (model, m) in models {
-        let (key, spent) = model_spend(&run.harness, model, m)?;
-        let priced = if run.harness == "claude" {
-            price(model, &spent.tokens)
+        let (key, mut spent) = model_spend(&run.harness, model, m)?;
+        run.spend.tokens.add(&spent.tokens);
+        if claude {
+            add_stated(&mut run.spend.stated_usd, spent.stated_usd);
+            run.spend.stated_incomplete |= spent.cost_unknown;
         } else {
-            Priced {
-                dollars: 0.0,
-                unpriced_tokens: spent.tokens.total(),
-            }
-        };
-        run.spend.priced.add(priced);
-        if run.harness == "claude" {
-            run.spend.reported_usd += spent.reported_usd;
-            run.spend.reported_incomplete |= spent.cost_unknown;
+            // hrafnar's codex `cost_usd` is a placeholder, never a statement.
+            spent.stated_usd = None;
         }
         run.spend.models.insert(key, spent);
     }
@@ -942,15 +877,17 @@ fn model_spend(harness: &str, model: &str, m: &Value) -> Result<(String, Hrafnar
         },
         output: need("output")?,
     };
-    // hrafnar sums the stated costs and flags any unstated one, so a figure
-    // with `cost_unknown` is a lower bound, not nothing.
+    // hrafnar sums the stated costs and flags any unstated one, so a nonzero
+    // figure with `cost_unknown` is a lower bound, not nothing; a zero with
+    // it is hrafnar's placeholder for nothing stated.
     let cost_unknown = reported.is_none() || unknown_flag;
+    let stated = reported.filter(|&v| !unknown_flag || v > 0.0);
     Ok((
         format!("{harness}:{model}"),
         HrafnarModel {
             harness: harness.to_string(),
             tokens,
-            reported_usd: reported.unwrap_or(0.0),
+            stated_usd: stated,
             cost_unknown,
             split_invalid,
         },
@@ -988,12 +925,11 @@ fn epoch_secs(ts: &str) -> Option<f64> {
     Some((days * 86_400 + h * 3600 + min * 60) as f64 + s)
 }
 
-fn dollars(p: Priced) -> String {
-    if p.unpriced_tokens > 0 {
-        format!("${:.2} (+{} unpriced tokens)", p.dollars, p.unpriced_tokens)
-    } else {
-        format!("${:.2}", p.dollars)
-    }
+/// What claude stated, labelled as stated; None when it stated nothing.
+fn stated(s: &Spend) -> Option<String> {
+    let usd = s.stated_usd?;
+    let bound = if s.stated_incomplete { " or more" } else { "" };
+    Some(format!("${usd:.2}{bound} as claude stated"))
 }
 
 fn tokens_line(t: &Tokens) -> String {
@@ -1010,20 +946,16 @@ fn tokens_line(t: &Tokens) -> String {
 fn print_models(models: &Models, pad: &str) {
     for (model, s) in models {
         println!(
-            "{pad}{model}: {} responses, {}: {}",
+            "{pad}{model}: {} responses, {}",
             s.responses,
-            tokens_line(&s.tokens),
-            dollars(s.priced)
+            tokens_line(&s.tokens)
         );
     }
 }
 
 fn print_report(r: &Report) {
     println!("== session {}", r.session);
-    println!(
-        "dollars are list-price estimates ({}), not the bill",
-        r.tariff
-    );
+    println!("tokens only: orchestrate prices none; dollars appear only as claude stated them");
     println!("\nClaude Code transcripts (responses counted once by message id):");
     for s in &r.streams {
         println!("  {}  {}", s.handle, s.description);
@@ -1055,7 +987,7 @@ fn print_report(r: &Report) {
         if !notes.is_empty() {
             println!("    {}", notes.join("; "));
         }
-        println!("    stream: {}", dollars(s.priced));
+        println!("    stream: {}", tokens_line(&s.tokens));
     }
     if !r.shared.models.is_empty() {
         println!("  shared between selected streams, counted once:");
@@ -1071,7 +1003,7 @@ fn print_report(r: &Report) {
     for h in &r.naming_several {
         println!("  {h} names several of the items; counted once, not split between them");
     }
-    println!("  transcripts: {}", dollars(r.native));
+    println!("  transcripts: {}", tokens_line(&r.native));
     println!("\nhrafnar invocations recorded under this session, each with its own ledger:");
     let h = &r.hrafnar;
     if h.available {
@@ -1083,16 +1015,17 @@ fn print_report(r: &Report) {
             println!("    {key}: {}", tokens_line(&m.tokens));
         }
         println!(
-            "  codex tokens are unpriced: no codex tariff, and codex states no cost. A run \
-             whose parent is the session was launched by it or one of its subagents; \
-             hrafnar does not record which"
+            "  codex states no cost. A run whose parent is the session was launched by it \
+             or one of its subagents; hrafnar does not record which"
         );
     } else {
         println!("  hrafnar could not be asked; its runs are not counted");
     }
     println!(
-        "\ntotal: {}{} (assumes no response is in both sources)\n",
-        dollars(r.total),
+        "\nrecorded tokens, both sources: {} ({} in all){} (assumes no response is in both \
+         sources; the exclusions noted above are left out)\n",
+        tokens_line(&r.total),
+        r.total.total(),
         if !r.hrafnar.available || r.hrafnar.spend.incomplete() {
             " or more"
         } else {
@@ -1101,7 +1034,8 @@ fn print_report(r: &Report) {
     );
 }
 
-/// Invocations, what made them a lower bound, and the dollars.
+/// Invocations, what made them a lower bound, their tokens and what claude
+/// stated.
 fn spend_line(s: &Spend) -> String {
     let mut gaps = Vec::new();
     for (n, what) in [
@@ -1119,16 +1053,10 @@ fn spend_line(s: &Spend) -> String {
         line.push_str(&format!(" ({})", gaps.join(", ")));
     }
     let bound = if s.incomplete() { " or more" } else { "" };
-    let claude_bound = if s.incomplete() || s.reported_incomplete {
-        " or more"
-    } else {
-        ""
-    };
-    line.push_str(&format!(
-        ", {}{bound} at list rates, ${:.2}{claude_bound} as claude stated",
-        dollars(s.priced),
-        s.reported_usd
-    ));
+    line.push_str(&format!(", {} tokens{bound}", s.tokens.total()));
+    if let Some(st) = stated(s) {
+        line.push_str(&format!(", {st}"));
+    }
     line
 }
 
@@ -1265,7 +1193,10 @@ fn run_spend(r: &Run) -> String {
             if !complete {
                 s.push_str(" (partial)");
             }
-            format!("{s}; {}", dollars(r.spend.priced))
+            match stated(&r.spend) {
+                Some(st) => format!("{s}; {st}"),
+                None => s,
+            }
         }
         Ledger::Missing => "no ledger recorded".to_string(),
         Ledger::Unjoinable { reason } => format!("not counted: {reason}"),
