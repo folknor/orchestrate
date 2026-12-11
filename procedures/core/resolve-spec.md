@@ -569,9 +569,10 @@ retrievable afterward with `hrafnar sessions <ID>`, and dead or suspicious runs
 also land a forensic bundle listed by `hrafnar incidents`. Read the final message
 in full when a run ends - never a truncated excerpt. The
 closing report is where deferred work, honest gate failures, and wrongly-declared
-victories surface; a capped read is how they get missed. Each `hrafnar` call's
-`usage` folds into the per-item cost ledger alongside the Agent calls, so each
-landed item gets a true cost figure - `hrafnar` does not itself sum tokens across calls, so
-take the figure from the run's own report.
+victories surface; a capped read is how they get missed. Each landed item's
+cost figure comes from `orchestrate cost SESSION --item ID`, run on this
+session: it sums the Agent calls whose description names the item and the
+claude `hrafnar` runs labelled with it. It does not count runs on other
+providers, so a codex run's `usage` is taken from the run's own report.
 
 {{SHARED_CONSTRAINTS}}

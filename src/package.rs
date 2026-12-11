@@ -30,8 +30,15 @@ pub const FORMAT: u32 = 1;
 /// Package names that would shadow a fixed part of the install layout.
 pub const RESERVED_NAMES: &[&str] = &["projects"];
 /// First command words the tool itself answers, which no procedure may claim.
-pub const RESERVED_COMMANDS: &[&str] =
-    &["flush", "transcripts", "install", "check", "list", "help"];
+pub const RESERVED_COMMANDS: &[&str] = &[
+    "flush",
+    "transcripts",
+    "cost",
+    "install",
+    "check",
+    "list",
+    "help",
+];
 
 /// A package's files, by `/`-separated relative path, as UTF-8 text.
 pub type Files = BTreeMap<String, String>;

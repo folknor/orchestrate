@@ -52,7 +52,15 @@ with what the records say of it. `--grep --tree` also searches the sessions the
 records confirm, and `--show` reads one transcript, paged. Only Claude Code
 transcripts are decoded (`src/transcripts/claude.rs`); other harnesses'
 formats are hrafnar's. The harness's file layout is undocumented, so the
-command fails on a meta file missing a field it reads rather than guess. `flush [SECS]` is a wall-clock sleep. `check PACKAGE`
+command fails on a meta file missing a field it reads rather than guess.
+`orchestrate cost SESSION... [--item ID]... [--json]` (`src/cost.rs`) reports
+what a session spent: per transcript stream (the session's own and each
+subagent's), recorded responses counted once by message id, token categories,
+list-price dollars and the gaps over 5 minutes and 1 hour between responses;
+and, from `hrafnar sessions --usage --claude-session`, the claude invocations
+hrafnar recorded under the session, by item and by role label. Dollars are
+list-price estimates at the tariff in `cost.rs`, never the bill; runs on other
+harnesses are not counted. `flush [SECS]` is a wall-clock sleep. `check PACKAGE`
 validates a package (tar or directory) as if installed, `install PACKAGE
 [--force]` checks and then installs it under the data root, and `list` shows
 every loaded package, its layer, path and commands, and the current project's

@@ -273,7 +273,7 @@ pub fn run(query: &Query) -> Result<()> {
     Ok(())
 }
 
-fn print_json(v: &impl Serialize) -> Result<()> {
+pub(crate) fn print_json(v: &impl Serialize) -> Result<()> {
     println!("{}", serde_json::to_string_pretty(v)?);
     Ok(())
 }
@@ -875,7 +875,7 @@ fn one_line(text: &str, max: usize) -> String {
     cut(&text.replace('\n', "\\n"), Some(max))
 }
 
-fn claude_dir() -> Result<PathBuf> {
+pub(crate) fn claude_dir() -> Result<PathBuf> {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR") {
         return Ok(dir.into());
     }
@@ -884,15 +884,15 @@ fn claude_dir() -> Result<PathBuf> {
 }
 
 /// Where a session's transcripts live: its own, and its subagents' directory.
-struct Located {
-    main: Option<PathBuf>,
-    subagents: Option<PathBuf>,
+pub(crate) struct Located {
+    pub(crate) main: Option<PathBuf>,
+    pub(crate) subagents: Option<PathBuf>,
 }
 
 /// The session's transcripts, found under whichever project holds them, so the
 /// caller need not know the harness's project slug. None when no project holds
 /// any; a session under several, or a folder that cannot be read, is an error.
-fn locate(projects: &Path, session: &str) -> Result<Option<Located>> {
+pub(crate) fn locate(projects: &Path, session: &str) -> Result<Option<Located>> {
     check_session_id(session)?;
     let mut found = Vec::new();
     let entries = match fs::read_dir(projects) {
@@ -938,7 +938,7 @@ fn exists(path: &Path, dir: bool) -> Result<bool> {
 
 /// A session ID names a file and goes to hrafnar as an argument, so it may not
 /// reach outside the projects folder or read as an option.
-fn check_session_id(session: &str) -> Result<()> {
+pub(crate) fn check_session_id(session: &str) -> Result<()> {
     if session.is_empty()
         || session.contains(['/', '\\'])
         || session.starts_with('.')
@@ -950,7 +950,7 @@ fn check_session_id(session: &str) -> Result<()> {
 }
 
 /// Every `agent-<handle>.jsonl` in `dir`, by handle.
-fn transcripts_in(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
+pub(crate) fn transcripts_in(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     let mut out = Vec::new();
     for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         let path = entry?.path();
@@ -971,7 +971,10 @@ fn transcripts_in(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
 /// Description, model and finished state from the handle's meta file. A
 /// transcript whose meta file has not been written yet is skipped: the harness
 /// writes the transcript first, so a just-launched agent has none.
-fn read_meta(dir: &Path, handle: &str) -> Result<Option<(String, Option<String>, bool)>> {
+pub(crate) fn read_meta(
+    dir: &Path,
+    handle: &str,
+) -> Result<Option<(String, Option<String>, bool)>> {
     let path = dir.join(format!("agent-{handle}.meta.json"));
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
@@ -994,7 +997,7 @@ fn read_meta(dir: &Path, handle: &str) -> Result<Option<(String, Option<String>,
 /// Whether a launch description names one of `items`: a word of it equals an
 /// item, or a `+`-joined merged item contains it, so `FMT-016` finds the
 /// launch described as covering `FMT-016+FMT-017`.
-fn names_an_item(description: &str, items: &[String]) -> bool {
+pub(crate) fn names_an_item(description: &str, items: &[String]) -> bool {
     description.split_whitespace().any(|word| {
         items
             .iter()

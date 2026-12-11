@@ -38,7 +38,9 @@
 // the subagents a Claude Code session launched and the hrafnar sessions each ran,
 // nested runs walked through hrafnar's records and each text mention labelled
 // by its evidence (see `transcripts.rs`), for the agent that audits a
-// resolve-spar session's scout laterals.
+// resolve-spar session's scout laterals. `cost` reads the same transcripts
+// and hrafnar's usage report and estimates what the session spent (see
+// `cost.rs`).
 //
 // `check`, `install` and `list` manage packages under the data root (see
 // `admin.rs`). Help and argument errors do not need the data root: when it
@@ -49,6 +51,7 @@
 
 mod admin;
 mod config;
+mod cost;
 mod git;
 mod package;
 mod registry;
@@ -84,6 +87,8 @@ enum Command<'a> {
     CheckHelp,
     /// `transcripts --help`: how to list and search session transcripts.
     TranscriptsHelp,
+    /// `cost --help`: what the cost report counts and what it cannot.
+    CostHelp,
     /// Sleep this many wall-clock seconds.
     Flush(u64),
     /// Emit `procedure` of `package`, in `mode` when it has modes.
@@ -96,6 +101,8 @@ enum Command<'a> {
     },
     /// List a session's subagents and their hrafnar sessions.
     Transcripts(transcripts::Query),
+    /// Report what sessions and the hrafnar runs under them spent.
+    Cost(cost::Query),
     /// Validate the package at this path as if it were installed.
     Check(PathBuf),
     /// Check, then install, the package at `path`.
@@ -142,6 +149,7 @@ fn main() -> Result<()> {
         (Command::InstallHelp, _) => println!("{INSTALL_HELP}"),
         (Command::CheckHelp, _) => println!("{CHECK_HELP}"),
         (Command::TranscriptsHelp, _) => println!("{TRANSCRIPTS_HELP}"),
+        (Command::CostHelp, _) => println!("{COST_HELP}"),
         (Command::Flush(secs), _) => std::thread::sleep(Duration::from_secs(secs)),
         (
             Command::Emit {
@@ -179,6 +187,7 @@ fn main() -> Result<()> {
             );
         }
         (Command::Transcripts(query), _) => transcripts::run(&query)?,
+        (Command::Cost(query), _) => cost::run(&query)?,
         // Both load the set themselves, around the package they are given.
         (Command::Check(path), _) => println!("{}", admin::check(need_root()?, &path)?),
         (Command::Install { path, force }, _) => {
@@ -230,7 +239,7 @@ fn no_overlay_warning(project: &str, known: &[&str]) -> String {
 const PROJECT_FLAG: &str = "--project";
 
 /// The verbs the binary itself provides, which parse without any package.
-const BUILTINS: [&str; 5] = ["flush", "transcripts", "check", "install", "list"];
+const BUILTINS: [&str; 6] = ["flush", "transcripts", "cost", "check", "install", "list"];
 
 /// Whether `args` invoke a builtin or help, past a leading `--project NAME`.
 fn names_builtin<S: AsRef<str>>(args: &[S]) -> bool {
@@ -256,13 +265,17 @@ fn parse<'a, S: AsRef<str>>(registry: &'a Registry, args: &[S]) -> Result<Comman
     };
     match (args.first().copied(), project.is_some()) {
         (None | Some("-h" | "--help"), _) => Ok(Command::Help),
-        (Some(word @ ("flush" | "transcripts" | "check" | "install")), true) => {
+        (Some(word @ ("flush" | "transcripts" | "cost" | "check" | "install")), true) => {
             bail!("{word}: {PROJECT_FLAG} not allowed")
         }
         (Some("flush"), false) => parse_flush(&args[1..]),
         (Some("transcripts"), false) => match &args[1..] {
             ["-h" | "--help"] => Ok(Command::TranscriptsHelp),
             rest => Ok(Command::Transcripts(transcripts::parse(rest)?)),
+        },
+        (Some("cost"), false) => match &args[1..] {
+            ["-h" | "--help"] => Ok(Command::CostHelp),
+            rest => Ok(Command::Cost(cost::parse(rest)?)),
         },
         (Some("check"), false) => match &args[1..] {
             ["-h" | "--help"] => Ok(Command::CheckHelp),
@@ -505,6 +518,15 @@ fn help_text(registry: &Registry) -> String {
     );
     entry(
         &mut out,
+        "cost SESSION... [--item ID]... [--json]",
+        &[
+            "Report what Claude Code sessions, their subagents and the",
+            "hrafnar claude runs under them spent, as list-price estimates.",
+            "See `orchestrate cost --help`.",
+        ],
+    );
+    entry(
+        &mut out,
         "check PACKAGE",
         &[
             "Validate PACKAGE (.tar or directory). Installs nothing.",
@@ -638,6 +660,36 @@ Options:
     --full            With --show, nothing cut.
     --json            Print the result as one JSON object.
     -h, --help        Print this help.";
+
+const COST_HELP: &str = "\
+usage: orchestrate cost SESSION... [--item ID]... [--json]
+
+Report what each Claude Code SESSION spent, one report per session, from
+two sources:
+
+Its transcripts: the session's own and each subagent's, per model, with
+recorded responses (each counted once by message id), input, cache reads,
+5m and 1h cache writes and output tokens, and the gaps over 5 minutes and
+over 1 hour between one stream's consecutive responses, with what the
+responses after them read and wrote. A response found in several streams
+(a resumed or forked history) is charged to none of them and counted once
+on its own line.
+
+hrafnar: the claude invocations hrafnar recorded under SESSION, subagents'
+launches included, grouped by their item label and by their role label,
+with the cost claude reported. Runs on other harnesses are not counted,
+and which subagent launched which run is not known (hrafnar#55).
+
+Dollars are list-price estimates at one fixed tariff, not the bill;
+tokens of a model without a rate are shown as unpriced. The total adds
+the two sources, assuming no response is in both.
+
+Options:
+    --item ID     Keep only subagents whose description names ID, and
+                  hrafnar invocations labelled item=ID. The session's own
+                  stream names no item and is left out. Repeatable.
+    --json        Print the result as one JSON object.
+    -h, --help    Print this help.";
 
 const CHECK_HELP: &str = "\
 usage: orchestrate check PACKAGE
@@ -883,6 +935,14 @@ mod tests {
                 Ok(Command::TranscriptsHelp)
             ));
         }
+        for flag in ["-h", "--help"] {
+            assert!(matches!(parse(&["cost", flag]), Ok(Command::CostHelp)));
+        }
+        assert!(matches!(parse(&["cost", "s"]), Ok(Command::Cost(_))));
+        parse(&["cost"]).expect_err("no session");
+        parse(&["--project", "a", "cost", "s"]).expect_err("not for cost");
+        assert!(names_builtin(&["cost", "s"]));
+        assert!(help_text(&REGISTRY).contains("cost SESSION"));
         assert!(matches!(
             parse(&["transcripts", "session", "--grep", "--help"]),
             Ok(Command::Transcripts(query))

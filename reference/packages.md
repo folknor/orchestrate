@@ -104,7 +104,7 @@ Fields:
 - `[[procedure]]`: bases only.
   - `command`: one or more identifier words. The first word must not be one of
     `RESERVED_COMMANDS` in `src/package.rs`, the builtins the tool answers
-    itself (`flush`, `transcripts`, `install`, `check`, `list`, `help`).
+    itself (`flush`, `transcripts`, `cost`, `install`, `check`, `list`, `help`).
   - `source`: path of the master within the package; must end in `.md` and
     exist.
   - `summary`: the help line for the command.
@@ -201,7 +201,7 @@ The project a document is resolved for is, in order:
 
 1. `--project NAME`, given before the command or after it (after the mode, for
    a moded procedure); it may also follow `list`. It is refused for `flush`,
-   `transcripts`, `check` and `install`, refused twice, and refused empty.
+   `transcripts`, `cost`, `check` and `install`, refused twice, and refused empty.
 2. The `project` string key of the nearest `brokkr.toml` walking up from the
    working directory. A `brokkr.toml` found without that key is an error, not a
    reason to fall through.
@@ -255,7 +255,7 @@ When an installed base is broken (unreadable, misplaced, failing a load-time
 check, or a stray file at the root), the full set fails to load, and only
 emitting fails with that error, which names the offending path. Arguments are
 parsed against the bundled packages instead, so help (which notes the error on
-stderr), `flush`, `transcripts`, `check`, `install` and `list` still run;
+stderr), `flush`, `transcripts`, `cost`, `check`, `install` and `list` still run;
 `list` shows each broken install with its error. `check` and `install` skip
 the installed package being replaced by its path's name before reading it, so
 installing a fixed version over a broken one, with `--force`, works for bases
