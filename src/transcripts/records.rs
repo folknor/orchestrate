@@ -22,8 +22,10 @@
 // from one snapshot. A recorded root's tree is still walked by separate
 // reads, so a run that completes between them can be in one and not the
 // other. A Claude Code subagent shares its session's ID, so a run listed
-// under a session was launched by the session or one of its subagents; which,
-// hrafnar does not record.
+// under a session was launched by the session or one of its subagents. Which
+// is in the row's `caller` when the launch passed `--launch-id`; this reader
+// does not read it yet, so `transcripts` shows only that the run is listed
+// under the session (`orchestrate cost` groups by it).
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;

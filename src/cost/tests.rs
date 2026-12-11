@@ -352,3 +352,95 @@ fn hrafnar_reads_by_item_then_by_role_and_keeps_only_stated_cost() {
     let r = report(&dir, "S", &["37".to_string()], &mut fake).expect("reports");
     assert_eq!(r.hrafnar.spend.invocations, 0, "labels match exactly");
 }
+
+/// A row's caller is read strictly; an agent caller in the queried session
+/// takes its stream's description even when --item leaves that stream out.
+#[test]
+fn callers_name_the_launching_agent() {
+    let dir = fixture("callers");
+    let opus = "claude-opus-5-5";
+    write(
+        &dir.join("proj/S.jsonl"),
+        &row(Some("m1"), "2026-12-11T10:00:00Z", opus, 0, 0, 0),
+    );
+    let sub = dir.join("proj/S/subagents");
+    write(
+        &sub.join("agent-a1.jsonl"),
+        &row(Some("x1"), "2026-12-11T10:01:00Z", opus, 0, 0, 0),
+    );
+    write(
+        &sub.join("agent-a1.meta.json"),
+        r#"{"description":"Implement 9"}"#,
+    );
+    let with = |id: &str, caller: Value| {
+        let mut r = listed(Some(id), "codex", None, "26", "partner");
+        r["caller"] = caller;
+        r
+    };
+    let a = with(
+        "a",
+        serde_json::json!({"kind": "agent", "session": "S", "agent_id": "a1", "agent_type": "g"}),
+    );
+    let b = with("b", serde_json::json!({"kind": "main", "session": "S"}));
+    let c = with("c", Value::Null);
+    let d = with(
+        "d",
+        serde_json::json!({"kind": "agent", "session": "T", "agent_id": "a1"}),
+    );
+    let mut fake = Fake {
+        listing: Some(serde_json::json!({"invocations": [a, b, c, d]})),
+        ..Fake::default()
+    };
+    let r = report(&dir, "S", &["26".to_string()], &mut fake).expect("reports");
+    assert!(
+        r.streams.is_empty(),
+        "the subagent's stream is not selected"
+    );
+    let runs = &r.hrafnar.runs;
+    assert_eq!(
+        runs[0].caller,
+        Caller::Agent {
+            session: "S".into(),
+            agent_id: "a1".into(),
+            agent_type: Some("g".into()),
+            description: Some("Implement 9".into()),
+        }
+    );
+    assert_eq!(
+        runs[0].caller.heading("S"),
+        "from subagent a1 (Implement 9)"
+    );
+    assert!(matches!(runs[1].caller, Caller::Main { .. }));
+    assert_eq!(runs[2].caller, Caller::Unknown);
+    assert!(
+        matches!(
+            &runs[3].caller,
+            Caller::Agent {
+                description: None,
+                ..
+            }
+        ),
+        "another session's agent is not looked up here"
+    );
+    assert!(
+        runs[3]
+            .caller
+            .heading("S")
+            .contains("another Claude Code session, T")
+    );
+    let json = serde_json::to_value(&r).expect("serializes");
+    assert_eq!(json["hrafnar"]["runs"][0]["caller"]["kind"], "agent");
+
+    for bad in [
+        serde_json::json!({"kind": "agent", "session": "S"}),
+        serde_json::json!({"kind": "robot", "session": "S"}),
+        serde_json::json!({"kind": "main"}),
+        serde_json::json!({"kind": "main", "session": "S", "agent_type": 3}),
+    ] {
+        let mut fake = Fake {
+            listing: Some(serde_json::json!({"invocations": [with("z", bad.clone())]})),
+            ..Fake::default()
+        };
+        report(&dir, "S", &[], &mut fake).expect_err(&bad.to_string());
+    }
+}

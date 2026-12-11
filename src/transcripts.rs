@@ -24,7 +24,9 @@
 // hide one. A Claude Code session hrafnar did not launch has no such record,
 // but hrafnar lists every run launched under it (its `CLAUDE_CODE_SESSION_ID`,
 // which its subagents share), so those runs are walked too, as launched by the
-// session or one of its subagents: which one, hrafnar does not record.
+// session or one of its subagents. hrafnar records which as the row's
+// `caller` when the launch passed `--launch-id`; this command does not show
+// it yet (`orchestrate cost` does).
 //
 // Transcript text. hrafnar prints `--- <harness> ---` and `session: <ID>` above
 // every run's response, and those two lines in a transcript are the only link
@@ -426,7 +428,7 @@ enum Evidence {
     /// the run that started it.
     Recorded { edges: Vec<(String, String)> },
     /// Run by these runs hrafnar lists under the Claude Code session: the
-    /// session or one of its subagents launched them, which is not recorded.
+    /// session or one of its subagents launched them; which is not read here.
     Listed { runs: Vec<String> },
     /// hrafnar has the session, but no recorded edge confirms the mention:
     /// its whole history, since the text cannot say which run it meant.
@@ -1326,8 +1328,8 @@ fn print_agent(agent: &Agent, session: &str) {
     }
     if let Some(launched) = &agent.launched {
         println!(
-            "  hrafnar runs launched under this session, by it or one of its subagents \
-             (hrafnar does not record which):"
+            "  hrafnar runs listed under this Claude Code session, launched by it or one \
+             of its subagents:"
         );
         if launched.is_empty() {
             println!("    (none)");
@@ -1367,7 +1369,7 @@ fn print_mention(m: &Mention, gaps: usize) {
             for run in runs {
                 println!(
                     "    named here; hrafnar lists run {run} in it under this session, \
-                     launcher not recorded"
+                     launcher not shown here"
                 );
             }
         }

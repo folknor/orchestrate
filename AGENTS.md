@@ -48,7 +48,7 @@ transcripts behind an item. Where hrafnar launched a session it records which
 run started which, and the command walks those records (`hrafnar sessions
 --json`) run by run, each run with its recorded brief and outcome; below a
 Claude Code session hrafnar did not launch, it walks the runs hrafnar lists as
-launched under that session, by it or a subagent, which hrafnar does not say.
+launched under that session, by it or a subagent, without saying which.
 A session named in a subagent's transcript text is shown with what the records
 say of it. `--grep --tree` also searches the sessions those runs ran in, and
 `--show` reads one transcript, paged. `--item` selects subagents by launch
@@ -63,7 +63,9 @@ subagent's), recorded responses counted once by message id, token categories
 and the gaps over 5 minutes and 1 hour between responses; and, from `hrafnar
 sessions --json --claude-session` and each listed run's own ledger, the claude
 and codex invocations hrafnar recorded under the session, by item and by role
-label. Spend is tokens. Pricing tokens, for any provider, is not ours: we
+label, each root run grouped under the agent hrafnar recorded as launching
+it (the row's `caller`, present only for a launch that gave `--launch-id`,
+which is why the procedures' launches pass one). Spend is tokens. Pricing tokens, for any provider, is not ours: we
 can't, and won't. The only dollars shown are a cost the provider itself
 stated (claude does, codex does not), labelled as stated.
 `flush [SECS]` is a wall-clock sleep. `check PACKAGE`

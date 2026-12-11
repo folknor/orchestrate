@@ -117,6 +117,17 @@ it; a hunt's item is its mode. The role is the role's name in this procedure,
 lowercase: `scout`, `implementer`, `partner`, `hunter` and so on. Work with no
 item, such as a spar run on a hand-picked task, still passes the role.
 
+Every `hrafnar` launch and every `hrafnar message` also passes
+`--launch-id <fresh>`, so hrafnar records which agent sent it and
+a cost report can group the run under that agent. The id is a literal
+you compose, written out in the command: 1 to 128 letters, digits, `-` or
+`_`, such as the item and role where they fit those characters, then a dozen
+letters and digits you make up. Never `$(...)` or a variable: hrafnar reads
+the command as written, and an expansion loses the attribution. Pick a new
+one for every run, every message and every retry, never one used before,
+even by a launch that failed: hrafnar refuses an id it has already started,
+and an id two Bash calls named is recorded as ambiguous.
+
 # bash-timeout
 
 ## Every `hrafnar` call sets a five-hour timeout

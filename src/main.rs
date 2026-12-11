@@ -630,7 +630,7 @@ usage: orchestrate transcripts SESSION... [--item ID]... [--grep PATTERN [--tree
 List the subagents of each Claude Code SESSION, oldest session first,
 and the hrafnar runs below it: those its record names when hrafnar
 launched SESSION, else those hrafnar lists as launched under it, by it
-or one of its subagents (hrafnar does not record which). Each subagent
+or one of its subagents (which one is not shown here). Each subagent
 shows its first prompt, its last assistant text (a conclusion only once
 it finished), and its times. Each hrafnar run shows, from its own
 record, its brief, when it started, when it completed, its exit
@@ -687,9 +687,11 @@ launches included, as a tree by the run that started each, with each
 invocation's own spend from its ledger, then summed by item label and by
 role label, with the cost claude stated. Claude and codex runs carry
 ledgers; older rows without one, and runs on other harnesses, are counted
-but add nothing, and figures they touch are marked as a lower bound. A run
-with no hrafnar parent was launched by the session or one of its
-subagents; hrafnar does not record which.
+but add nothing, and figures they touch are marked as a lower bound. Runs
+with no hrafnar parent are grouped by the agent hrafnar recorded as
+launching them: the main conversation or a subagent, by id and
+description. A launch that gave no --launch-id has no recorded launcher
+and is grouped as from the session or a subagent of it.
 
 Spend is reported in tokens. orchestrate prices no tokens, for any
 provider; the only dollars shown are those claude stated in hrafnar's

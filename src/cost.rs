@@ -25,10 +25,13 @@
 // cannot be matched to exactly one run record is counted, its tokens unknown.
 // `--all` because the session, not the project, is the scope; no `--since`,
 // because a session has no window. A run with no hrafnar parent was launched
-// by the session or one of its Agent-tool subagents: hrafnar records only
-// `CLAUDE_CODE_SESSION_ID`, which a subagent shares, so which is not known,
-// and transcript text naming a run is not used to guess: a mention proves a
-// run exists, not who launched it.
+// by the session or one of its Agent-tool subagents, which share
+// `CLAUDE_CODE_SESSION_ID`; the row's `caller` says which when hrafnar
+// recorded it (only for a launch that passed `--launch-id`, from a session
+// whose Bash hook ran: `hrafnar man tree`). Such roots are grouped under
+// their caller; a root with no caller stays "the session or a subagent of
+// it". Transcript text naming a run is never used to guess: a mention proves
+// a run exists, not who launched it.
 //
 // Spend is tokens. orchestrate prices no tokens, for any provider: it has no
 // rate table and keeps none. The only dollars shown are those a provider
@@ -305,11 +308,14 @@ pub struct Run {
     pub kind: String,
     pub timestamp: Option<String>,
     /// The hrafnar run that started this one. None for a run started from
-    /// the Claude Code session or one of its Agent-tool subagents: hrafnar
-    /// records the session (`CLAUDE_CODE_SESSION_ID`, which a subagent
-    /// shares with its parent) and nothing naming the agent, so which of
-    /// them launched it is not known.
+    /// the Claude Code session or one of its Agent-tool subagents; `caller`
+    /// says which, when recorded.
     pub parent_run: Option<String>,
+    /// The Claude Code agent whose Bash call ran this launch, as hrafnar
+    /// recorded it. Kept on every run; only a run with no `parent_run` is
+    /// placed by it, since a nested run's caller is an agent inside the
+    /// hrafnar-started session that ran it.
+    pub caller: Caller,
     /// The parent is in the listing, though maybe not in the selection.
     pub parent_listed: bool,
     /// The parent's id is listed more than once, so it names no single run.
@@ -320,6 +326,99 @@ pub struct Run {
     pub ledger: Ledger,
     /// The invocation's own spend, never its children's.
     pub spend: Spend,
+}
+
+/// A listing row's `caller` (`hrafnar man tree`, "Who sent a launch").
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Caller {
+    /// Absent or null: hrafnar does not know.
+    #[default]
+    Unknown,
+    /// The session's main conversation.
+    Main {
+        session: String,
+        agent_type: Option<String>,
+    },
+    /// An Agent-tool subagent; `agent_id` is its stream's handle.
+    Agent {
+        session: String,
+        agent_id: String,
+        agent_type: Option<String>,
+        /// The stream's description, when the queried session has it.
+        description: Option<String>,
+    },
+    /// More than one Bash call named the launch's id.
+    Ambiguous { session: String },
+}
+
+impl Caller {
+    /// Strict: an unknown kind or a missing required field fails, like any
+    /// other malformed hrafnar JSON.
+    fn parse(row: &Value) -> Result<Caller> {
+        let c = match row.get("caller") {
+            None | Some(Value::Null) => return Ok(Caller::Unknown),
+            Some(c) => c,
+        };
+        let need = |k: &str| {
+            text(c, k).with_context(|| format!("hrafnar listed a caller without `{k}`: {row}"))
+        };
+        let optional = |k: &str| match c.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s.clone())),
+            Some(_) => bail!("hrafnar listed a caller whose `{k}` is not a string: {row}"),
+        };
+        Ok(match need("kind")?.as_str() {
+            "main" => Caller::Main {
+                session: need("session")?,
+                agent_type: optional("agent_type")?,
+            },
+            "agent" => Caller::Agent {
+                session: need("session")?,
+                agent_id: need("agent_id")?,
+                agent_type: optional("agent_type")?,
+                description: None,
+            },
+            "ambiguous" => Caller::Ambiguous {
+                session: need("session")?,
+            },
+            k => bail!("hrafnar listed a caller of unknown kind {k:?}: {row}"),
+        })
+    }
+
+    fn session(&self) -> Option<&str> {
+        match self {
+            Caller::Unknown => None,
+            Caller::Main { session, .. }
+            | Caller::Agent { session, .. }
+            | Caller::Ambiguous { session } => Some(session),
+        }
+    }
+
+    /// The group heading for a root run of `queried`.
+    fn heading(&self, queried: &str) -> String {
+        let elsewhere = match self.session() {
+            Some(s) if s != queried => format!(" in another Claude Code session, {s}"),
+            _ => String::new(),
+        };
+        match self {
+            Caller::Unknown => {
+                "from the session or a subagent of it (launcher not recorded)".to_string()
+            }
+            Caller::Main { .. } => format!("from the session's main conversation{elsewhere}"),
+            Caller::Agent {
+                agent_id,
+                description,
+                ..
+            } => match description {
+                Some(d) => format!("from subagent {agent_id} ({d}){elsewhere}"),
+                None => format!("from subagent {agent_id}{elsewhere}"),
+            },
+            Caller::Ambiguous { .. } => {
+                format!("from the session, launch id named by several Bash calls{elsewhere}")
+            }
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
@@ -683,7 +782,13 @@ pub fn report(
     out.shared.tokens = summed(&out.shared.models);
     out.shared_outside.tokens = summed(&out.shared_outside.models);
     out.native.add(&out.shared.tokens);
-    out.hrafnar = hrafnar(session, items, usage)?;
+    // Every stream, selected or not: a run's label can select it while its
+    // launcher's description does not select that stream.
+    let descriptions: HashMap<&str, &str> = all
+        .iter()
+        .map(|(h, d, _, _)| (h.as_str(), d.as_str()))
+        .collect();
+    out.hrafnar = hrafnar(session, items, &descriptions, usage)?;
     out.total = out.native;
     out.total.add(&out.hrafnar.spend.tokens);
     Ok(out)
@@ -697,7 +802,12 @@ fn text(v: &Value, key: &str) -> Option<String> {
 /// their effective item label, each joined to its own run record for its
 /// ledger. Membership, labels and parent links are the listing's, read
 /// once; a run read only supplies the ledger.
-fn hrafnar(session: &str, items: &[String], usage: &mut dyn Usage) -> Result<Hrafnar> {
+fn hrafnar(
+    session: &str,
+    items: &[String],
+    descriptions: &HashMap<&str, &str>,
+    usage: &mut dyn Usage,
+) -> Result<Hrafnar> {
     let mut h = Hrafnar::default();
     let Some(v) = usage.listing(session)? else {
         return Ok(h);
@@ -729,7 +839,19 @@ fn hrafnar(session: &str, items: &[String], usage: &mut dyn Usage) -> Result<Hra
         let Some(harness) = text(row, "harness") else {
             bail!("hrafnar listed an invocation without a harness: {row}");
         };
+        let mut caller = Caller::parse(row)?;
+        if let Caller::Agent {
+            session: s,
+            agent_id,
+            description,
+            ..
+        } = &mut caller
+            && s == session
+        {
+            *description = descriptions.get(agent_id.as_str()).map(ToString::to_string);
+        }
         let mut run = Run {
+            caller,
             run_id: text(row, "run_id"),
             session: text(row, "session"),
             harness,
@@ -1029,7 +1151,7 @@ fn print_report(r: &Report) {
     println!("\nhrafnar invocations recorded under this session, each with its own ledger:");
     let h = &r.hrafnar;
     if h.available {
-        print_runs(&h.runs);
+        print_runs(&r.session, &h.runs);
         print_groups("item", &h.by_item);
         print_groups("role", &h.by_role);
         println!("  hrafnar: {}", spend_line(&h.spend));
@@ -1037,8 +1159,8 @@ fn print_report(r: &Report) {
             println!("    {key}: {}", m.tokens_line());
         }
         println!(
-            "  codex states no cost. A run whose parent is the session was launched by it \
-             or one of its subagents; hrafnar does not record which"
+            "  codex states no cost. A run whose parent is the session is grouped under the \
+             agent hrafnar recorded as launching it; one launched without --launch-id has none"
         );
     } else {
         println!("  hrafnar could not be asked; its runs are not counted");
@@ -1096,8 +1218,31 @@ fn print_groups(key: &str, groups: &[Group]) {
     }
 }
 
+/// Roots with no hrafnar parent, grouped under the agent that launched them
+/// in order of first appearance, and the roots shown at the top only because
+/// their parent is unselected, missing or ambiguous. Those are not grouped:
+/// their caller launched a nested run, and they keep their parent note.
+type Placed = (Vec<(String, Vec<usize>)>, Vec<usize>);
+
+fn by_caller(session: &str, runs: &[Run], roots: &[usize]) -> Placed {
+    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut detached = Vec::new();
+    for &i in roots {
+        if runs[i].parent_run.is_some() {
+            detached.push(i);
+            continue;
+        }
+        let heading = runs[i].caller.heading(session);
+        match groups.iter_mut().find(|(h, _)| *h == heading) {
+            Some((_, g)) => g.push(i),
+            None => groups.push((heading, vec![i])),
+        }
+    }
+    (groups, detached)
+}
+
 /// The selected runs as a tree by `parent_run`, each with its own spend.
-fn print_runs(runs: &[Run]) {
+fn print_runs(session: &str, runs: &[Run]) {
     // Only an id listed once can be a parent: a duplicated one names no
     // single run.
     let mut ids: HashMap<&str, Option<usize>> = HashMap::new();
@@ -1135,9 +1280,15 @@ fn print_runs(runs: &[Run]) {
             }
         }
     };
-    for &i in &roots {
-        walk(i, false, &mut order);
+    let (groups, detached) = by_caller(session, runs, &roots);
+    let mut headings = Vec::new();
+    for (heading, group) in groups {
+        headings.push((order.len(), heading));
+        group.into_iter().for_each(|i| walk(i, false, &mut order));
     }
+    detached
+        .into_iter()
+        .for_each(|i| walk(i, false, &mut order));
     // Runs left unshown hang off a loop of parent links that reaches no
     // root. Climb from one to a run on the loop and enter there, so what
     // hangs off the loop is nested under it rather than taken for part of
@@ -1157,16 +1308,24 @@ fn print_runs(runs: &[Run]) {
     if order.is_empty() {
         println!("  (no invocations)");
     }
-    for (i, depth, cycle) in order {
+    let mut in_group = false;
+    for (n, (i, depth, cycle)) in order.into_iter().enumerate() {
+        if let Some((_, h)) = headings.iter().find(|(at, _)| *at == n) {
+            println!("  {h}:");
+            in_group = true;
+        }
         let r = &runs[i];
-        let pad = "  ".repeat(depth + 1);
+        if depth == 0 && r.parent_run.is_some() {
+            in_group = false;
+        }
+        let pad = "  ".repeat(depth + 1 + usize::from(in_group));
         let from = if depth > 0 {
             String::new()
         } else if cycle {
             "  [in a parent_run cycle]".to_string()
         } else {
             match (&r.parent_run, r.parent_listed) {
-                (None, _) => "  [from the session or a subagent of it]".to_string(),
+                (None, _) => String::new(),
                 (Some(p), _) if r.run_id.as_ref() == Some(p) => "  [its own parent]".to_string(),
                 (Some(p), _) if r.parent_ambiguous => {
                     format!("  [parent {p}, listed more than once]")

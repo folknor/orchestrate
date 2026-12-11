@@ -41,7 +41,7 @@ against yourself.
 
 Your sparring partner is a fresh codex session:
 
-    echo '<prompt>' | hrafnar -p <spar-profile> --harness codex
+    echo '<prompt>' | hrafnar -p <spar-profile> --harness codex --launch-id <fresh>
 
 There is no `-a`, so nothing is prepended and your prompt is the whole
 instruction. `<spar-profile>` is a read-only profile from what `hrafnar list`
@@ -54,7 +54,7 @@ lists - the partner reads and reasons, it does not edit.
 Continue the same session to carry on the argument, with the ID printed above
 the partner's response:
 
-    echo '<reply>' | hrafnar message <ID>
+    echo '<reply>' | hrafnar message --launch-id <fresh> <ID>
 
 Send it only once the partner's run has exited: a message to a codex session
 with a turn still in flight interrupts that turn, and whatever it had not

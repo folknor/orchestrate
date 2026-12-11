@@ -63,7 +63,7 @@ is workspace-write.
 
 {{SHARED_LAUNCH}}
 
-    echo '<prompt>' | hrafnar -p <profile> --harness <harness>
+    echo '<prompt>' | hrafnar -p <profile> --harness <harness> --launch-id <fresh>
 
 The prompt is one line, no linebreaks, plain ascii, no escapes or quoting tricks,
 single-quoted after `echo`; substitute X, Y and R with plain paths. It is the whole
