@@ -279,14 +279,11 @@ running agent reads.
 - **The session ID** of the orchestrator's own Claude Code session: the
   directory named after it in the output path the harness returns for every
   background launch. With it, `orchestrate transcripts <session> --item <ID>`
-  lists every Agent-tool subagent launched for an item, what each concluded,
-  and the codex sessions each ran, with what hrafnar's records say of each;
-  `--grep` searches the agents' transcripts and `--show` reads one, paged. A
-  role run through `hrafnar` is not an Agent-tool subagent: the sessions
-  holding the item's runs are listed by
-  `hrafnar sessions --all --claude-session <session> --label item=<ID>`, which
-  the `--item` output prints. A codex session's own transcript is reached
-  through `hrafnar sessions <ID>`.
+  lists every Agent-tool subagent launched for an item and every `hrafnar`
+  run labelled with it, what each concluded, and the runs below them, with
+  what hrafnar's records say of each; `--grep` searches the agents'
+  transcripts, `--grep --tree` the item's runs' sessions too, and `--show`
+  reads any one, paged, codex sessions included.
 - **The scout reports' location** and **the rulings ledger**, by path.
 - **Every earlier accountant's report** in the session, by path, oldest first.
 - **The path for its own report**, in the same location, named `account-<n>.md`
@@ -310,8 +307,9 @@ or filed now. Judge it against the item's commit, the sources and HEAD, not the
 commit alone, since later items may have moved the code. Whether the commit
 absorbed it is yours to establish. Take the implementer's report as true of
 what it did and why; go to the commit's diff, and past that its transcript,
-only where the report leaves a lateral open. Search the transcripts, and the spar partner's sessions through
-`hrafnar sessions <ID>`, rather than reading them whole; they are too large.
+only where the report leaves a lateral open. Search the transcripts, the spar
+partner's sessions included, rather than reading them whole; they are too
+large.
 
 Check too that each item closed at its source - its entry removed, or rewritten
 to its residue - and that every ticket its scout listed was updated as the

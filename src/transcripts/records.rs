@@ -14,8 +14,18 @@
 // run's `timestamp` is when it completed. When it started is not on the run:
 // the launch that made it (`hrafnar sessions --launch`) carries
 // `started_epoch`, shared by every attempt the launch made, so it is shown as
-// the launch's start. The prompt a run was given is recorded by hrafnar but
-// not published (hrafnar#54).
+// the launch's start; an attempt's own start is not recorded. The brief a run
+// was given is its record's `operator_prompt`, a preview hrafnar cuts.
+//
+// The listing (`hrafnar sessions --json --all`) is every logged invocation on
+// the host, each with the Claude Code session it was launched under and its
+// effective labels, inheritance applied by hrafnar. It is asked for once per
+// session reported, so that session's native runs and every item's runs come
+// from one snapshot. A recorded root's tree is still walked by separate
+// reads, so a run that completes between them can be in one and not the
+// other. A Claude Code subagent shares its session's ID, so a run listed
+// under a session was launched by the session or one of its subagents; which,
+// hrafnar does not record.
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -29,6 +39,18 @@ pub enum Ask<'a> {
     Session(&'a str),
     Run(&'a str),
     Launch(&'a str),
+    /// Every logged invocation on the host.
+    Listing,
+}
+
+/// hrafnar's reading of a transcript stream.
+#[derive(Debug)]
+pub enum Read {
+    /// The whole stream's `--json` page.
+    Page(Value),
+    /// hrafnar refused or failed, with what it said.
+    Refused(String),
+    Unavailable,
 }
 
 /// hrafnar's answer.
@@ -44,6 +66,8 @@ pub trait Records {
     fn ask(&mut self, ask: Ask) -> Result<Found>;
     /// Whether the records can be asked at all.
     fn available(&self) -> bool;
+    /// `hrafnar transcript SESSION [--agent AGENT] --json`, whole.
+    fn transcript(&mut self, session: &str, agent: Option<&str>) -> Result<Read>;
 }
 
 /// The installed `hrafnar`.
@@ -52,16 +76,74 @@ pub struct Hrafnar {
     missing: bool,
 }
 
+impl Hrafnar {
+    /// Run hrafnar; None when it is not installed.
+    fn output(&mut self, args: &[String]) -> Result<Option<std::process::Output>> {
+        if self.missing {
+            return Ok(None);
+        }
+        match Command::new("hrafnar").args(args).output() {
+            Ok(out) => Ok(Some(out)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.missing = true;
+                eprintln!(
+                    "transcripts: hrafnar not found; no transcript can be read and runs come \
+                     from transcript text only"
+                );
+                Ok(None)
+            }
+            Err(e) => Err(e).context("running hrafnar"),
+        }
+    }
+}
+
 impl Records for Hrafnar {
     fn available(&self) -> bool {
         !self.missing
     }
 
+    fn transcript(&mut self, session: &str, agent: Option<&str>) -> Result<Read> {
+        let mut args = vec!["transcript".to_string(), "--json".to_string()];
+        if let Some(agent) = agent {
+            args.push(format!("--agent={agent}"));
+        }
+        args.extend(["--".to_string(), session.to_string()]);
+        let Some(out) = self.output(&args)? else {
+            return Ok(Read::Unavailable);
+        };
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if !out.status.success() {
+            let said = stderr.lines().next().unwrap_or("").trim();
+            let said = said.strip_prefix("Error: ").unwrap_or(said);
+            return Ok(Read::Refused(format!("hrafnar transcript: {said}")));
+        }
+        for line in stderr.lines() {
+            eprintln!("{line}");
+        }
+        let v = serde_json::from_slice(&out.stdout)
+            .with_context(|| format!("parsing hrafnar's transcript of {session}"))?;
+        Ok(Read::Page(v))
+    }
+
     fn ask(&mut self, ask: Ask) -> Result<Found> {
-        if self.missing {
-            return Ok(Found::Unavailable);
+        if let Ask::Listing = ask {
+            let args = ["sessions", "--json", "--all"].map(str::to_string);
+            let Some(out) = self.output(&args)? else {
+                return Ok(Found::Unavailable);
+            };
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            if !out.status.success() {
+                bail!("hrafnar sessions --json --all: {}", stderr.trim());
+            }
+            for line in stderr.lines() {
+                eprintln!("{line}");
+            }
+            let v: Value =
+                serde_json::from_slice(&out.stdout).context("parsing hrafnar's listing")?;
+            return Ok(Found::Record(v));
         }
         let (flag, absent, key, id) = match ask {
+            Ask::Listing => unreachable!("answered above"),
             Ask::Session(id) => (
                 None,
                 format!("Error: no record of session {id} on this host"),
@@ -86,14 +168,8 @@ impl Records for Hrafnar {
             Some(flag) => args.push(flag),
             None => args.extend(["--".to_string(), id.to_string()]),
         }
-        let out = match Command::new("hrafnar").args(&args).output() {
-            Ok(out) => out,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                self.missing = true;
-                eprintln!("transcripts: hrafnar not found; runs come from transcript text only");
-                return Ok(Found::Unavailable);
-            }
-            Err(e) => return Err(e).context("running hrafnar"),
+        let Some(out) = self.output(&args)? else {
+            return Ok(Found::Unavailable);
         };
         let stderr = String::from_utf8_lossy(&out.stderr);
         if out.status.success() {
@@ -127,6 +203,10 @@ impl Records for Hrafnar {
 /// What a run's own record says it concluded.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Outcome {
+    /// The brief it was launched with, or a message's text.
+    pub brief: Option<Brief>,
+    /// For a message or a recovery, the brief its session was opened with.
+    pub session_brief: Option<Brief>,
     /// When the run completed.
     pub completed: Option<String>,
     /// When the launch that made it started, as Unix seconds; shared by
@@ -140,8 +220,17 @@ pub struct Outcome {
     pub response: Option<String>,
 }
 
+/// hrafnar's preview of a prompt: its first characters, and how long the
+/// whole one is.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Brief {
+    pub text: String,
+    pub chars: u64,
+    pub truncated: bool,
+}
+
 /// One recorded invocation and the runs it started.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Run {
     pub run_id: String,
     /// The session the run ran in, or asked to; None when it has none.
@@ -159,7 +248,56 @@ pub struct Run {
     pub unrecorded: bool,
     /// From the run's own record; None for a cycle or a run without one.
     pub outcome: Option<Outcome>,
+    /// A listed run shown at the top though it has a recorded parent: that
+    /// parent's run ID. The parent is not listed (still running, audit-only
+    /// or never recorded), or is listed but could not be expanded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orphan_of: Option<String>,
+    /// The `--item`s whose effective label this run carries.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<String>,
     pub children: Vec<Run>,
+}
+
+/// One row of hrafnar's invocation listing.
+#[derive(Debug, Clone)]
+pub struct Row {
+    /// None on rows recorded before run IDs were.
+    pub run_id: Option<String>,
+    pub session: Option<String>,
+    pub harness: String,
+    pub kind: Option<String>,
+    pub parent_run: Option<String>,
+    /// The effective `item` label.
+    pub item: Option<String>,
+    pub claude_session: Option<String>,
+}
+
+fn rows(v: &Value) -> Result<Vec<Row>> {
+    let Some(list) = v.get("invocations").and_then(Value::as_array) else {
+        bail!("hrafnar's listing has no `invocations`");
+    };
+    let mut out = Vec::new();
+    for row in list {
+        let Some(labels) = row.get("labels").and_then(Value::as_object) else {
+            bail!("hrafnar listed an invocation without a `labels` map: {row}");
+        };
+        let item = match labels.get("item") {
+            None => None,
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(other) => bail!("hrafnar's item label is {other}, not a string"),
+        };
+        out.push(Row {
+            run_id: opt_field(row, "run_id")?,
+            session: opt_field(row, "session")?,
+            harness: str_field(row, "harness", "listed invocation")?,
+            kind: opt_field(row, "kind")?,
+            parent_run: opt_field(row, "parent_run")?,
+            item,
+            claude_session: opt_field(row, "claude_code_session")?,
+        });
+    }
+    Ok(out)
 }
 
 /// The walk through hrafnar's records. Each run and launch is asked for once;
@@ -169,6 +307,10 @@ pub struct Walk<'a> {
     pub records: &'a mut dyn Records,
     runs: HashMap<String, Option<Value>>,
     launches: HashMap<String, Option<i64>>,
+    /// The listing, asked for at most once; None inside when hrafnar
+    /// cannot be asked.
+    listing: Option<Option<Vec<Row>>>,
+    opened: HashMap<String, Option<Brief>>,
 }
 
 impl<'a> Walk<'a> {
@@ -177,7 +319,97 @@ impl<'a> Walk<'a> {
             records,
             runs: HashMap::new(),
             launches: HashMap::new(),
+            listing: None,
+            opened: HashMap::new(),
         }
+    }
+
+    /// Every logged invocation on the host, from one listing; None when
+    /// hrafnar cannot be asked.
+    pub fn listing(&mut self) -> Result<Option<&[Row]>> {
+        if self.listing.is_none() {
+            let rows = match self.records.ask(Ask::Listing)? {
+                Found::Record(v) => Some(rows(&v)?),
+                Found::Absent | Found::Unavailable => None,
+            };
+            self.listing = Some(rows);
+        }
+        Ok(self.listing.as_ref().and_then(Option::as_deref))
+    }
+
+    /// The runs launched under the Claude Code session `id`, walked: each
+    /// listed run whose parent is not itself listed under the session, with
+    /// the runs it started. One whose recorded parent is missing from the
+    /// listing is kept, marked with that parent; one reached under another
+    /// is shown there only. None when hrafnar cannot be asked.
+    pub fn launched(&mut self, id: &str) -> Result<Option<Vec<Run>>> {
+        let Some(rows) = self.listing()? else {
+            return Ok(None);
+        };
+        let mine: Vec<Row> = rows
+            .iter()
+            .filter(|r| r.claude_session.as_deref() == Some(id))
+            .cloned()
+            .collect();
+        let listed: Vec<&str> = mine.iter().filter_map(|r| r.run_id.as_deref()).collect();
+        let mut seeds = Vec::new();
+        for row in &mine {
+            let Some(run_id) = &row.run_id else { continue };
+            if row
+                .parent_run
+                .as_deref()
+                .is_some_and(|p| listed.contains(&p))
+            {
+                continue;
+            }
+            if seeds.iter().any(|s: &Run| &s.run_id == run_id) {
+                continue;
+            }
+            seeds.push(self.seed(row, run_id)?);
+        }
+        // A listed run whose listed parent could not be expanded is reached
+        // by no walk: it is shown on its own, with that parent.
+        let mut covered = all_ids(&seeds);
+        for row in &mine {
+            let Some(run_id) = &row.run_id else { continue };
+            if covered.contains(run_id) {
+                continue;
+            }
+            let seed = self.seed(row, run_id)?;
+            covered.extend(all_ids(std::slice::from_ref(&seed)));
+            seeds.push(seed);
+        }
+        // A seed an audit-only bridge hid from the listing, or one seeded
+        // before the run above it, is reached under another seed: it is
+        // shown there.
+        Ok(Some(drop_contained(seeds)))
+    }
+
+    /// A listed run as the top of a walk, with its parent kept when it has
+    /// one, since that parent is not shown above it.
+    fn seed(&mut self, row: &Row, run_id: &str) -> Result<Run> {
+        let mut run = Run {
+            run_id: run_id.to_string(),
+            session: row.session.clone(),
+            harness: row.harness.clone(),
+            kind: row.kind.clone(),
+            audit: false,
+            logged: true,
+            cycle: false,
+            unrecorded: false,
+            outcome: None,
+            orphan_of: row.parent_run.clone(),
+            items: Vec::new(),
+            children: Vec::new(),
+        };
+        match self.run(run_id)? {
+            Some(v) => {
+                run.outcome = Some(self.outcome(&v)?);
+                run.children = self.children(&v, &mut vec![run_id.to_string()])?;
+            }
+            None => run.unrecorded = true,
+        }
+        Ok(run)
     }
 
     /// A session's record as asked, None when hrafnar has none or cannot be
@@ -226,6 +458,8 @@ impl<'a> Walk<'a> {
                 logged: source.as_deref() == Some("session_log"),
                 cycle: false,
                 unrecorded: false,
+                orphan_of: None,
+                items: Vec::new(),
                 outcome,
                 children,
             });
@@ -255,6 +489,8 @@ impl<'a> Walk<'a> {
                 logged: source.as_deref() == Some("session_log"),
                 cycle: path.contains(&run_id),
                 unrecorded: false,
+                orphan_of: None,
+                items: Vec::new(),
                 outcome: None,
                 children: Vec::new(),
                 run_id,
@@ -290,11 +526,22 @@ impl<'a> Walk<'a> {
 
     fn outcome(&mut self, run: &Value) -> Result<Outcome> {
         let digest = run.get("digest").filter(|d| !d.is_null());
+        // A message or a recovery carries its own text, not the brief its
+        // session was opened with, which the session record keeps.
+        let session_brief = match (
+            opt_field(run, "kind")?.as_deref(),
+            opt_field(run, "session")?,
+        ) {
+            (Some("run"), _) | (_, None) => None,
+            (_, Some(s)) => self.opened(&s)?,
+        };
         let launch_started_epoch = match opt_field(run, "launch")? {
             Some(launch) => self.launch_start(&launch)?,
             None => None,
         };
         Ok(Outcome {
+            brief: brief(run.get("operator_prompt"))?,
+            session_brief,
             completed: opt_field(run, "timestamp")?,
             launch_started_epoch,
             exit_code: digest
@@ -308,6 +555,20 @@ impl<'a> Walk<'a> {
         })
     }
 
+    /// The brief that opened session `id`; None when hrafnar has none, or
+    /// cannot tell which run opened it.
+    fn opened(&mut self, id: &str) -> Result<Option<Brief>> {
+        if let Some(b) = self.opened.get(id) {
+            return Ok(b.clone());
+        }
+        let b = match self.records.ask(Ask::Session(id))? {
+            Found::Record(v) => brief(v.get("opened"))?,
+            Found::Absent | Found::Unavailable => None,
+        };
+        self.opened.insert(id.to_string(), b.clone());
+        Ok(b)
+    }
+
     fn launch_start(&mut self, id: &str) -> Result<Option<i64>> {
         if let Some(v) = self.launches.get(id) {
             return Ok(*v);
@@ -319,6 +580,89 @@ impl<'a> Walk<'a> {
         self.launches.insert(id.to_string(), start);
         Ok(start)
     }
+}
+
+fn ids_below(runs: &[Run], out: &mut Vec<String>) {
+    for r in runs {
+        out.push(r.run_id.clone());
+        ids_below(&r.children, out);
+    }
+}
+
+/// hrafnar's prompt preview, null when it did not keep one.
+fn brief(v: Option<&Value>) -> Result<Option<Brief>> {
+    let Some(v) = v.filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let (Some(text), Some(chars), Some(truncated)) = (
+        v.get("text").and_then(Value::as_str),
+        v.get("chars").and_then(Value::as_u64),
+        v.get("truncated").and_then(Value::as_bool),
+    ) else {
+        bail!("hrafnar's prompt preview is not text, chars and truncated: {v}");
+    };
+    Ok(Some(Brief {
+        text: text.to_string(),
+        chars,
+        truncated,
+    }))
+}
+
+/// Mark each run of `tree` with the `items` its effective item label
+/// equals, by run ID against the listing's `rows`.
+pub fn mark(tree: &mut [Run], rows: &[Row], items: &[String]) {
+    for r in tree {
+        r.items = rows
+            .iter()
+            .filter(|row| row.run_id.as_deref() == Some(r.run_id.as_str()))
+            .filter_map(|row| row.item.as_ref())
+            .filter(|i| items.contains(i))
+            .cloned()
+            .collect();
+        r.items.dedup();
+        mark(&mut r.children, rows, items);
+    }
+}
+
+/// The top-most runs of `tree` marked with `item`, each with everything
+/// below it: what `--item` selected, its descendants as context. A run
+/// already inside an earlier selected subtree (a message back into the
+/// root's session is both an invocation of it and a descendant) is not
+/// selected again.
+pub fn selected(tree: &[Run], item: &str) -> Vec<Run> {
+    fn walk(tree: &[Run], item: &str, out: &mut Vec<Run>) {
+        for r in tree {
+            if r.items.iter().any(|i| i == item) {
+                if !out.iter().any(|o| o.run_id == r.run_id) {
+                    out.push(r.clone());
+                }
+            } else {
+                walk(&r.children, item, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(tree, item, &mut out);
+    drop_contained(out)
+}
+
+/// `tops` without any run found below another of them, whatever order
+/// they came in: hrafnar orders invocations by completion, so a
+/// descendant can come before its ancestor. Two that each reach the other
+/// through a cycle are both kept.
+fn drop_contained(tops: Vec<Run>) -> Vec<Run> {
+    let below: Vec<Vec<String>> = tops.iter().map(|t| all_ids(&t.children)).collect();
+    let keep: Vec<bool> = (0..tops.len())
+        .map(|i| {
+            !(0..tops.len()).any(|j| {
+                j != i && below[j].contains(&tops[i].run_id) && !below[i].contains(&tops[j].run_id)
+            })
+        })
+        .collect();
+    tops.into_iter()
+        .zip(keep)
+        .filter_map(|(t, k)| k.then_some(t))
+        .collect()
 }
 
 /// hrafnar's `error`, a string or a structured value, as text.
@@ -370,6 +714,46 @@ pub fn recorded_at(tree: &[Run], harness: &str, id: &str) -> Vec<(String, String
     for inv in tree {
         walk(&inv.children, &inv.run_id, harness, id, &mut out);
     }
+    out
+}
+
+/// Every logged run of `runs` and below that ran in session `id` on
+/// `harness`: for a forest of launched runs, whose top level counts too.
+pub fn runs_in(runs: &[Run], harness: &str, id: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for r in runs {
+        if r.session.as_deref() == Some(id) && r.harness == harness && r.logged {
+            out.push(r.run_id.clone());
+        }
+        out.extend(runs_in(&r.children, harness, id));
+    }
+    out
+}
+
+/// Every distinct session the logged runs of `runs` and below ran in, the
+/// top level included.
+pub fn sessions_in(runs: &[Run]) -> Vec<String> {
+    let mut out = Vec::new();
+    for r in runs {
+        if r.logged
+            && let Some(s) = &r.session
+            && !out.contains(s)
+        {
+            out.push(s.clone());
+        }
+        for s in sessions_in(&r.children) {
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        }
+    }
+    out
+}
+
+/// Every run ID of `runs` and below.
+pub fn all_ids(runs: &[Run]) -> Vec<String> {
+    let mut out = Vec::new();
+    ids_below(runs, &mut out);
     out
 }
 

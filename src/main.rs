@@ -35,9 +35,10 @@
 // zero-delay hand-offs, all clean); that is where the default of 60 comes from.
 //
 // The `transcripts` subcommand is the one that reads rather than emits: it lists
-// the subagents a Claude Code session launched and the hrafnar sessions each ran,
-// nested runs walked through hrafnar's records and each text mention labelled
-// by its evidence (see `transcripts.rs`), for the agent that audits a
+// the subagents a Claude Code session launched and the hrafnar runs below it,
+// walked through hrafnar's records, each text mention labelled by its evidence
+// and every transcript read through hrafnar (see `transcripts.rs`), for the
+// agent that audits a
 // resolve-spar session's scout laterals. `cost` reads the same transcripts
 // and hrafnar's usage report and estimates what the session spent (see
 // `cost.rs`).
@@ -510,9 +511,9 @@ fn help_text(registry: &Registry) -> String {
         "transcripts SESSION... [--item ID]... [--grep PATTERN [--tree]] [--show] [--json]",
         &[
             "List the subagents of Claude Code sessions and the hrafnar",
-            "runs each started, with what each concluded. --item keeps",
-            "subagents whose description names ID. --grep searches the",
-            "transcripts, --tree hrafnar's confirmed sessions too. --show",
+            "runs below them, with what each concluded. --item keeps the",
+            "subagents and runs of item ID. --grep searches the",
+            "transcripts, --tree the sessions of the runs too. --show",
             "reads one transcript, paged. See `orchestrate transcripts --help`.",
         ],
     );
@@ -627,37 +628,40 @@ usage: orchestrate transcripts SESSION... [--item ID]... [--grep PATTERN [--tree
                                        [--tail N | [--from N] [--limit N]] [--full] [--json]
 
 List the subagents of each Claude Code SESSION, oldest session first,
-and the hrafnar runs they started. Each subagent shows its first prompt,
-its last assistant text (a conclusion only once it finished), and its
-times. Each hrafnar run shows, from hrafnar's records, when its launch
-started, when it completed, its exit status, and its response, marked
-as an interim note when hrafnar captured no final answer. hrafnar does
-not publish the prompt a run was given (hrafnar#54).
+and the hrafnar runs below it: those its record names when hrafnar
+launched SESSION, else those hrafnar lists as launched under it, by it
+or one of its subagents (hrafnar does not record which). Each subagent
+shows its first prompt, its last assistant text (a conclusion only once
+it finished), and its times. Each hrafnar run shows, from its own
+record, its brief, when its launch started, when it completed, its exit
+status, and its response, marked as an interim note when hrafnar
+captured no final answer. Every transcript is read through `hrafnar
+transcript`, whose entry numbers, from 0, are the ones shown here.
 
 Options:
-    --item ID         Keep only subagents whose description names ID; none
-                      matching is not an error. hrafnar runs labelled
-                      item=ID are not selected: each item prints the
-                      `hrafnar sessions` query that lists their sessions,
-                      text only (hrafnar#55). Repeatable.
+    --item ID         Keep only subagents whose description names ID (a
+                      word, or a part of an A+B word), and hrafnar runs
+                      whose effective item label is exactly ID, each
+                      with the runs it started as context. None matching
+                      is not an error. Repeatable.
     --grep PATTERN    Search the sessions' transcripts for PATTERN as a
-                      plain substring. Each hit names its transcript and
-                      entry number, for --show --from. Ends with what
-                      was searched and what was not, and why.
-    --tree            With --grep, also search every session hrafnar's
-                      records confirm below SESSION, each whole, once.
-                      Only Claude Code transcripts are read; sessions on
-                      other harnesses are listed as not searched
-                      (hrafnar#56). Runs started from a Claude Code
-                      session hrafnar has no record of are not found
-                      (hrafnar#55). Takes no --item.
+                      plain substring. Each hit names its transcript,
+                      entry number, for --show --from, and the run
+                      hrafnar says appended it. Ends with what was
+                      searched and what was not, and why.
+    --tree            With --grep, also search every session the runs
+                      below SESSION ran in, each whole, once; with
+                      --item, those of the item's runs, each hit saying
+                      per item whether its run is a match, context, an
+                      other run, or unattributed.
     --show            Print one transcript: user and assistant text in
-                      full, one line per tool call, tool results and
-                      thinking cut. SESSION's own, a subagent's with
-                      --agent, or a Claude Code session hrafnar launched.
+                      full, one line per tool call, tool results,
+                      reasoning and injected context cut. SESSION's own,
+                      a subagent's with --agent, or any session hrafnar
+                      reads.
     --agent HANDLE    With --show, the subagent HANDLE of SESSION.
     --tail N          With --show, the last N entries.
-    --from N          With --show, entries from number N (default 1).
+    --from N          With --show, entries from number N (default 0).
     --limit N         With --show and not --tail, at most N entries
                       (default 50).
     --full            With --show, nothing cut.

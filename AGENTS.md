@@ -43,27 +43,29 @@ The builtins emit no procedure. `orchestrate transcripts
 SESSION... [--item ID]... [--grep PATTERN [--tree]] [--show] [--json]`
 (`src/transcripts.rs`) lists the subagents Claude Code sessions launched, read
 from the harness's own `subagents/` directory, with what each concluded and the
-hrafnar runs each started, so `resolve spar`'s accountant can reach the
+hrafnar runs below them, so `resolve spar`'s accountant can reach the
 transcripts behind an item. Where hrafnar launched a session it records which
 run started which, and the command walks those records (`hrafnar sessions
---json`) run by run, each run with its recorded outcome; a session named only in
-transcript text, the one link from a session hrafnar never launched, is shown
-with what the records say of it. `--grep --tree` also searches the sessions the
-records confirm, and `--show` reads one transcript, paged. `--item` selects
-subagents by launch description only; hrafnar runs labelled with the item are
-not selected until hrafnar lists them as JSON (hrafnar#55), so each item
-prints hrafnar's text query for them instead. Only Claude Code
-transcripts are decoded (`src/transcripts/claude.rs`); other harnesses'
-formats are hrafnar's. The harness's file layout is undocumented, so the
-command fails on a meta file missing a field it reads rather than guess.
+--json`) run by run, each run with its recorded brief and outcome; below a
+Claude Code session hrafnar did not launch, it walks the runs hrafnar lists as
+launched under that session, by it or a subagent, which hrafnar does not say.
+A session named in a subagent's transcript text is shown with what the records
+say of it. `--grep --tree` also searches the sessions those runs ran in, and
+`--show` reads one transcript, paged. `--item` selects subagents by launch
+description and hrafnar runs by their effective item label, matched exactly,
+the runs below a selected one shown as context. Every transcript, of any
+harness, is read through `hrafnar transcript` (`src/transcripts/entries.rs`);
+the formats are hrafnar's. The harness's subagent file layout is undocumented,
+so the command fails on a meta file missing a field it reads rather than guess.
 `orchestrate cost SESSION... [--item ID]... [--json]` (`src/cost.rs`) reports
 what a session spent: per transcript stream (the session's own and each
 subagent's), recorded responses counted once by message id, token categories,
 list-price dollars and the gaps over 5 minutes and 1 hour between responses;
 and, from `hrafnar sessions --usage --claude-session`, the claude invocations
 hrafnar recorded under the session, by item and by role label. Dollars are
-list-price estimates at the tariff in `cost.rs`, never the bill; runs on other
-harnesses are not counted. `flush [SECS]` is a wall-clock sleep. `check PACKAGE`
+list-price estimates at the tariff in `cost.rs`, never the bill. Pricing
+tokens, for any provider, is not ours: we can't, and won't.
+`flush [SECS]` is a wall-clock sleep. `check PACKAGE`
 validates a package (tar or directory) as if installed, `install PACKAGE
 [--force]` checks and then installs it under the data root, and `list` shows
 every loaded package, its layer, path and commands, and the current project's
