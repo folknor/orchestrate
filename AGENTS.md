@@ -49,7 +49,10 @@ run started which, and the command walks those records (`hrafnar sessions
 --json`) run by run, each run with its recorded outcome; a session named only in
 transcript text, the one link from a session hrafnar never launched, is shown
 with what the records say of it. `--grep --tree` also searches the sessions the
-records confirm, and `--show` reads one transcript, paged. Only Claude Code
+records confirm, and `--show` reads one transcript, paged. `--item` selects
+subagents by launch description only; hrafnar runs labelled with the item are
+not selected until hrafnar lists them as JSON (hrafnar#55), so each item
+prints hrafnar's text query for them instead. Only Claude Code
 transcripts are decoded (`src/transcripts/claude.rs`); other harnesses'
 formats are hrafnar's. The harness's file layout is undocumented, so the
 command fails on a meta file missing a field it reads rather than guess.

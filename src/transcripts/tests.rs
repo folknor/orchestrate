@@ -623,6 +623,30 @@ fn main_does_not_repeat_a_subagents_runs() {
     let agents = collect(&projects, "s1", &items(&["BUG-1"]), &mut none()).expect("collects");
     assert_eq!(agents.len(), 1, "an item filter leaves main out");
     assert!(!agents[0].is_main);
+    // An item no description names is an empty result, since its work may
+    // all have run through hrafnar; each item says what it selected and where
+    // its hrafnar runs are listed.
+    let agents = collect(&projects, "s1", &items(&["BUG-2"]), &mut none()).expect("collects");
+    assert!(agents.is_empty());
+    let query = Query {
+        sessions: vec!["s1".to_string()],
+        items: items(&["BUG-1", "BUG-2"]),
+        mode: Mode::List,
+        json: false,
+    };
+    let reports = list(&projects, &query, &mut none()).expect("lists");
+    let notes: Vec<_> = reports[0]
+        .items
+        .iter()
+        .map(|n| (n.item.as_str(), n.subagents))
+        .collect();
+    assert_eq!(notes, vec![("BUG-1", 1), ("BUG-2", 0)]);
+    assert!(
+        reports[0].items[1]
+            .unselected
+            .contains("--claude-session s1 --label item=BUG-2")
+    );
+    assert!(collect(&projects, "nowhere", &items(&["BUG-1"]), &mut none()).is_err());
 }
 
 /// Several sessions list oldest first.

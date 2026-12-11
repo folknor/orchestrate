@@ -245,8 +245,10 @@ report's name. A launch described any other way is invisible to the
 accountant.
 
 A launch through `hrafnar` carries the same item and role as labels: `role=`
-`scout`, `implementer`, `link`, `green` or `accountant`, and one `item=` label
-per item it names.
+`scout`, `implementer`, `link` or `green`, and `item=` the item's ID, a merged
+item's written whole (`item=A+B`), since hrafnar takes each key once and
+matches a label's value exactly. An accountant spans items, so its launch
+carries `role=accountant` and no `item=` label.
 
 ## The accounting
 
@@ -277,10 +279,14 @@ running agent reads.
 - **The session ID** of the orchestrator's own Claude Code session: the
   directory named after it in the output path the harness returns for every
   background launch. With it, `orchestrate transcripts <session> --item <ID>`
-  lists every agent launched for an item, what each concluded, and the codex
-  sessions each ran, with what hrafnar's records say of each; `--grep` searches the
-  agents' transcripts and `--show` reads one, paged. A codex session's own
-  transcript is reached through `hrafnar sessions <ID>`.
+  lists every Agent-tool subagent launched for an item, what each concluded,
+  and the codex sessions each ran, with what hrafnar's records say of each;
+  `--grep` searches the agents' transcripts and `--show` reads one, paged. A
+  role run through `hrafnar` is not an Agent-tool subagent: the sessions
+  holding the item's runs are listed by
+  `hrafnar sessions --all --claude-session <session> --label item=<ID>`, which
+  the `--item` output prints. A codex session's own transcript is reached
+  through `hrafnar sessions <ID>`.
 - **The scout reports' location** and **the rulings ledger**, by path.
 - **Every earlier accountant's report** in the session, by path, oldest first.
 - **The path for its own report**, in the same location, named `account-<n>.md`

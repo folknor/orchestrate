@@ -404,6 +404,52 @@ enum Evidence {
 struct Report {
     session: String,
     agents: Vec<Agent>,
+    /// One per `--item`: what the filter selected, and what it cannot.
+    items: Vec<ItemNote>,
+}
+
+/// What `--item ID` selected of a session, and where the rest of the item's
+/// work is listed.
+///
+/// The filter reads Agent-tool launch descriptions only. A hrafnar run carries
+/// its item as a label (`--label item=ID`), but hrafnar publishes the runs
+/// selected by label and launching Claude Code session only as a text list of
+/// sessions (hrafnar#55), and a session can hold several items' runs, so
+/// selecting by label here would mean re-deriving hrafnar's label inheritance
+/// from per-launch records and still missing every run no transcript names.
+/// Until hrafnar lists the matching invocations as JSON, the note names its
+/// text query instead of guessing.
+#[derive(Debug, Serialize)]
+struct ItemNote {
+    item: String,
+    /// Agent-tool subagents whose description names the item.
+    subagents: usize,
+    /// Why hrafnar runs are not selected, and the query that lists them.
+    unselected: String,
+}
+
+impl ItemNote {
+    fn new(session: &str, item: &str, agents: &[Agent]) -> Self {
+        let one = [item.to_string()];
+        ItemNote {
+            item: item.to_string(),
+            subagents: agents
+                .iter()
+                .filter(|a| !a.is_main && names_an_item(&a.description, &one))
+                .count(),
+            unselected: unselected(session, item),
+        }
+    }
+}
+
+/// The disclosure every item-filtered listing and search carries.
+fn unselected(session: &str, item: &str) -> String {
+    format!(
+        "--item selects Agent-tool subagents by launch description, not hrafnar runs by \
+         their item label; hrafnar lists the sessions holding a run labelled with it, as \
+         text only (hrafnar#55): hrafnar sessions --all --claude-session {session} --label \
+         item={item} (a merged item is labelled whole, as item=A+B, and matched exactly)"
+    )
 }
 
 /// Every session's listing, oldest first by its earliest start; a session
@@ -411,9 +457,16 @@ struct Report {
 fn list(projects: &Path, query: &Query, records: &mut dyn Records) -> Result<Vec<Report>> {
     let mut reports = Vec::new();
     for session in &query.sessions {
+        let agents = collect(projects, session, &query.items, records)?;
+        let items = query
+            .items
+            .iter()
+            .map(|item| ItemNote::new(session, item, &agents))
+            .collect();
         reports.push(Report {
             session: session.clone(),
-            agents: collect(projects, session, &query.items, records)?,
+            agents,
+            items,
         });
     }
     reports.sort_by_cached_key(|r| {
@@ -461,10 +514,10 @@ fn collect(
         Some(dir) => subagents(dir, items)?,
         None => Vec::new(),
     };
-    // An item filter that selects nothing fails before hrafnar is asked.
-    if !items.is_empty() && agents.is_empty() {
-        bail!("no subagent of session {session} matches");
-    }
+    // An item filter that selects no subagent is a result, not an error: the
+    // item's work may all have run through hrafnar, which the filter cannot
+    // select (see `ItemNote`). The session must still exist.
+    let here = located.is_some();
     for agent in &mut agents {
         agent.read()?;
     }
@@ -482,7 +535,7 @@ fn collect(
             let harness = opt_field(v, "harness")?.unwrap_or_default();
             recorded_transcript(v, &harness).ok()
         }
-        (None, None) if !agents.is_empty() => None,
+        (None, None) if here => None,
         (None, None) => bail!("no session {session} under {}", projects.display()),
     };
     let mut main = Agent::new("main".to_string(), main_path, format!("session {session}"));
@@ -642,18 +695,29 @@ fn grep(
         coverage: Vec::new(),
     };
     let located = locate(projects, session)?;
-    if let Some(dir) = located.as_ref().and_then(|l| l.subagents.as_ref()) {
-        let agents = subagents(dir, &query.items)?;
-        if !query.items.is_empty() && agents.is_empty() {
-            bail!("no subagent of session {session} matches");
+    let agents = match located.as_ref().and_then(|l| l.subagents.as_ref()) {
+        Some(dir) => subagents(dir, &query.items)?,
+        None => Vec::new(),
+    };
+    for agent in &agents {
+        if let Some(path) = &agent.transcript {
+            report.search(&agent.handle, path, pattern);
         }
-        for agent in &agents {
-            if let Some(path) = &agent.transcript {
-                report.search(&agent.handle, path, pattern);
-            }
+    }
+    // An item no subagent's description names is said so, apart from a
+    // search that found no hit; hrafnar runs are never selected by item.
+    for item in &query.items {
+        let note = ItemNote::new(session, item, &agents);
+        if note.subagents == 0 {
+            report.skipped(
+                format!("subagents described by {item}"),
+                "no Agent-tool subagent's launch description names it".to_string(),
+            );
         }
-    } else if !query.items.is_empty() {
-        bail!("no subagent of session {session} matches");
+        report.skipped(
+            format!("hrafnar runs labelled item={item}"),
+            note.unselected,
+        );
     }
     // The main session carries no launch description, so an item filter
     // never selects it.
@@ -1011,6 +1075,18 @@ fn print_report(report: &Report, header: bool) {
     }
     for agent in &report.agents {
         print_agent(agent, &report.session);
+    }
+    for note in &report.items {
+        if note.subagents == 0 {
+            println!(
+                "no Agent-tool subagent's launch description names {}",
+                note.item
+            );
+        }
+        println!("item {}: {}", note.item, note.unselected);
+    }
+    if !report.items.is_empty() {
+        println!();
     }
 }
 

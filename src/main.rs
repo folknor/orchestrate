@@ -635,8 +635,11 @@ as an interim note when hrafnar captured no final answer. hrafnar does
 not publish the prompt a run was given (hrafnar#54).
 
 Options:
-    --item ID         Keep only subagents whose description names ID.
-                      Repeatable.
+    --item ID         Keep only subagents whose description names ID; none
+                      matching is not an error. hrafnar runs labelled
+                      item=ID are not selected: each item prints the
+                      `hrafnar sessions` query that lists their sessions,
+                      text only (hrafnar#55). Repeatable.
     --grep PATTERN    Search the sessions' transcripts for PATTERN as a
                       plain substring. Each hit names its transcript and
                       entry number, for --show --from. Ends with what
