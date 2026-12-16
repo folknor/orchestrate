@@ -108,7 +108,7 @@ all of `reference/` in full before the rest of the inventory.
 The project is `--project NAME` when given (before or after the command), else
 the `project` key of the nearest `brokkr.toml` walking up from the working
 directory (a file without the key is an error), else the repository name of the
-git `origin` remote, else an error.
+git `origin` remote, else the working directory's own name.
 
 Packages other than the bundled ones are installed under
 `$XDG_DATA_HOME/orchestrate/procedures/` (falling back to

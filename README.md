@@ -48,7 +48,7 @@ The bundled procedures live in `procedures/core/`. Its `package.toml` declares
 each command and the slots a project may fill; an overlay's `values.md` fills
 those slots for one project. Extra packages and overlays are installed under
 `$XDG_DATA_HOME/orchestrate/procedures/`. The project is taken from
-`--project`, else the nearest `brokkr.toml`, else the git `origin` remote.
+`--project`, else the nearest `brokkr.toml`, else the git `origin` remote, else the working directory's name.
 
 The format and its validation rules are in
 [reference/packages.md](reference/packages.md).

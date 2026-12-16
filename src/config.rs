@@ -1,6 +1,7 @@
 // Project identity: which project the CLI resolves documents for. In order, an
 // explicit name, else the nearest `brokkr.toml`'s `project` key walking up from
-// the working directory, else the cwd git checkout's origin repository name.
+// the working directory, else the cwd git checkout's origin repository name,
+// else the working directory's own name.
 // A `brokkr.toml` found without the key is an error, not a reason to fall
 // through to git: the file claims the directory and is malformed.
 //
@@ -32,7 +33,8 @@ fn nearest(start: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// The project name for `start`: `explicit` if given, else the nearest
-/// `brokkr.toml`'s `project` key, else the git origin's repository name.
+/// `brokkr.toml`'s `project` key, else the git origin's repository name, else
+/// the name of `start` itself.
 pub fn project_name(start: &Path, explicit: Option<&str>) -> Result<String> {
     if let Some(name) = explicit {
         if name.trim().is_empty() {
@@ -43,11 +45,21 @@ pub fn project_name(start: &Path, explicit: Option<&str>) -> Result<String> {
     if let Some(name) = brokkr_project(start)? {
         return Ok(name);
     }
-    match crate::git::origin_repo_name(start) {
-        Ok(name) => Ok(name),
-        Err(why) => bail!(
-            "unknown project: no brokkr.toml found and no git origin ({why}); \
-             use --project NAME"
+    if let Ok(name) = crate::git::origin_repo_name(start) {
+        return Ok(name);
+    }
+    dir_name(start)
+}
+
+/// The final component of `start`, the fallback name when neither brokkr.toml
+/// nor a git origin names the project. Only a path without one (`/`) fails.
+fn dir_name(start: &Path) -> Result<String> {
+    match start.file_name().and_then(|n| n.to_str()) {
+        Some(name) if !name.trim().is_empty() => Ok(name.to_string()),
+        _ => bail!(
+            "unknown project: no brokkr.toml, no git origin, and {} has no usable \
+             directory name; use --project NAME",
+            start.display()
         ),
     }
 }
@@ -106,6 +118,15 @@ mod tests {
         let sub = repo.path.join("a").join("b");
         fs::create_dir_all(&sub).unwrap();
         assert_eq!(project_name(&sub, None).unwrap(), "from-file");
+    }
+
+    #[test]
+    fn dir_name_is_the_last_component() {
+        assert_eq!(
+            super::dir_name(std::path::Path::new("/a/my-proj")).unwrap(),
+            "my-proj"
+        );
+        assert!(super::dir_name(std::path::Path::new("/")).is_err());
     }
 
     #[test]
